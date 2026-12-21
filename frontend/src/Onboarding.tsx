@@ -59,12 +59,15 @@ export function ReaderTour({
   onDone,
   onStepChange,
   locate,
+  reveal,
 }: {
   open: boolean
   onDone: () => void
   onStepChange?: (stepId: string | null) => void
   /** selector가 없는 단계의 강조 자리(화면 좌표). 아직 못 찾으면 null(강조 없이 안내만) */
   locate?: (stepId: TourStepId) => DOMRect | null
+  /** 단계가 열릴 때 한 번: 강조할 곳이 화면 밖이면 옮겨 둔다 */
+  reveal?: (stepId: TourStepId) => void
 }) {
   const [step, setStep] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
@@ -72,6 +75,8 @@ export function ReaderTour({
   const cardRef = useRef<HTMLDivElement>(null)
   const locateRef = useRef(locate)
   locateRef.current = locate
+  const revealRef = useRef(reveal)
+  revealRef.current = reveal
 
   const finish = useCallback(() => {
     setPref(ONBOARD_KEY, '1')
@@ -91,6 +96,12 @@ export function ReaderTour({
     }
     onStepChange?.(TOUR_STEPS[step]?.id || null)
   }, [open, step, onStepChange])
+
+  // onStepChange는 부른 쪽이 그릴 때마다 새로 만들어 자주 다시 불린다: 옮기기는 단계가 바뀔 때만
+  useEffect(() => {
+    const id = TOUR_STEPS[step]?.id
+    if (open && id) revealRef.current?.(id)
+  }, [open, step])
 
   const measure = useCallback(() => {
     if (!open) return

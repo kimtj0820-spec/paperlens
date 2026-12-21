@@ -37,30 +37,17 @@ export const enLanding: typeof koLanding = {
   'lp.sc.tab2': '② Summaries with sources',
   'lp.sc.tab3': '③ Figure & equation previews',
   'lp.sc.try': 'Try it →',
-  'lp.ov.meta': 'arXiv 2024 · PaperLens overlay (equations & figures kept)',
+  // the previews are real screenshots of the sample paper (KAN, arXiv:2404.19756, CC BY 4.0; credited in NOTICE), made by tools/dev/landing_shots.js
   'lp.sl.orig': 'Original PDF',
   'lp.sl.overlay': 'PaperLens overlay',
   'lp.sl.aria': 'Slider comparing the original with the translated overlay',
-  // the preview text below is an excerpt from the sample paper (KAN, arXiv:2404.19756, CC BY 4.0; credited in NOTICE)
-  'lp.sum.para': (m) => [
-    'Currently, the biggest bottleneck of KANs lies in its slow training. ',
-    m('KANs are usually 10x slower than MLPs, given the same number of parameters.'),
-    " We should be honest that we did not try hard to optimize KANs' efficiency though, so we deem KANs' slow training more as an engineering problem to be improved in the future rather than a fundamental limitation.",
-  ],
-  'lp.sum.head': 'AI summary · click a source chip to jump to the sentence',
-  'lp.sum.items': [
-    { title: 'Key idea', text: 'turns the Kolmogorov-Arnold representation theorem (functions as compositions of 1D functions and addition) into a network' },
-    { title: 'Going deeper', text: 'the original theorem is a composition of two KAN layers; stacking more layers generalizes it' },
-    { title: 'Limitation', text: 'training is about 10x slower than MLPs at the same number of parameters' },
-  ],
-  'lp.hv.meta': 'p.1 · 1. Introduction (preview without leaving the page)',
-  'lp.hv.para': (x) => [
-    'However, while MLPs place fixed activation functions on nodes ("neurons"), KANs place learnable activation functions on edges ("weights"), as illustrated in ',
-    x('Fig. 1'),
-    '.',
-  ],
-  'lp.hv.popHead': 'Fig. 1 · p.1 preview (no AI usage)',
-  'lp.hv.go': 'Go →',
+  'lp.sl.handle': 'Drag to compare the original and the overlay',
+  'lp.shot.orig': 'The sample paper KAN opened in PaperLens, original view',
+  'lp.shot.summary': 'PaperLens after clicking the p.2 source chip in the AI summary: the source sentence is highlighted in yellow',
+  'lp.shot.hover': 'PaperLens with the mouse over the Fig. 1 link in the text, previewing the figure',
+  'lp.shot.pop': 'Fig. 1 preview window',
+  'lp.sum.head': 'Click a source chip (p.2) in the AI summary to jump to the sentence, highlighted in yellow',
+  'lp.hv.hint': 'Hover over the blue Fig. 1 in the text yourself to preview the figure without leaving the page',
 
   // -- features --
   'lp.f.kicker': 'Features',

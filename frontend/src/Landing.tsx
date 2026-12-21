@@ -1,9 +1,9 @@
 // 공개 웹 체험판 첫 화면 랜딩 페이지:
 // PaperLens의 '고요한 열람실' 디자인 톤을 유지하면서 직관적 소개, 인터랙티브 원문↔겹쳐 보기 슬라이더,
 // 1클릭 샘플 체험 / 내 PDF 1편 체험 / GitHub 무료 설치 / 개발자 후원 동선을 자연스럽게 연결한다.
-import { useState } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { AdSlot } from './DemoCta'
-import { t } from './i18n'
+import { getLang, t } from './i18n'
 import { LanguageSelector } from './LanguageSelector'
 import {
   IconBookOpen,
@@ -33,14 +33,24 @@ type Props = {
 
 type PreviewTab = 'overlay' | 'summary' | 'hover'
 
-// 사전의 글 조각을 감싸는 것(i18n/ko/landing.ts의 b·c·m·x)
+// 사전의 글 조각을 감싸는 것(i18n/ko/landing.ts의 b·c)
 const B = (s: string) => <strong key={s}>{s}</strong>
 const C = (s: string) => <code key={s}>{s}</code>
-const M = (s: string) => <mark key={s} className="lp-pv-hl">{s}</mark>
-const X = (s: string) => <span key={s} className="lp-xref active">{s}</span>
+
+// 미리보기는 샘플 논문을 연 실제 앱 화면 캡처(tools/dev/landing_shots.js가 만든 public/landing/{ko,en}-*.webp, 1280×700을 1.5배로).
+// 체험판 빌드에만 싣는다(vite.config.ts의 dropLandingShots)
+const shot = (name: string) => `/landing/${getLang() === 'ko' ? 'ko' : 'en'}-${name}.webp`
+const SHOT_W = 1920
+const SHOT_H = 1050
+// ③ 그림 속 'Fig. 1' 링크와 미리보기 창 자리(그림에 대한 %, landing_shots.js가 돌려준 값)
+const HOVER_LINK = { x: 20.54, y: 15.69, w: 3.57, h: 4.14 }
+const HOVER_POP = { x: 20.77, y: 21.11, w: 33.28, h: 72.43 }
+const at = (r: { x: number; y: number; w: number; h: number }): CSSProperties => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` })
 
 export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onOpenGuide }: Props) {
-  const [slider, setSlider] = useState(34)
+  const [slider, setSlider] = useState(42)
+  const [dragging, setDragging] = useState(false)
+  const frameRef = useRef<HTMLDivElement>(null)
   const [previewTab, setPreviewTab] = useState<PreviewTab>('overlay')
   const [theme, setTheme] = useState<ThemePref>(getThemePref)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
@@ -54,6 +64,25 @@ export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onO
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // ① 비교 막대: 가운데 손잡이(와 세로선)를 잡고 끌어도 옮겨진다(마우스·터치). 0~100% 끝까지
+  const slideTo = (clientX: number) => {
+    const r = frameRef.current?.getBoundingClientRect()
+    if (r?.width) setSlider(Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100)))
+  }
+  const handle = {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      e.preventDefault()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setDragging(true)
+      slideTo(e.clientX)
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) slideTo(e.clientX)
+    },
+    onPointerUp: () => setDragging(false),
+    onPointerCancel: () => setDragging(false),
   }
 
   return (
@@ -177,118 +206,67 @@ export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onO
             </div>
 
             {previewTab === 'overlay' ? (
-              <div className="lp-compare-stage">
-                <div className="lp-paper-sheet">
-                  {/* Base layer: Original English */}
-                  <div className="lp-sheet-layer lp-sheet-en">
-                    {/* 샘플 논문(KAN, arXiv:2404.19756, CC BY 4.0)의 발췌: 출처는 NOTICE */}
-                    <div className="lp-sh-meta">arXiv 2024 · KAN: Kolmogorov-Arnold Networks</div>
-                    <div className="lp-sh-title">KAN: Kolmogorov-Arnold Networks</div>
-                    <div className="lp-sh-grid">
-                      <div>
-                        <h4>1. Introduction</h4>
-                        <p>
-                          Multi-layer perceptrons (MLPs) <span className="lp-xref">[1]</span>, also known as fully-connected feedforward neural networks, are foundational building blocks of today's deep learning models.
-                        </p>
-                        <p>
-                          However, while MLPs place fixed activation functions on nodes ("neurons"), KANs place learnable activation functions on edges ("weights").
-                        </p>
-                      </div>
-                      <div>
-                        <div className="lp-sh-fig">
-                          <div className="lp-fig-box">MLP</div>
-                          <span className="lp-fig-arr">vs</span>
-                          <div className="lp-fig-box">KAN</div>
-                        </div>
-                        <p className="lp-sh-cap">Fig. 1. MLPs vs. KANs — fixed activations on nodes vs. learnable activations on edges.</p>
-                        <div className="lp-sh-eq">
-                          f(x) = Σ<sub>q</sub> Φ<sub>q</sub>(Σ<sub>p</sub> φ<sub>q,p</sub>(x<sub>p</sub>)) &nbsp;&nbsp;(1)
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Clipped top layer: PaperLens Korean Overlay */}
-                  {/* 아래 본문은 번역 결과의 예시라 화면 언어와 상관없이 한국어로 둔다(영어 원문 위에 영어를 얹으면 차이가 안 보인다) */}
-                  <div className="lp-sheet-layer lp-sheet-ko" style={{ clipPath: `inset(0 0 0 ${slider}%)` }} aria-hidden="true">
-                    <div className="lp-sh-meta">{t('lp.ov.meta')}</div>
-                    <div className="lp-sh-title">KAN: Kolmogorov-Arnold Networks</div>
-                    <div className="lp-sh-grid">
-                      <div>
-                        <h4>1. 서론</h4>
-                        <p>
-                          다층 퍼셉트론(MLP) <span className="lp-xref">[1]</span>은 완전 연결 순방향 신경망이라고도 불리며, 오늘날 딥러닝 모델의 기본 구성 요소다.
-                        </p>
-                        <p>
-                          그러나 MLP는 노드("뉴런")에 고정된 활성화 함수를 두는 반면, KAN은 엣지("가중치")에 학습 가능한 활성화 함수를 둔다.
-                        </p>
-                      </div>
-                      <div>
-                        <div className="lp-sh-fig">
-                          <div className="lp-fig-box">MLP</div>
-                          <span className="lp-fig-arr">vs</span>
-                          <div className="lp-fig-box">KAN</div>
-                        </div>
-                        <p className="lp-sh-cap">Fig. 1. MLP와 KAN — 노드의 고정 활성화 대 엣지의 학습 가능한 활성화.</p>
-                        <div className="lp-sh-eq">
-                          f(x) = Σ<sub>q</sub> Φ<sub>q</sub>(Σ<sub>p</sub> φ<sub>q,p</sub>(x<sub>p</sub>)) &nbsp;&nbsp;(1)
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Divider line */}
-                  <div className="lp-slider-line" style={{ left: `${slider}%` }} aria-hidden="true">
-                    <span className="lp-slider-knob">⇄</span>
-                  </div>
+              <div className={'lp-compare-stage' + (dragging ? ' dragging' : '')}>
+                {/* 같은 자리에서 찍은 원문(아래)과 겹쳐 보기(위, 막대 오른쪽만 보임) */}
+                <div className="lp-shot-frame" ref={frameRef}>
+                  <img className="lp-shot" src={shot('orig')} width={SHOT_W} height={SHOT_H} alt={t('lp.shot.orig')} draggable={false} />
+                  <img
+                    className="lp-shot lp-shot-top"
+                    src={shot('overlay')}
+                    width={SHOT_W}
+                    height={SHOT_H}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ clipPath: `inset(0 0 0 ${slider}%)` }}
+                  />
+                  <div className="lp-slider-line" style={{ left: `${slider}%` }} aria-hidden="true" {...handle} />
+                  {/* 손잡이는 끝(0·100%)에서도 다 보이게 안쪽에 머문다(세로선은 끝까지 간다) */}
+                  <span
+                    className="lp-slider-knob"
+                    style={{ left: `clamp(17px, ${slider}%, calc(100% - 17px))` }}
+                    title={t('lp.sl.handle')}
+                    aria-hidden="true"
+                    {...handle}
+                  >
+                    ⇄
+                  </span>
                 </div>
                 <div className="lp-slider-ctrl">
                   <span>{t('lp.sl.orig')}</span>
-                  <input
-                    type="range"
-                    min={8}
-                    max={92}
-                    value={slider}
-                    aria-label={t('lp.sl.aria')}
-                    onChange={(e) => setSlider(Number(e.target.value))}
-                  />
+                  <input type="range" min={0} max={100} step="any" value={slider} aria-label={t('lp.sl.aria')} onChange={(e) => setSlider(Number(e.target.value))} />
                   <span>{t('lp.sl.overlay')}</span>
                 </div>
               </div>
             ) : previewTab === 'summary' ? (
-              <div className="lp-preview-split">
-                <div className="lp-pv-paper">
-                  <div className="lp-sh-meta">p.2 · 5. Should I Use KANs or MLPs?</div>
-                  <p>{t('lp.sum.para')(M)}</p>
+              <div className="lp-shot-stage">
+                <div className="lp-shot-frame">
+                  <img className="lp-shot" src={shot('summary')} width={SHOT_W} height={SHOT_H} alt={t('lp.shot.summary')} draggable={false} />
                 </div>
-                <div className="lp-pv-ai">
-                  <div className="lp-pv-ai-head">{t('lp.sum.head')}</div>
-                  <ul>
-                    {t('lp.sum.items').map((it) => (
-                      <li key={it.title}>
-                        <strong>{it.title}</strong>: {it.text} <span className="lp-cite-chip">p.2</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <p className="lp-shot-cap">{t('lp.sum.head')}</p>
               </div>
             ) : (
-              <div className="lp-preview-hover">
-                <div className="lp-pv-paper">
-                  <div className="lp-sh-meta">{t('lp.hv.meta')}</div>
-                  <p>{t('lp.hv.para')(X)}</p>
-                  <div className="lp-pv-pop">
-                    <div className="lp-pv-pop-head">
-                      <span>{t('lp.hv.popHead')}</span>
-                      <span className="lp-pv-pop-go">{t('lp.hv.go')}</span>
-                    </div>
-                    <div className="lp-sh-fig">
-                      <div className="lp-fig-box">MLP</div>
-                      <span className="lp-fig-arr">vs</span>
-                      <div className="lp-fig-box">KAN</div>
-                    </div>
-                  </div>
+              <div className="lp-shot-stage">
+                {/* 커서가 Fig. 1로 가서 미리보기 창이 뜨는 짧은 반복. 마우스를 올리면 멈추고, Fig. 1에 올렸을 때만 창이 뜬다 */}
+                <div
+                  className="lp-shot-frame lp-hv"
+                  style={
+                    {
+                      '--ex': `${HOVER_LINK.x + HOVER_LINK.w * 0.55}%`,
+                      '--ey': `${HOVER_LINK.y + HOVER_LINK.h * 0.55}%`,
+                    } as CSSProperties
+                  }
+                >
+                  <img className="lp-shot" src={shot('hover')} width={SHOT_W} height={SHOT_H} alt={t('lp.shot.hover')} draggable={false} />
+                  {/* 링크에서 창까지 이어진 마우스 자리(틈에서 창이 꺼지지 않게) */}
+                  <span className="lp-hv-hit" style={at({ ...HOVER_LINK, y: HOVER_LINK.y - 0.8, h: HOVER_POP.y - HOVER_LINK.y + 1.2 })} />
+                  <span className="lp-hv-link" style={at(HOVER_LINK)} />
+                  <img className="lp-hv-pop" src={shot('pop')} alt={t('lp.shot.pop')} draggable={false} style={at(HOVER_POP)} />
+                  <svg className="lp-hv-cursor" width="18" height="24" viewBox="0 0 18 24" aria-hidden="true">
+                    <path d="M1.5 1.5v18.2l4.6-4.4 3.1 7 3.3-1.5-3.1-6.8h6.3z" fill="#fff" stroke="#111" strokeWidth="1.6" strokeLinejoin="round" />
+                  </svg>
                 </div>
+                <p className="lp-shot-cap">{t('lp.hv.hint')}</p>
               </div>
             )}
           </div>

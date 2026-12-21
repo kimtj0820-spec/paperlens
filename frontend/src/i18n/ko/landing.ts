@@ -1,5 +1,5 @@
 // 화면 글자(한국어): 랜딩(Landing.tsx). 열쇠 앞머리 'lp.'
-// 글 속에 굵은 글씨·코드·링크가 끼는 문장은 그 조각을 받아 차례대로 놓은 배열을 돌려준다(b: 굵게, c: 코드, m: 형광펜, x: 파란 링크)
+// 글 속에 굵은 글씨·코드가 끼는 문장은 그 조각을 받아 차례대로 놓은 배열을 돌려준다(b: 굵게, c: 코드)
 import type { ReactNode } from 'react'
 
 type Wrap = (s: string) => ReactNode
@@ -39,30 +39,17 @@ export const koLanding = {
   'lp.sc.tab2': '② 근거 문장 요약',
   'lp.sc.tab3': '③ 그림·수식 호버 미리보기',
   'lp.sc.try': '직접 써보기 →',
-  'lp.ov.meta': 'arXiv 2024 · PaperLens 겹쳐 보기 (수식·그림 원문 유지)',
+  // 미리보기는 샘플 논문(KAN, arXiv:2404.19756, CC BY 4.0)을 연 실제 화면 캡처다(tools/dev/landing_shots.js, 출처는 NOTICE)
   'lp.sl.orig': '원문 PDF',
   'lp.sl.overlay': 'PaperLens 겹쳐 보기',
   'lp.sl.aria': '원문과 한국어 겹쳐 보기 비교 슬라이더',
-  // 아래 미리보기 글은 샘플 논문(KAN, arXiv:2404.19756, CC BY 4.0)의 발췌와 그 번역이다(출처는 NOTICE)
-  'lp.sum.para': (m: Wrap) => [
-    '현재 KAN의 가장 큰 병목은 느린 학습이다. ',
-    m('같은 파라미터 수라면 KAN은 보통 MLP보다 10배 느리다.'),
-    ' 우리는 KAN의 효율을 최적화하려고 크게 애쓰지 않았으므로, 이는 근본적인 한계라기보다 앞으로 개선할 공학적 문제에 가깝다고 본다.',
-  ],
-  'lp.sum.head': 'AI 요약 · 근거 칩 클릭 시 원문 문장으로 점프',
-  'lp.sum.items': [
-    { title: '핵심 아이디어', text: '다변수 함수를 일변수 함수와 덧셈의 합성으로 쓰는 Kolmogorov-Arnold 표현 정리를 신경망으로 옮겼다' },
-    { title: '깊게 쌓기', text: '원래 정리는 KAN 층 두 개의 합성이며, 층을 더 쌓아 깊은 네트워크로 일반화한다' },
-    { title: '한계', text: '같은 파라미터 수에서 학습이 MLP보다 약 10배 느리다' },
-  ],
-  'lp.hv.meta': 'p.1 · 1. Introduction (페이지 이동 없이 미리보기)',
-  'lp.hv.para': (x: Wrap) => [
-    '그러나 ',
-    x('Fig. 1'),
-    '에서 보듯, MLP는 노드("뉴런")에 고정된 활성화 함수를 두는 반면 KAN은 엣지("가중치")에 학습 가능한 활성화 함수를 둔다.',
-  ],
-  'lp.hv.popHead': 'Fig. 1 · p.1 미리보기 (AI 사용량 0)',
-  'lp.hv.go': '이동 →',
+  'lp.sl.handle': '끌어서 원문과 겹쳐 보기 비교',
+  'lp.shot.orig': 'PaperLens에서 연 샘플 논문 KAN의 원문 화면',
+  'lp.shot.summary': 'AI 요약의 p.2 근거 칩을 눌러 원문 문장이 노랗게 표시된 PaperLens 화면',
+  'lp.shot.hover': '본문의 Fig. 1 링크에 마우스를 올려 그림을 미리 보는 PaperLens 화면',
+  'lp.shot.pop': 'Fig. 1 미리보기 창',
+  'lp.sum.head': 'AI 요약의 근거 칩(p.2)을 누르면 원문 문장으로 옮겨 가 노랗게 표시합니다',
+  'lp.hv.hint': '본문의 파란 Fig. 1에 직접 마우스를 올려 보세요. 페이지를 옮기지 않고 그림을 미리 봅니다',
 
   // -- 핵심 기능 --
   'lp.f.kicker': '핵심 기능',

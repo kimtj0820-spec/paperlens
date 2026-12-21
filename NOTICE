@@ -37,8 +37,9 @@ Included in this repository
   Full text: frontend/public/licenses/Hahmlet-OFL.txt
 
 * Sample paper (frontend/public/sample/kan.pdf, frontend/src/samplePaperData.json,
-  the English text quoted in frontend/src/samplePaper.ts and in the landing page
-  preview: frontend/src/Landing.tsx, frontend/src/i18n/*/landing.ts)
+  the English text quoted in frontend/src/samplePaper.ts, and the landing page
+  preview images frontend/public/landing/*.webp, which are screenshots of the
+  sample opened in PaperLens, made by tools/dev/landing_shots.js)
   Adapted from "KAN: Kolmogorov-Arnold Networks" by Ziming Liu, Yixuan Wang,
   Sachin Vaidya, Fabian Ruehle, James Halverson, Marin Soljačić, Thomas Y. Hou
   and Max Tegmark, arXiv:2404.19756 (https://arxiv.org/abs/2404.19756),

@@ -54,6 +54,8 @@ export type PdfHandle = {
   /** 빠른 안내가 가리킬 문장의 화면 자리: 후보(tourCandidates) 중 화면에 다 보이는 첫 것, 없으면 화면에 보이는 첫 본문 문단의 첫 문장.
    *  겹쳐 보기면 번역 상자 글, 아니면 원문 글자 층에서 잰다. 아직 그려지지 않았거나 못 찾으면 null */
   tourTarget: (cands: TourCandidate[]) => DOMRect | null
+  /** 빠른 안내의 첫 후보(초록, 없으면 서론) 문장이 화면에 다 보이지 않으면 그 문단으로 바로 옮긴다. 옮겼으면 true */
+  tourReveal: (c: TourCandidate) => boolean
 }
 
 type Props = {
@@ -1975,6 +1977,32 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // ----- 빠른 안내(Onboarding의 ReaderTour)가 가리킬 문장 -----
+  /** 화면에 다 보이는가(아래 도구 막대는 안내 중 늘 떠 있어 그만큼 뺀다) */
+  function tourShown(r: DOMRect) {
+    const c = containerRef.current?.getBoundingClientRect()
+    return !!c && r.top >= c.top && r.bottom <= c.bottom - 56 && r.left >= c.left - 1 && r.right <= c.right + 1
+  }
+  /** 문단의 n번째 문장 자리(문단이 처음 나오는 쪽에서). 겹쳐 보기면 번역 상자 글, 아니면 원문 글자 층. 아직 그리지 않았으면 null */
+  function tourSentence(seg: string, n: number): DOMRect | null {
+    const blocks = index.current.bySeg.get(seg)
+    const page = blocks?.[0]?.page
+    const div = page ? pageDivOf(page) : null
+    const dims = page ? pageDims(page) : null
+    if (!blocks || !div || !dims) return null
+    const p = propsRef.current
+    if (p.overlay && !p.peek) {
+      if (!div.querySelector(':scope > .pl-tr-layer')) return null // 번역 상자를 아직 그리지 않은 쪽
+      const box = div.querySelector(`.pl-tr[data-seg="${seg}"]:not(.reveal) .pl-tr-text`)
+      if (box) return sentenceBox(boxNodes(box), n)
+      // 번역이 없거나 '원문'으로 바꿔 둔 문단은 원문 글자 층에서
+    }
+    const layer = div.querySelector(':scope > .textLayer')
+    if (!layer?.childElementCount) return null
+    const boxes = blocks.filter((b) => b.page === page).map((b) => [b.bbox[0] / dims.w, b.bbox[1] / dims.h, b.bbox[2] / dims.w, b.bbox[3] / dims.h])
+    return sentenceBox(layerNodes(layer, boxes), n)
+  }
+
   useImperativeHandle(ref, () => ({
     goToPage(page: number) {
       const v = pdfViewer.current
@@ -2113,35 +2141,28 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       }
       setTimeout(go, 300)
     },
+    tourReveal(c: TourCandidate) {
+      const v = pdfViewer.current
+      const container = containerRef.current
+      const b = index.current.bySeg.get(c.seg)?.[0]
+      const dims = b ? pageDims(b.page) : null
+      const div = b ? v?.getPageView(b.page - 1)?.div : null
+      if (!container || !b || !dims || !div) return false
+      const r = tourSentence(c.seg, c.sentence)
+      if (r && tourShown(r)) return false
+      // 바로 옮긴다(부드럽게 옮기면 옮겨 가는 동안 강조가 지나가는 문단마다 옮겨 다닌다)
+      cancelRestore.current?.()
+      container.scrollTop = Math.max(0, div.offsetTop + (b.bbox[1] / dims.h) * div.clientHeight - container.clientHeight * 0.18)
+      return true
+    },
     tourTarget(cands: TourCandidate[]) {
       const container = containerRef.current
       const segs = propsRef.current.structure?.segments
       if (!container || !segs) return null
       const c = container.getBoundingClientRect()
-      // 화면에 다 보이는가(아래 도구 막대는 안내 중 늘 떠 있어 그만큼 뺀다)
-      const seen = (r: DOMRect) => r.top >= c.top && r.bottom <= c.bottom - 56 && r.left >= c.left - 1 && r.right <= c.right + 1
-      // 문단의 n번째 문장 자리(문단이 처음 나오는 쪽에서)
-      const boxOf = (seg: string, n: number): DOMRect | null => {
-        const blocks = index.current.bySeg.get(seg)
-        const page = blocks?.[0]?.page
-        const div = page ? pageDivOf(page) : null
-        const dims = page ? pageDims(page) : null
-        if (!blocks || !div || !dims) return null
-        const p = propsRef.current
-        if (p.overlay && !p.peek) {
-          if (!div.querySelector(':scope > .pl-tr-layer')) return null // 번역 상자를 아직 그리지 않은 쪽
-          const box = div.querySelector(`.pl-tr[data-seg="${seg}"]:not(.reveal) .pl-tr-text`)
-          if (box) return sentenceBox(boxNodes(box), n)
-          // 번역이 없거나 '원문'으로 바꿔 둔 문단은 원문 글자 층에서
-        }
-        const layer = div.querySelector(':scope > .textLayer')
-        if (!layer?.childElementCount) return null
-        const boxes = blocks.filter((b) => b.page === page).map((b) => [b.bbox[0] / dims.w, b.bbox[1] / dims.h, b.bbox[2] / dims.w, b.bbox[3] / dims.h])
-        return sentenceBox(layerNodes(layer, boxes), n)
-      }
       for (const k of cands) {
-        const r = boxOf(k.seg, k.sentence)
-        if (r && seen(r)) return r
+        const r = tourSentence(k.seg, k.sentence)
+        if (r && tourShown(r)) return r
       }
       // 화면에 보이는 첫 본문 문단의 첫 문장. 블록 자리로 먼저 걸러 화면 밖 문단은 글자 층을 훑지 않는다
       for (const s of segs) {
@@ -2152,8 +2173,8 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
         if (!b || !div || !dims) continue
         const pr = div.getBoundingClientRect()
         if (pr.top + (b.bbox[3] / dims.h) * pr.height < c.top || pr.top + (b.bbox[1] / dims.h) * pr.height > c.bottom) continue
-        const r = boxOf(s.id, 0)
-        if (r && seen(r)) return r
+        const r = tourSentence(s.id, 0)
+        if (r && tourShown(r)) return r
       }
       return null
     },

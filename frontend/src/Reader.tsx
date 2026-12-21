@@ -406,6 +406,12 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const [backStack, setBackStack] = useState<{ page: number; offset: number; x?: number; seg: string | null; label: number; covered?: number[] }[]>([])
   const backTimer = useRef<any>(null)
   const viewXRef = useRef<number | undefined>(undefined) // 원문 칸의 가로 스크롤 비율
+  /** 옮겨 가기 전 자리를 쌓는다(3분 뒤 '읽던 곳으로'를 거둔다) */
+  const pushBack = useCallback((e: (typeof backStack)[number]) => {
+    setBackStack((st) => [...st.slice(-9), e])
+    clearTimeout(backTimer.current)
+    backTimer.current = setTimeout(() => setBackStack([]), 180000)
+  }, [])
   /** 그 자리로 옮겨 가고 '읽던 곳으로'를 위 띠(제목 옆)에 띄운다(참조·요약 근거). quote가 있으면 그 문장을, 없으면 문단을 잠깐 칠한다 */
   const jumpTo = useCallback(
     (t: { seg: string; page: number; y: number; x?: number; view?: string }, fromSeg: string | null, from?: 'pdf' | 'text', quote?: string, covered?: number[]) => {
@@ -414,12 +420,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       // 원문 칸이 보이면 그 칸의 지금 자리를 그대로 기억한다(저장된 위치는 조금 늦을 수 있음)
       const cur = v !== 'text' ? pdfRef.current?.getView() : null
       const fromPage = (fromSeg && segLookup(fromSeg)?.page) || cur?.page || pos?.page || t.page
-      setBackStack((st) => [
-        ...st.slice(-9),
-        { page: cur?.page || pos?.page || fromPage, offset: cur ? cur.offset : (pos?.offset ?? 0), x: cur ? cur.x : viewXRef.current, seg: fromSeg || pos?.seg || null, label: fromPage, covered },
-      ])
-      clearTimeout(backTimer.current)
-      backTimer.current = setTimeout(() => setBackStack([]), 180000)
+      pushBack({ page: cur?.page || pos?.page || fromPage, offset: cur ? cur.offset : (pos?.offset ?? 0), x: cur ? cur.x : viewXRef.current, seg: fromSeg || pos?.seg || null, label: fromPage, covered })
       setActiveSeg(t.seg)
       if (v !== 'text') {
         pdfRef.current?.goToPoint(t.page, t.y, quote ? undefined : t.seg, t.x)
@@ -437,7 +438,18 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           }, 700)
       }
     },
-    [segLookup],
+    [segLookup, pushBack],
+  )
+  /** 빠른 안내 2단계: 가리킬 초록(없으면 서론) 문장이 화면 밖이면 그리로 옮기고 '읽던 곳으로'를 띄운다 */
+  const revealForTour = useCallback(
+    (id: string) => {
+      if (id !== 'select' || !structure || viewRef.current === 'text') return
+      const c = tourCandidates(structure.segments)[0]
+      const pdf = pdfRef.current
+      const cur = pdf?.getView()
+      if (c && pdf && cur && pdf.tourReveal(c)) pushBack({ page: cur.page, offset: cur.offset, x: cur.x, seg: posRef.current?.seg || null, label: cur.page })
+    },
+    [structure, pushBack],
   )
   const onXref = useCallback(
     (type: XrefType, key: string, fromSeg: string | null, from?: 'pdf' | 'text') => {
@@ -2973,6 +2985,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           if (id === 'ai' && window.innerWidth >= 700) setAiOpen(true)
         }}
         locate={(id) => (id === 'select' && structure ? pdfRef.current?.tourTarget(tourCandidates(structure.segments)) || null : null)}
+        reveal={revealForTour}
       />
       {ahaMsg ? <PostAhaBanner message={ahaMsg} onClose={() => setAhaMsg(null)} /> : null}
       {toast ? <div className="toast">{toast}</div> : null}

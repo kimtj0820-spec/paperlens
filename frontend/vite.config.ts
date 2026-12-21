@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const outDir = resolve(__dirname, '../paperlens/static')
@@ -37,9 +37,25 @@ function fixPdfjsGlyphNames(): Plugin {
   }
 }
 
+// 랜딩 미리보기 캡처(public/landing, 약 1.4MB)는 웹 체험판(VITE_PL_MODE=web)의 소개 화면에만 쓴다.
+// 다른 빌드에서는 빼서 static.zip(git에 들어감)과 연구실 배포판을 가볍게 둔다(설치판의 #/welcome에서는 그림이 안 보인다)
+function dropLandingShots(): Plugin {
+  let dir = ''
+  return {
+    name: 'drop-landing-shots',
+    apply: 'build',
+    configResolved(c) {
+      dir = resolve(c.root, c.build.outDir, 'landing')
+    },
+    closeBundle() {
+      if (process.env.VITE_PL_MODE !== 'web' && dir) rmSync(dir, { recursive: true, force: true })
+    },
+  }
+}
+
 export default defineConfig({
   base: '/',
-  plugins: [fixPdfjsGlyphNames(), react(), copyPdfjsAssets()],
+  plugins: [fixPdfjsGlyphNames(), react(), copyPdfjsAssets(), dropLandingShots()],
   build: {
     outDir,
     emptyOutDir: true,
