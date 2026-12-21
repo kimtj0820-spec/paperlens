@@ -113,6 +113,22 @@ const textNodes = (root: Node, keep: (t: Text) => boolean = () => true) => {
   return out
 }
 
+/** 번역 상자(root) 안의 글 마디. 수식 그림의 대체 글(.mxt)은 뺀다 */
+export const boxNodes = (root: Element) => textNodes(root, (t) => !t.parentElement?.closest('.mxt'))
+
+/** 글 마디들(원문 글자 층은 layerNodes, 번역 상자는 boxNodes)에서 n번째 문장(0부터, 없으면 첫 문장)을 감싸는 화면 네모. 글이 없으면 null */
+export function sentenceBox(nodes: Text[], n: number): DOMRect | null {
+  if (!nodes.length) return null
+  const join = joinNodes(nodes)
+  const sents = sentenceRanges(join.text)
+  const range = sents[n] || sents[0]
+  const rs = range ? rectsOf(nodes, range, join).filter((r) => r.width >= 1 && r.height >= 1) : []
+  if (!rs.length) return null
+  const left = Math.min(...rs.map((r) => r.left))
+  const top = Math.min(...rs.map((r) => r.top))
+  return new DOMRect(left, top, Math.max(...rs.map((r) => r.right)) - left, Math.max(...rs.map((r) => r.bottom)) - top)
+}
+
 /** 원문 글자 층의 마디들(그 문단 자리의 것)에서 quote가 든 문장을 칠한다 */
 export function flashSourceSentence(nodes: Text[], host: HTMLElement, quote: string): boolean {
   const join = joinNodes(nodes)
@@ -124,7 +140,7 @@ export function flashSourceSentence(nodes: Text[], host: HTMLElement, quote: str
 export function flashTranslatedSentence(root: Element, host: HTMLElement, src: string, quote: string): boolean {
   const f = findSentence(src, quote)
   if (!f) return false
-  const nodes = textNodes(root, (t) => !t.parentElement?.closest('.mxt'))
+  const nodes = boxNodes(root)
   const join = joinNodes(nodes)
   const ko = sentenceRanges(join.text)
   if (ko.length !== sentenceRanges(src).length) return false
@@ -182,7 +198,7 @@ export function sentenceAtPoint(root: Element, x: number, y: number): { index: n
   const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }
   const cr = doc.caretRangeFromPoint?.(x, y)
   if (!cr || !root.contains(cr.startContainer)) return null
-  const nodes = textNodes(root, (t) => !t.parentElement?.closest('.mxt'))
+  const nodes = boxNodes(root)
   if (!nodes.length) return null
   const join = joinNodes(nodes)
   let node = cr.startContainer

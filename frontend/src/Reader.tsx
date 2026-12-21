@@ -34,6 +34,7 @@ import {
 } from './icons'
 import { PostAhaBanner, showDemoLocked } from './DemoCta'
 import { hasCompletedTour, ReaderTour, type GuideTab } from './Onboarding'
+import { tourCandidates } from './tourtarget'
 import { GITHUB_RELEASES_URL, IS_WEB, REPORTS } from './release'
 import { isSamplePaper, SAMPLE_PDF_URL } from './samplePaper'
 import { OutputLanguageSelector } from './LanguageSelector'
@@ -2971,6 +2972,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           if (id) bar.current?.reveal('tour')
           if (id === 'ai' && window.innerWidth >= 700) setAiOpen(true)
         }}
+        locate={(id) => (id === 'select' && structure ? pdfRef.current?.tourTarget(tourCandidates(structure.segments)) || null : null)}
       />
       {ahaMsg ? <PostAhaBanner message={ahaMsg} onClose={() => setAhaMsg(null)} /> : null}
       {toast ? <div className="toast">{toast}</div> : null}

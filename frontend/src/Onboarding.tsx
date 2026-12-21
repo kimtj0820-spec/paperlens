@@ -1,7 +1,7 @@
 // 신규 사용자를 위한 3단계 점진적 온보딩:
 // 1) ReaderTour: 읽기 화면 첫 진입 시 4스텝 스포트라이트 투어(건너뛰기 가능, 투어 중 하단 툴바 고정)
 // 2) GuideModal: 서재·리더·'?' 키로 언제든 여는 인앱 기능 가이드 + 단축키 치트시트 + 로컬 설치 안내
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   IconBookOpen,
   IconBulb,
@@ -24,19 +24,26 @@ import { pref, setPref } from './theme'
 
 export const ONBOARD_KEY = 'pl.onboarded.v1'
 
+export type TourStepId = 'overlay' | 'select' | 'region' | 'ai'
+
 type TourStep = {
-  id: 'overlay' | 'select' | 'region' | 'ai'
-  selector: string
-  prefer: 'top' | 'bottom' | 'left' | 'right'
+  id: TourStepId
+  /** 강조할 요소. 없으면 ReaderTour의 locate가 자리를 준다(지금 열린 논문의 실제 문장) */
+  selector?: string
+  /** 'bottom': 아래에 자리가 없으면 위로(강조한 곳을 가리지 않게) */
+  prefer: 'top' | 'bottom' | 'left'
 }
 
 // 글(제목·설명·팁)은 그릴 때 화면 언어로 읽는다: t(`gd.tour.${id}`)
 const TOUR_STEPS: TourStep[] = [
   { id: 'overlay', selector: '[data-sc="view-overlay"]', prefer: 'top' },
-  { id: 'select', selector: '.col-pdf .pane-main', prefer: 'right' },
+  { id: 'select', prefer: 'bottom' },
   { id: 'region', selector: '[data-sc="region"]', prefer: 'top' },
   { id: 'ai', selector: '.col-ai, [data-sc="ai"]', prefer: 'left' },
 ]
+
+const sameRect = (a: DOMRect | null, b: DOMRect | null) =>
+  a === b || (!!a && !!b && Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5)
 
 export function hasCompletedTour(): boolean {
   return pref(ONBOARD_KEY, '') === '1'
@@ -51,13 +58,20 @@ export function ReaderTour({
   open,
   onDone,
   onStepChange,
+  locate,
 }: {
   open: boolean
   onDone: () => void
   onStepChange?: (stepId: string | null) => void
+  /** selector가 없는 단계의 강조 자리(화면 좌표). 아직 못 찾으면 null(강조 없이 안내만) */
+  locate?: (stepId: TourStepId) => DOMRect | null
 }) {
   const [step, setStep] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
+  const [cardH, setCardH] = useState(220)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const locateRef = useRef(locate)
+  locateRef.current = locate
 
   const finish = useCallback(() => {
     setPref(ONBOARD_KEY, '1')
@@ -82,33 +96,38 @@ export function ReaderTour({
     if (!open) return
     const cur = TOUR_STEPS[step]
     if (!cur) return
-    const el = document.querySelector(cur.selector) as HTMLElement | null
-    if (!el) {
-      setRect(null)
-      return
-    }
-    const r = el.getBoundingClientRect()
-    if (!r.width && !r.height) {
-      setRect(null)
-      return
-    }
-    // PDF 본문 전체처럼 너무 큰 타겟은 상단 중앙 일부 영역만 부드럽게 강조
-    if (cur.id === 'select' && r.width > 420 && r.height > 320) {
-      setRect(new DOMRect(r.left + Math.min(80, r.width * 0.12), r.top + 96, Math.min(460, r.width * 0.72), Math.min(220, r.height * 0.36)))
-      return
-    }
-    setRect(r)
+    let r: DOMRect | null = null
+    if (cur.selector) r = (document.querySelector(cur.selector) as HTMLElement | null)?.getBoundingClientRect() || null
+    else r = locateRef.current?.(cur.id) || null
+    if (r && !r.width && !r.height) r = null
+    setRect((prev) => (sameRect(prev, r) ? prev : r))
   }, [open, step])
 
   useLayoutEffect(() => {
+    if (!open) return
     measure()
-    const t = setTimeout(measure, 180)
-    window.addEventListener('resize', measure)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('resize', measure)
+    // 논문이 늦게 그려지거나(쪽·번역 상자) 칸이 열리며 움직이는 것을 따라간다. 스크롤은 바로 따라간다
+    const iv = setInterval(measure, 300)
+    let raf = 0
+    const onMove = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(measure)
     }
-  }, [measure])
+    window.addEventListener('resize', onMove)
+    window.addEventListener('scroll', onMove, true)
+    return () => {
+      clearInterval(iv)
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onMove)
+      window.removeEventListener('scroll', onMove, true)
+    }
+  }, [open, measure])
+
+  // 말풍선 실제 높이(단계마다 글 길이가 달라 위·아래 자리를 정확히 고르려고)
+  useLayoutEffect(() => {
+    const h = cardRef.current?.offsetHeight
+    if (h && Math.abs(h - cardH) > 1) setCardH(h)
+  })
 
   useEffect(() => {
     if (!open) return
@@ -135,7 +154,8 @@ export function ReaderTour({
   const vw = window.innerWidth
   const vh = window.innerHeight
   const cardW = Math.min(352, vw - 24)
-  const cardH = 220
+  // 문장 강조(selector 없는 단계)는 줄 사이가 좁아 여백을 줄인다(위·아래 줄 글자에 테두리가 걸치지 않게)
+  const pad = cur.selector ? 6 : 3
 
   let left = Math.round((vw - cardW) / 2)
   let top = Math.round((vh - cardH) / 2)
@@ -146,12 +166,14 @@ export function ReaderTour({
     } else if (cur.prefer === 'left' && rect.left > cardW + 24) {
       left = Math.max(12, rect.left - cardW - 18)
       top = Math.max(58, Math.min(vh - cardH - 80, rect.top + 48))
-    } else if (cur.prefer === 'right' && vw - rect.right > cardW + 24) {
-      left = Math.min(vw - cardW - 12, rect.right + 18)
-      top = Math.max(58, Math.min(vh - cardH - 80, rect.top + 16))
     } else {
+      // 아래에 자리가 있으면 아래, 없으면 위. 둘 다 없으면 넓은 쪽 끝에 붙인다
       left = Math.max(12, Math.min(vw - cardW - 12, rect.left + rect.width / 2 - cardW / 2))
-      top = rect.bottom + cardH + 20 < vh ? rect.bottom + 14 : Math.max(54, rect.top - cardH - 16)
+      const below = rect.bottom + 14
+      const above = rect.top - cardH - 14
+      if (below + cardH <= vh - 12) top = below
+      else if (above >= 54) top = above
+      else top = vh - rect.bottom >= rect.top ? Math.max(12, vh - cardH - 12) : 54
     }
   }
 
@@ -162,14 +184,15 @@ export function ReaderTour({
         <div
           className="tour-spot"
           style={{
-            left: Math.max(4, rect.left - 6),
-            top: Math.max(4, rect.top - 6),
-            width: Math.min(vw - 8, rect.width + 12),
-            height: Math.min(vh - 8, rect.height + 12),
+            left: Math.max(4, rect.left - pad),
+            top: Math.max(4, rect.top - pad),
+            width: Math.min(vw - 8, rect.width + pad * 2),
+            height: Math.min(vh - 8, rect.height + pad * 2),
+            borderRadius: cur.selector ? undefined : 6,
           }}
         />
       ) : null}
-      <div className="tour-card" style={{ left, top, width: cardW }}>
+      <div ref={cardRef} className="tour-card" style={{ left, top, width: cardW }}>
         <div className="tour-head">
           <span className="tour-step">
             <IconSpark /> {t('gd.tour.step')(step + 1, TOUR_STEPS.length)}

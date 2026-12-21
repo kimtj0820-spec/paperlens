@@ -4,7 +4,8 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
-import { flashSourceSentence, flashTranslatedSentence, layerNodes, markSourceSentence } from './citeflash'
+import { boxNodes, flashSourceSentence, flashTranslatedSentence, layerNodes, markSourceSentence, sentenceBox } from './citeflash'
+import { BODY_KINDS, type TourCandidate } from './tourtarget'
 import { cardQuote, flashEl, quotePreview, revealQuote, type AnswerQuote } from './answerquote'
 import { attachLinkPreview, citeGroup, eqGroup, groupTarget, linkTarget, makePreviewer, supGroup, xrefAt, xrefGroup, xrefTarget, type HoverLink, type PreviewContent, type PreviewTarget } from './linkpreview'
 import { figureAt, type FigureHit } from './figmenu'
@@ -50,6 +51,9 @@ export type PdfHandle = {
   flashQuote: (seg: string, quote: string) => void
   /** 근거를 가려 잠깐 물음표·전구로 줄여 둔 카드들을 펼친다(읽던 스크롤 그대로) */
   showCards: (ids: number[]) => void
+  /** 빠른 안내가 가리킬 문장의 화면 자리: 후보(tourCandidates) 중 화면에 다 보이는 첫 것, 없으면 화면에 보이는 첫 본문 문단의 첫 문장.
+   *  겹쳐 보기면 번역 상자 글, 아니면 원문 글자 층에서 잰다. 아직 그려지지 않았거나 못 찾으면 null */
+  tourTarget: (cands: TourCandidate[]) => DOMRect | null
 }
 
 type Props = {
@@ -2108,6 +2112,50 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
         if (!ok) flashSegment(seg)
       }
       setTimeout(go, 300)
+    },
+    tourTarget(cands: TourCandidate[]) {
+      const container = containerRef.current
+      const segs = propsRef.current.structure?.segments
+      if (!container || !segs) return null
+      const c = container.getBoundingClientRect()
+      // 화면에 다 보이는가(아래 도구 막대는 안내 중 늘 떠 있어 그만큼 뺀다)
+      const seen = (r: DOMRect) => r.top >= c.top && r.bottom <= c.bottom - 56 && r.left >= c.left - 1 && r.right <= c.right + 1
+      // 문단의 n번째 문장 자리(문단이 처음 나오는 쪽에서)
+      const boxOf = (seg: string, n: number): DOMRect | null => {
+        const blocks = index.current.bySeg.get(seg)
+        const page = blocks?.[0]?.page
+        const div = page ? pageDivOf(page) : null
+        const dims = page ? pageDims(page) : null
+        if (!blocks || !div || !dims) return null
+        const p = propsRef.current
+        if (p.overlay && !p.peek) {
+          if (!div.querySelector(':scope > .pl-tr-layer')) return null // 번역 상자를 아직 그리지 않은 쪽
+          const box = div.querySelector(`.pl-tr[data-seg="${seg}"]:not(.reveal) .pl-tr-text`)
+          if (box) return sentenceBox(boxNodes(box), n)
+          // 번역이 없거나 '원문'으로 바꿔 둔 문단은 원문 글자 층에서
+        }
+        const layer = div.querySelector(':scope > .textLayer')
+        if (!layer?.childElementCount) return null
+        const boxes = blocks.filter((b) => b.page === page).map((b) => [b.bbox[0] / dims.w, b.bbox[1] / dims.h, b.bbox[2] / dims.w, b.bbox[3] / dims.h])
+        return sentenceBox(layerNodes(layer, boxes), n)
+      }
+      for (const k of cands) {
+        const r = boxOf(k.seg, k.sentence)
+        if (r && seen(r)) return r
+      }
+      // 화면에 보이는 첫 본문 문단의 첫 문장. 블록 자리로 먼저 걸러 화면 밖 문단은 글자 층을 훑지 않는다
+      for (const s of segs) {
+        if (!s.translatable || !BODY_KINDS.has(s.kind)) continue
+        const b = index.current.bySeg.get(s.id)?.[0]
+        const div = b ? pageDivOf(b.page) : null
+        const dims = b ? pageDims(b.page) : null
+        if (!b || !div || !dims) continue
+        const pr = div.getBoundingClientRect()
+        if (pr.top + (b.bbox[3] / dims.h) * pr.height < c.top || pr.top + (b.bbox[1] / dims.h) * pr.height > c.bottom) continue
+        const r = boxOf(s.id, 0)
+        if (r && seen(r)) return r
+      }
+      return null
     },
     syncTo(page: number, offset: number, x?: number) {
       const v = pdfViewer.current
