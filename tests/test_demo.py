@@ -227,19 +227,27 @@ def rate(c):
     config.DEMO_RPM = 600
 
 
-def invite(c):
-    config.DEMO_INVITE = "secret-code"
-    who(c, A)
-    assert c.get("/api/health").status_code == 403
-    assert c.get("/").status_code == 403  # 공개 ads.txt 예외가 나머지 초대 보호를 열지 않는다
-    assert c.get("/ads.txt").status_code in (200, 404)  # 화면 빌드 전에는 파일이 없을 수 있다
-    assert c.head("/ads.txt").status_code in (200, 404)
-    assert c.post("/ads.txt").status_code == 403
-    assert c.get("/ads.txt", headers={"host": "evil.example"}).status_code == 403
-    r = c.get("/api/health?invite=secret-code")
-    assert r.status_code == 200 and r.headers["x-robots-tag"] == "noindex"
-    assert c.get("/api/health").status_code == 200  # 쿠키 pl_inv로
-    config.DEMO_INVITE = ""
+def public_pages(c):
+    """초대 코드 없이 누구나 공개 화면·안내 페이지·SEO 파일·API에 접근할 수 있다"""
+    c.cookies.clear()
+    # 소개 화면·안내 페이지·정적 SEO 파일은 쿠키·noindex 없이 열린다
+    pages = ["/", "/ads.txt", "/robots.txt", "/sitemap.xml"] + (["/privacy", "/terms", "/about"] if config.STATIC_DIR.exists() else [])
+    for path in pages:
+        for r in (c.get(path), c.head(path)):
+            assert r.status_code in ((200, 404) if path in ("/ads.txt", "/robots.txt", "/sitemap.xml") else (200,)), (path, r.status_code)  # 화면 빌드 전에 없을 수 있다
+            assert "x-robots-tag" not in r.headers and "set-cookie" not in r.headers, (path, r.headers)
+    if config.STATIC_DIR.exists():
+        assert c.get("/privacy").headers["content-type"].startswith("text/html")
+        assert c.get("/privacy/x").status_code == 404 and c.get("/contact").status_code == 404
+    for path in ("/", "/ads.txt", "/robots.txt", "/sitemap.xml"):
+        assert c.get(path, headers={"host": "evil.example"}).status_code == 403, path
+    # API도 초대 없이 바로 열리고, pl_vid 쿠키와 X-Robots-Tag: noindex가 붙는다
+    c.cookies.clear()
+    r = c.get("/api/health")
+    assert r.status_code == 200 and "pl_vid=" in r.headers["set-cookie"] and "pl_inv=" not in r.headers["set-cookie"], r.headers
+    assert r.headers.get("x-robots-tag") == "noindex", r.headers
+    assert c.get("/api/demo").status_code == 200
+    assert c.get("/api/papers/sample/crop", params={"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.5, "y1": 0.5}).status_code in (200, 404)
 
 
 def cleanup(pa):
@@ -258,6 +266,6 @@ if __name__ == "__main__":
         budget(c)
         ip_limit(c)
         rate(c)
-        invite(c)
+        public_pages(c)
         cleanup(pa)
     print("ok")

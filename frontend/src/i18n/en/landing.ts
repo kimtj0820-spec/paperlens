@@ -166,4 +166,8 @@ export const enLanding: typeof koLanding = {
   'lp.foot.app': 'Web demo library',
   'lp.foot.guide': 'User guide',
   'lp.foot.sponsor': 'Sponsor',
+  // 안내 페이지 글은 한국어로만 있다(InfoPage.tsx)
+  'lp.foot.about': 'About & contact (Korean)',
+  'lp.foot.privacy': 'Privacy policy (Korean)',
+  'lp.foot.terms': 'Terms of use (Korean)',
 }

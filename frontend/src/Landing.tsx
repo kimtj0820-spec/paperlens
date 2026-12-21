@@ -471,6 +471,12 @@ export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onO
               </a>
             )}
           </div>
+          {/* 안내 페이지(InfoPage.tsx): 주소마다 따로 있는 실제 페이지 */}
+          <div className="lp-foot-links lp-foot-legal">
+            <a href="/about">{t('lp.foot.about')}</a>
+            <a href="/privacy">{t('lp.foot.privacy')}</a>
+            <a href="/terms">{t('lp.foot.terms')}</a>
+          </div>
         </div>
       </footer>
     </div>

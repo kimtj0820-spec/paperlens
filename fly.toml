@@ -1,5 +1,5 @@
 # PaperLens 웹 체험판 시험 서버(staging, Fly.io 도쿄). 이미지는 Dockerfile.
-# 비밀값은 여기 적지 않는다: fly secrets set GEMINI_API_KEY=… PAPERLENS_DEMO_INVITE=…
+# 비밀값은 여기 적지 않는다: fly secrets set GEMINI_API_KEY=…
 # 앱 이름을 바꾸면 PAPERLENS_PUBLIC_HOSTS도 같이 바꾼다(다른 Host로 온 요청은 403).
 
 app = "paperlens-staging"

@@ -519,8 +519,14 @@ function InfoTab(p: Props) {
       )}
       {p.usage?.items.length ? (
         <p className="muted small">
-          {p.usage.totalCostUsd ? t('ai.info.total')(fmtUsd(p.usage.totalCostUsd)) : ''}
-          {t('ai.info.subNote')}
+          {IS_WEB ? (
+            t('ai.info.demoNote')
+          ) : (
+            <>
+              {p.usage.totalCostUsd ? t('ai.info.total')(fmtUsd(p.usage.totalCostUsd)) : ''}
+              {t('ai.info.subNote')}
+            </>
+          )}
         </p>
       ) : null}
       <h4>{t('ai.info.manage')}</h4>

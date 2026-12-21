@@ -56,7 +56,7 @@ export const koLibrary = {
   'lib.banner.setup': 'AI 연결 설정하기',
   'lib.foot': ['이 앱은 이 컴퓨터(127.0.0.1)에서만 열립니다. 논문과 기록은 ', '에 저장됩니다.'],
   'lib.foot.dataDir': 'data 폴더',
-  'lib.foot.web': '웹 체험판입니다. 올린 논문은 나만 보이고, 번역·요약·질문을 위해 Anthropic(Claude)으로 보냅니다. 설치판은 내 컴퓨터에만 저장합니다.',
+  'lib.foot.web': '웹 체험판입니다. 올린 논문은 나만 보이고, 번역·요약·질문을 위해 Google Gemini로 보냅니다. 설치판은 내 컴퓨터에만 저장합니다.',
   'lib.foot.install': 'GitHub 무료 설치',
   'lib.foot.sponsor': '개발자 후원',
 

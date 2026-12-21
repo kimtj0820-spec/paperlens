@@ -23,6 +23,8 @@ export const GITHUB_RELEASES_URL = env.VITE_PL_GITHUB_RELEASES_URL || `${GITHUB_
 /** 후원 주소. 비어 있으면 후원 단추·링크를 모두 숨긴다. GitHub Sponsors를 열면 여기에 주소를 넣거나 빌드할 때 VITE_PL_SPONSOR_URL로 켠다 */
 export const SPONSOR_URL = env.VITE_PL_SPONSOR_URL || ''
 export const SPONSOR_LABEL = env.VITE_PL_SPONSOR_LABEL || '' // 비면 화면 언어의 사전 글(c.sponsor)
+/** 웹 체험판 안내 페이지(InfoPage.tsx)의 문의 이메일. 빌드 시 VITE_PL_CONTACT_EMAIL로 바꿀 수 있고, 빈 값이면 GitHub Issues만 보여 준다 */
+export const CONTACT_EMAIL = env.VITE_PL_CONTACT_EMAIL ?? 'kimtj0820@gmail.com'
 
 /** 광고 칸(DemoCta의 AdSlot). 웹 체험판의 소개 화면(Landing)에만 둔다. 앱 안(서재·읽기 화면·안내 창)에는 광고를 넣지 않고 설치·후원 단추만 둔다 */
 export const ADS_ENABLED = IS_WEB && env.VITE_PL_ADS !== '0'

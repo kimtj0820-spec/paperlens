@@ -58,7 +58,7 @@ export const enLibrary: typeof koLibrary = {
   'lib.banner.setup': 'Set up AI connection',
   'lib.foot': ['This app opens only on this computer (127.0.0.1). Papers and history are saved in ', '.'],
   'lib.foot.dataDir': 'the data folder',
-  'lib.foot.web': 'This is the web demo. Papers you upload are visible only to you and are sent to Anthropic (Claude) for translation, summaries and questions. The installed app keeps everything on your computer.',
+  'lib.foot.web': 'This is the web demo. Papers you upload are visible only to you and are sent to Google Gemini for translation, summaries and questions. The installed app keeps everything on your computer.',
   'lib.foot.install': 'Install free from GitHub',
   'lib.foot.sponsor': 'Support the developer',
 

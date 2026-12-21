@@ -167,4 +167,7 @@ export const koLanding = {
   'lp.foot.app': '웹 체험 서재',
   'lp.foot.guide': '사용 가이드',
   'lp.foot.sponsor': '후원하기',
+  'lp.foot.about': '소개 및 문의',
+  'lp.foot.privacy': '개인정보처리방침',
+  'lp.foot.terms': '이용약관',
 }

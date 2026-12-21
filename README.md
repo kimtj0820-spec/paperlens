@@ -56,7 +56,6 @@ start.bat              # 맥: ./start.command
 | `GEMINI_API_KEY` | 체험판 AI 키(비밀값: `fly secrets set`으로만 넣기) |
 | `GEMINI_MODEL` | Gemini 모델(기본 `gemini-3.5-flash-lite`). 단가표는 `paperlens/config.py`의 `GEMINI_PRICES` |
 | `PAPERLENS_PUBLIC_HOSTS` | 받을 주소(예: `paperlens-staging.fly.dev`). 다른 Host는 403 |
-| `PAPERLENS_DEMO_INVITE` | 시험 서버 초대 코드(`/?invite=코드`로 들어온 사람만, 검색 차단) |
 | `PAPERLENS_DEMO_DAY_USD`, `PAPERLENS_DEMO_MONTH_USD` | 전체 AI 금액 상한(기본 0.75, 22) |
 | `PAPERLENS_DEMO_LIMIT_UPLOAD` · `_TRANSLATE` · `_SUMMARY` · `_ASK` | 방문자 한 명의 한도(기본 1·1·1·5) |
 

@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from . import config
 
 VISITOR: ContextVar[str] = ContextVar("pl_vid", default="")  # 지금 요청의 방문자. 내 컴퓨터 앱에서는 늘 ""
-COOKIE, INVITE_COOKIE = "pl_vid", "pl_inv"
+COOKIE = "pl_vid"
 DAY = 86400
 P = r"[0-9a-f]{8,64}"  # 논문 번호(server.get_paper_or_404와 같은 꼴)
 
@@ -79,10 +79,6 @@ def origins() -> set[str]:
     return {f"{s}://{h}" for h in hosts() for s in ("https", "http")}
 
 
-def _same(a: str, b: str) -> bool:
-    return hmac.compare_digest(a.encode(), b.encode())
-
-
 @functools.lru_cache(maxsize=1)
 def _salt() -> bytes:
     """IP는 이 값으로 섞은 해시로만 적는다(DB에 IP가 남지 않게). 데이터 폴더에 한 번 만들어 둔다"""
@@ -124,20 +120,13 @@ def check(request: Request, storage, jobs) -> Optional[Response]:
     """local_only_guard에서 부른다. 막을 때는 응답을, 통과하면 None을 돌려준다(새 쿠키는 request.state에 두고 finish가 붙인다)"""
     if request.headers.get("host", "").lower() not in hosts():
         return PlainTextResponse("Forbidden host", status_code=403)
-    # 광고 네트워크가 게시자 정보를 읽도록 이 공개 정적 파일만 초대 없이 허용한다.
-    if request.url.path == "/ads.txt" and request.method in ("GET", "HEAD"):
+    path = request.url.path
+    if not path.startswith("/api/"):
         return None
-    if config.DEMO_INVITE and not _same(request.cookies.get(INVITE_COOKIE, ""), config.DEMO_INVITE):
-        if not _same(request.query_params.get("invite", ""), config.DEMO_INVITE):
-            return PlainTextResponse("초대 링크로 들어와 주세요.", status_code=403)
-        request.state.pl_invite = True
     vid = request.cookies.get(COOKIE, "")
     if not re.fullmatch(r"[0-9a-f]{32}", vid):
         vid = request.state.pl_new_vid = secrets.token_hex(16)
     VISITOR.set(vid)
-    path = request.url.path
-    if not path.startswith("/api/"):
-        return None
     if _too_fast(ip_key(request)):
         return limit_response("rate")
     method = "GET" if request.method == "HEAD" else request.method
@@ -158,10 +147,8 @@ def finish(request: Request, resp: Response) -> None:
     secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
     if vid := getattr(request.state, "pl_new_vid", None):
         resp.set_cookie(COOKIE, vid, max_age=30 * DAY, httponly=True, secure=secure, samesite="lax")
-    if getattr(request.state, "pl_invite", False):
-        resp.set_cookie(INVITE_COOKIE, config.DEMO_INVITE, max_age=90 * DAY, httponly=True, secure=secure, samesite="lax")
-    if config.DEMO_INVITE:
-        resp.headers["X-Robots-Tag"] = "noindex"  # 시험 서버는 검색에 나오지 않게
+    if request.url.path.startswith("/api/"):
+        resp.headers["X-Robots-Tag"] = "noindex"  # API(방문자 논문·PDF)는 검색에 나오지 않게. 화면·안내 페이지는 광고 심사 봇이 읽어야 해서 뺀다
 
 
 def owned(storage, vid: str) -> int:
@@ -189,7 +176,7 @@ def charge(storage, request: Request, kind: str) -> Optional[int]:
     """한도를 확인하고 한 번 쓴 것으로 적는다(돌려줄 때 쓰는 기록 번호를 돌려준다). 넘으면 DemoLimit(server가 429로 바꾼다)."""
     if not config.DEMO:
         return None
-    # shortcut: 시작할 때만 금액을 보므로 이미 도는 번역은 상한을 조금 넘길 수 있다, Anthropic Console의 지출 한도가 뒤를 받친다
+    # shortcut: 시작할 때만 금액을 보므로 이미 도는 번역은 상한을 조금 넘길 수 있다, Google AI Studio의 지출 한도가 뒤를 받친다
     if kind != "upload" and over_budget(storage):
         raise DemoLimit("budget")
     now, vid, ip = time.time(), VISITOR.get(), ip_key(request)

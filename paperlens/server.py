@@ -55,6 +55,7 @@ STATIC_TYPES = {
     ".woff2": "font/woff2",
     ".ttf": "font/ttf",
     ".txt": "text/plain",
+    ".xml": "application/xml",
 }
 
 
@@ -2622,6 +2623,14 @@ async def upload_feedback_attachment(
 # ---------------------------------------------------------------------------
 
 if config.STATIC_DIR.exists():
+    if config.DEMO:
+        # 웹 체험판의 안내 페이지: 주소로 바로 열거나 새로 고쳐도 화면(index.html)을 준다. 어느 페이지인지는 화면이 주소를 보고 고른다(frontend/src/InfoPage.tsx)
+        @app.api_route("/privacy", methods=["GET", "HEAD"], include_in_schema=False)
+        @app.api_route("/terms", methods=["GET", "HEAD"], include_in_schema=False)
+        @app.api_route("/about", methods=["GET", "HEAD"], include_in_schema=False)
+        async def info_page():
+            return FileResponse(config.STATIC_DIR / "index.html")
+
     app.mount("/", StaticFiles(directory=str(config.STATIC_DIR), html=True), name="static")
 else:  # pragma: no cover
 

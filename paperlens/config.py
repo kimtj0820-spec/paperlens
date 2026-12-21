@@ -45,7 +45,6 @@ def _env_num(name: str, default: float) -> float:
 
 # 체험판 값(모두 환경 변수로 바꿀 수 있다). 내 컴퓨터 앱에서는 쓰지 않는다
 DEMO_HOSTS = [h.strip().lower() for h in os.environ.get("PAPERLENS_PUBLIC_HOSTS", "").split(",") if h.strip()]  # 비면 127.0.0.1:포트(로컬 시험)
-DEMO_INVITE = os.environ.get("PAPERLENS_DEMO_INVITE", "")  # 시험 서버: 이 초대 코드(?invite=)로 들어온 사람만
 DEMO_IP_HEADER = os.environ.get("PAPERLENS_DEMO_IP_HEADER", "").lower()  # 프록시가 넣는 진짜 IP 헤더(Fly.io: fly-client-ip). 비면 접속한 주소
 # 체험판 AI는 Google Gemini API(gemini.py, 키는 환경 변수 GEMINI_API_KEY). 번역·요약·질문 모두 이 모델 하나
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
