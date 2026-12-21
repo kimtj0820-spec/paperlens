@@ -124,6 +124,9 @@ def check(request: Request, storage, jobs) -> Optional[Response]:
     """local_only_guard에서 부른다. 막을 때는 응답을, 통과하면 None을 돌려준다(새 쿠키는 request.state에 두고 finish가 붙인다)"""
     if request.headers.get("host", "").lower() not in hosts():
         return PlainTextResponse("Forbidden host", status_code=403)
+    # 광고 네트워크가 게시자 정보를 읽도록 이 공개 정적 파일만 초대 없이 허용한다.
+    if request.url.path == "/ads.txt" and request.method in ("GET", "HEAD"):
+        return None
     if config.DEMO_INVITE and not _same(request.cookies.get(INVITE_COOKIE, ""), config.DEMO_INVITE):
         if not _same(request.query_params.get("invite", ""), config.DEMO_INVITE):
             return PlainTextResponse("초대 링크로 들어와 주세요.", status_code=403)

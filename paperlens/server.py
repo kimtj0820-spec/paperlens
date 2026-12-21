@@ -156,7 +156,9 @@ async def local_only_guard(request: Request, call_next):
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
+        "script-src 'self' 'wasm-unsafe-eval'"
+        + (" https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" if config.DEMO else "")
+        + "; worker-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
         "object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     )
     # 화면의 첫 파일(index.html)은 매번 새로 확인하게 한다: 앱을 업데이트한 뒤 예전 화면이 남지 않도록

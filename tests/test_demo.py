@@ -75,6 +75,7 @@ def guard(c):
     c.cookies.clear()
     r = c.get("/api/health")
     assert r.status_code == 200 and "pl_vid=" in r.headers["set-cookie"] and "HttpOnly" in r.headers["set-cookie"], r.headers
+    assert "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" in r.headers["content-security-policy"]
     who(c, A)
     for m, path in [("DELETE", "/api/data"), ("PUT", "/api/settings"), ("POST", "/api/papers/import-url"), ("GET", "/api/chats"), ("POST", "/api/folders"), ("GET", "/api/feedback/config")]:
         r = c.request(m, path, json={})
@@ -230,6 +231,11 @@ def invite(c):
     config.DEMO_INVITE = "secret-code"
     who(c, A)
     assert c.get("/api/health").status_code == 403
+    assert c.get("/").status_code == 403  # 공개 ads.txt 예외가 나머지 초대 보호를 열지 않는다
+    assert c.get("/ads.txt").status_code in (200, 404)  # 화면 빌드 전에는 파일이 없을 수 있다
+    assert c.head("/ads.txt").status_code in (200, 404)
+    assert c.post("/ads.txt").status_code == 403
+    assert c.get("/ads.txt", headers={"host": "evil.example"}).status_code == 403
     r = c.get("/api/health?invite=secret-code")
     assert r.status_code == 200 and r.headers["x-robots-tag"] == "noindex"
     assert c.get("/api/health").status_code == 200  # 쿠키 pl_inv로
