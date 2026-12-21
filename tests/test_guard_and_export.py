@@ -2131,6 +2131,29 @@ def note_figures():
             assert want[0] - 2 <= pix.width <= want[0] + 12 and want[1] - 2 <= pix.height <= want[1] + 12, (rot, fit, pix.width, pix.height)
         server._docs.drop(pid)
 
+
+def sample_crop():
+    # 체험용 샘플 논문(DB에 없음)의 그림 자르기: 화면 파일의 PDF에서 자르고 data에는 남기지 않는다. 다른 이름은 그대로 404
+    d = pymupdf.open()
+    d.new_page(width=400, height=400).draw_rect(pymupdf.Rect(100, 100, 300, 200), color=(1, 0, 0), fill=(1, 0, 0))
+    fake = Path(tempfile.mkdtemp()) / "kan.pdf"
+    d.save(fake)
+    old, server.SAMPLE_PDF = server.SAMPLE_PDF, fake
+    try:
+        c = TestClient(server.app)
+        q = {"page": 1, "x0": 0.3, "y0": 0.3, "x1": 0.7, "y1": 0.45, "dpi": 72}
+        res = c.get("/api/papers/sample/crop", params=q, headers={"host": LOCAL})
+        assert res.status_code == 200, res.text
+        pix = pymupdf.Pixmap(res.content)
+        assert pix.pixel(pix.width // 2, pix.height // 2)[:3] == (255, 0, 0)
+        assert not (server.config.DATA_DIR / "papers" / "sample").exists()
+        assert c.get("/api/papers/samples/crop", params=q, headers={"host": LOCAL}).status_code == 404
+        assert c.get("/api/papers/sample/pdf", headers={"host": LOCAL}).status_code == 404
+    finally:
+        server.SAMPLE_PDF = old
+        server._docs.drop("sample")
+
+
 def table_over_figure():
     # 표 영역이 밑의 그림까지 덮음(Bayesian NVH metamodels … 13쪽: Table 2 + Figure 10): 표 줄 아래 넓은 틈의 선·점부터는 그림
     pa = server.pdf_analyze
@@ -3242,6 +3265,7 @@ marks_and_notes()
 mark_ko_pair()
 mark_en_pair()
 note_figures()
+sample_crop()
 card_history()
 answer_quote()
 quiet_disconnect()

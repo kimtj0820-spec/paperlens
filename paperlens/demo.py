@@ -33,6 +33,7 @@ ALLOW = {
         f"POST /api/papers/{P}/opened",
         f"PUT /api/papers/{P}/(position|note|title|read|must-read)",
         f"GET /api/papers/{P}/(pdf|structure|crop|mclip|translations|summary|messages|marks|reports|usage)",
+        "GET /api/papers/sample/crop",  # 체험용 샘플 논문의 그림 자르기(번역 보기·노트, server.SAMPLE_ID)
         f"DELETE /api/papers/{P}/(translations|messages)",
         f"POST /api/papers/{P}/marks",
         rf"(PUT|DELETE) /api/papers/{P}/marks/\d+",

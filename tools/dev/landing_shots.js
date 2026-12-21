@@ -2,7 +2,7 @@
 // 실행: 1) 체험판 시험 서버: .venv\Scripts\python.exe tools\dev\test_server.py <빈 폴더> --demo --build --port 8799
 //       2) Claude Code의 Playwright 도구 browser_run_code_unsafe에 filename=tools/dev/landing_shots.js
 //       (저장 경로는 저장소 폴더 기준. 브라우저 안에서 WebP로 바꿔 내려받기로 저장한다: 이 실행 환경은 파일을 직접 못 쓴다)
-// 돌려주는 값(그림 속 'Fig. 1' 링크와 미리보기 창 자리, 그림에 대한 %)은 Landing.tsx의 HOVER_SPOT에 옮겨 적는다.
+// 돌려주는 값(그림 속 근거 칩, 'Fig. 1' 링크와 미리보기 창 자리, 그림에 대한 %)은 Landing.tsx의 SUM_CHIP·HOVER_LINK·HOVER_POP에 옮겨 적는다.
 // 화면 크기 1280×700(CSS px)을 1.5배로 찍는다(랜딩에서는 폭 약 920px로 줄여 보인다).
 async (page) => {
   const OUT = 'frontend/public/landing/'
@@ -76,17 +76,34 @@ async (page) => {
       await save(p, `${lang}-orig.webp`, await shot(p))
       await ctx.close()
     }
-    // ② 요약 근거: 요약의 p.2 칩('약 10배 느리다')을 눌러 근거 문장이 칠해진 순간
+    // ② 요약 근거: 요약의 p.2 칩('약 10배 느리다')을 누른 뒤(근거 문장이 노랗게 칠해짐)와 누르기 전을 같은 자리에서 찍는다.
+    //    누른 뒤를 먼저 찍고, 그때의 본문 스크롤을 새 창에 그대로 두고 누르기 전을 찍는다(랜딩은 둘을 겹쳐 바꿔 보인다)
     {
+      const chipRect = (p) =>
+        p.evaluate(() => {
+          const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes('10배'))
+          const chip = [...(li?.querySelectorAll('button, a, span') || [])].find((e) => e.children.length === 0 && e.textContent.trim() === 'p.2')
+          chip.scrollIntoView({ block: 'center' }) // 칩이 요약 칸 안에 보이게
+          window.__chip = chip
+          return chip.getBoundingClientRect().toJSON()
+        })
       const { ctx, p } = await open(lang, true, H)
-      await p.evaluate(() => {
-        const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes('10배'))
-        const chip = [...(li?.querySelectorAll('button, a, span') || [])].find((e) => e.children.length === 0 && e.textContent.trim() === 'p.2')
-        chip?.click()
-      })
+      // 칠한 색이 3초에 걸쳐 빠지므로 가장 진한 때로 멈춰 찍는다
+      await p.addStyleTag({ content: '.pl-quote-flash{animation:none!important;background:rgba(255,194,61,.55)!important}' })
+      const chip = await chipRect(p)
+      await p.waitForTimeout(400)
+      await p.evaluate(() => window.__chip.click())
       await p.waitForTimeout(1300)
       await save(p, `${lang}-summary.webp`, await shot(p))
+      const top = await p.evaluate(() => document.querySelector('.pane-main .pdf-container').scrollTop)
       await ctx.close()
+      const b = await open(lang, true, H)
+      await chipRect(b.p)
+      await b.p.evaluate((top) => (document.querySelector('.pane-main .pdf-container').scrollTop = top), top)
+      await b.p.waitForTimeout(1200)
+      await save(b.p, `${lang}-summary-before.webp`, await shot(b.p))
+      await b.ctx.close()
+      spots[lang] = { chip: pct(chip) }
     }
     // ③ 링크 미리보기: 'Fig. 1' 링크가 위쪽에 오게 두고 바탕을 찍은 뒤, 마우스를 올려 뜬 미리보기 창만 따로 찍는다
     {
@@ -104,7 +121,7 @@ async (page) => {
       const r = await p.evaluate(() => document.querySelector('.pl-link-pop').getBoundingClientRect().toJSON())
       const pop = { x: r.x + 3, y: r.y + 3, width: r.width - 6, height: r.height - 6 }
       await save(p, `${lang}-pop.webp`, await p.screenshot({ clip: pop, type: 'png' }))
-      spots[lang] = { link: pct(link), pop: pct(pop) }
+      spots[lang] = { ...spots[lang], link: pct(link), pop: pct(pop) }
       await ctx.close()
     }
   }

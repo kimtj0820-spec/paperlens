@@ -43,11 +43,13 @@ export const SAMPLE_PAPER: Paper = {
 
 const makeTr = (ko: string): Translation => ({ ko, model: 'sample-demo', at: NOW, stale: false })
 
+// 절 제목은 원문 그대로 보인다(서버는 ai.shown_ko가 GET /translations에서 바꾸지만 샘플은 서버를 거치지 않는다).
+// 번역이 원문과 같으면 겹쳐 보기가 덮지 않는다(overlay.ts)
 export const SAMPLE_TRANSLATIONS: Record<string, Translation> = {
   s4: makeTr(
     'Kolmogorov-Arnold 표현 정리에서 영감을 받아, 다층 퍼셉트론(MLP)의 유망한 대안으로 Kolmogorov-Arnold 네트워크(KAN)를 제안한다. MLP는 노드("뉴런")에 고정된 활성화 함수를 두는 반면, KAN은 엣지("가중치")에 학습 가능한 활성화 함수를 둔다. KAN에는 선형 가중치가 전혀 없으며, 모든 가중치 파라미터가 스플라인으로 매개화된 일변수 함수로 바뀐다. 이처럼 단순해 보이는 변화만으로도 소규모 AI + 과학 과제에서 KAN이 정확도와 해석 가능성 모두에서 MLP를 능가함을 보인다.',
   ),
-  s5: makeTr('1. 서론'),
+  s5: makeTr('1. Introduction'),
   s6: makeTr(
     '다층 퍼셉트론(MLP) [1]은 완전 연결 순방향 신경망이라고도 불리며, 오늘날 딥러닝 모델의 기본 구성 요소다. MLP는 보편 근사 정리 [2]가 보장하는 표현력 덕분에 머신러닝에서 비선형 함수를 근사하는 기본 모델이므로, 그 중요성은 아무리 강조해도 지나치지 않다. 그러나 MLP가 우리가 만들 수 있는 최선의 비선형 회귀 모델일까?',
   ),
@@ -57,26 +59,26 @@ export const SAMPLE_TRANSLATIONS: Record<string, Translation> = {
   s8: makeTr(
     '그 결과 KAN에는 선형 가중치 행렬이 전혀 없다. 대신 각 가중치 파라미터는 스플라인으로 매개화된 학습 가능한 1차원 함수로 바뀐다. KAN의 노드는 들어오는 신호를 비선형 변환 없이 단순히 더하기만 한다. MLP의 가중치 파라미터 하나하나가 KAN에서는 스플라인 함수가 되므로 계산 비용이 지나치게 클까 걱정할 수도 있다. 다행히 KAN은 보통 MLP보다 훨씬 작은 계산 그래프로도 충분하다.',
   ),
-  s9: makeTr('2. Kolmogorov-Arnold 네트워크'),
+  s9: makeTr('2. Kolmogorov-Arnold Networks'),
   s10: makeTr(
     '다층 퍼셉트론(MLP)은 보편 근사 정리에서 영감을 받았다. 우리는 대신 Kolmogorov-Arnold 표현 정리에 주목하며, 이 정리는 Kolmogorov-Arnold 네트워크(KAN)라는 새로운 유형의 신경망으로 구현할 수 있다. 학습할 함수가 모두 일변수 함수이므로, 각 1차원 함수를 국소 B-스플라인 기저 함수의 학습 가능한 계수로 이루어진 B-스플라인 곡선으로 매개화할 수 있다.',
   ),
   s12: makeTr(
     'Fig. 1. 다층 퍼셉트론(MLP)과 Kolmogorov-Arnold 네트워크(KAN): 노드의 고정 활성화 함수 대 엣지의 학습 가능한 활성화 함수(원 논문 Figure 0.1을 단순화해 다시 그림).',
   ),
-  s13: makeTr('3. Kolmogorov-Arnold 표현 정리'),
+  s13: makeTr('3. Kolmogorov-Arnold Representation Theorem'),
   s14: makeTr(
     'Vladimir Arnold와 Andrey Kolmogorov는 f가 유계 영역에서 정의된 다변수 연속 함수라면, f를 일변수 연속 함수들과 덧셈이라는 이항 연산의 유한한 합성으로 쓸 수 있음을 밝혔다. 더 구체적으로, [0,1]^n에서 정의된 매끄러운 함수 f는 일변수 안쪽 함수와 바깥쪽 함수로 Eq. (1)처럼 쓸 수 있다.',
   ),
   s16: makeTr(
     '어떤 의미에서 그들은 유일한 진짜 다변수 함수는 덧셈뿐임을 보인 셈이다. 다른 모든 함수는 일변수 함수와 합으로 쓸 수 있기 때문이다. 그러나 이 1차원 함수들은 매끄럽지 않거나 심지어 프랙털일 수 있어 실제로는 학습하지 못할 수도 있다 [4]. 이런 병적인 성질 때문에 Kolmogorov-Arnold 표현 정리는 이론적으로는 옳지만 실용적으로는 쓸모없다고 여겨져, 머신러닝에서는 사실상 사형 선고를 받았다 [4].',
   ),
-  s17: makeTr('4. KAN 구조'),
+  s17: makeTr('4. KAN Architecture'),
   s18: makeTr(
     '입력이 n_in차원이고 출력이 n_out차원인 KAN 층은 1차원 함수들의 행렬로 정의할 수 있다. Eq. (1)의 Kolmogorov-Arnold 표현은 단순히 KAN 층 두 개를 합성한 것이다. 이제 더 깊은 Kolmogorov-Arnold 표현이 무엇인지 분명해진다. KAN 층을 더 쌓으면 된다! 일반적인 KAN 네트워크는 Eq. (2)처럼 L개 층의 합성이다.',
   ),
   s20: makeTr('Table 1. 원 논문 본문을 바탕으로 정리한 MLP와 KAN 비교(학습 속도는 같은 파라미터 수 기준).'),
-  s22: makeTr('5. KAN과 MLP 중 무엇을 써야 할까?'),
+  s22: makeTr('5. Should I Use KANs or MLPs?'),
   s23: makeTr(
     '현재 KAN의 가장 큰 병목은 느린 학습이다. 같은 파라미터 수라면 KAN은 보통 MLP보다 10배 느리다. 솔직히 말하면 우리는 KAN의 효율을 최적화하려고 크게 애쓰지 않았으므로, KAN의 느린 학습은 근본적인 한계라기보다 앞으로 개선할 공학적 문제에 가깝다고 본다.',
   ),

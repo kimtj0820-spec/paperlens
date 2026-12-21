@@ -42,7 +42,8 @@ const C = (s: string) => <code key={s}>{s}</code>
 const shot = (name: string) => `/landing/${getLang() === 'ko' ? 'ko' : 'en'}-${name}.webp`
 const SHOT_W = 1920
 const SHOT_H = 1050
-// ③ 그림 속 'Fig. 1' 링크와 미리보기 창 자리(그림에 대한 %, landing_shots.js가 돌려준 값)
+// ② 그림 속 요약의 p.2 근거 칩, ③ 'Fig. 1' 링크와 미리보기 창 자리(그림에 대한 %, landing_shots.js가 돌려준 값)
+const sumChip = () => (getLang() === 'ko' ? { x: 90.75, y: 67.76, w: 2.37, h: 2.51 } : { x: 90.75, y: 65.05, w: 2.37, h: 2.51 }) // 요약 칸 글이 말마다 달라 칩 자리도 다르다
 const HOVER_LINK = { x: 20.54, y: 15.69, w: 3.57, h: 4.14 }
 const HOVER_POP = { x: 20.77, y: 21.11, w: 33.28, h: 72.43 }
 const at = (r: { x: number; y: number; w: number; h: number }): CSSProperties => ({ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` })
@@ -51,6 +52,7 @@ export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onO
   const [slider, setSlider] = useState(42)
   const [dragging, setDragging] = useState(false)
   const frameRef = useRef<HTMLDivElement>(null)
+  const [sumLit, setSumLit] = useState(false)
   const [previewTab, setPreviewTab] = useState<PreviewTab>('overlay')
   const [theme, setTheme] = useState<ThemePref>(getThemePref)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
@@ -240,8 +242,20 @@ export function Landing({ hasDemoPaper, onTryUpload, onTrySample, onOpenApp, onO
               </div>
             ) : previewTab === 'summary' ? (
               <div className="lp-shot-stage">
-                <div className="lp-shot-frame">
-                  <img className="lp-shot" src={shot('summary')} width={SHOT_W} height={SHOT_H} alt={t('lp.shot.summary')} draggable={false} />
+                {/* 커서가 요약의 p.2 칩을 눌러 근거 문장이 노랗게 칠해지는 짧은 반복(누르기 전·뒤 캡처를 겹쳐 바꾼다).
+                    마우스를 올리면 멈추고, 칩을 직접 누르면 칠해진다 */}
+                <div
+                  className={'lp-shot-frame lp-sm' + (sumLit ? ' lit' : '')}
+                  style={{ '--ex': `${sumChip().x + sumChip().w * 0.5}%`, '--ey': `${sumChip().y + sumChip().h * 0.55}%` } as CSSProperties}
+                  onMouseLeave={() => setSumLit(false)}
+                >
+                  <img className="lp-shot" src={shot('summary-before')} width={SHOT_W} height={SHOT_H} alt={t('lp.shot.summary')} draggable={false} />
+                  <img className="lp-shot lp-shot-top lp-sm-after" src={shot('summary')} alt="" aria-hidden="true" draggable={false} />
+                  <span className="lp-sm-hit" style={at(sumChip())} onClick={() => setSumLit(true)} />
+                  <span className="lp-sm-chip" style={at(sumChip())} />
+                  <svg className="lp-sm-cursor" width="18" height="24" viewBox="0 0 18 24" aria-hidden="true">
+                    <path d="M1.5 1.5v18.2l4.6-4.4 3.1 7 3.3-1.5-3.1-6.8h6.3z" fill="#fff" stroke="#111" strokeWidth="1.6" strokeLinejoin="round" />
+                  </svg>
                 </div>
                 <p className="lp-shot-cap">{t('lp.sum.head')}</p>
               </div>

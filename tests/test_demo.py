@@ -80,6 +80,9 @@ def guard(c):
         r = c.request(m, path, json={})
         assert r.status_code == 403 and r.json()["code"] == "demo_locked", (m, path, r.status_code)
     assert c.post("/api/papers", headers={"origin": ""}, files={"file": ("p.pdf", pdf())}).status_code == 403  # Origin 없음
+    q = {"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.5, "y1": 0.5}
+    assert c.get("/api/papers/sample/crop", params=q).status_code in (200, 404)  # 샘플 논문의 그림 자르기는 열어 둔다(화면 파일이 없으면 404)
+    assert c.get("/api/papers/sample/pdf").json()["code"] == "demo_locked"
     s = c.get("/api/settings").json()
     assert s["dataDir"] == "" and s["settings"]["engine"] == "gemini" and set(s["settings"]["models"].values()) == {config.GEMINI_MODEL}, s
     assert s["engineStatus"] == {"engine": "gemini", "ready": True}, s["engineStatus"]

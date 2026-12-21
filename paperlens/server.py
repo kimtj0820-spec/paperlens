@@ -1460,7 +1460,10 @@ async def get_structure(pid: str):
 @app.get("/api/papers/{pid}/crop")
 async def crop(pid: str, page: int, x0: float, y0: float, x1: float, y1: float, dpi: int = 160, fit: bool = False):
     """fit: 노트의 그림·표. 자를 변에 그림이 걸치면 잘리지 않게 그 변을 옮긴다(_uncut)"""
-    get_paper_or_404(pid)
+    if pid != SAMPLE_ID:
+        get_paper_or_404(pid)
+    elif not SAMPLE_PDF.exists():
+        err(404, i18n.msg("paper.not_found"))
     png = await asyncio.to_thread(render_crop, pid, page, (x0, y0, x1, y1), dpi, fit=fit)
     return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
@@ -1530,7 +1533,7 @@ class _DocCache:
     def _get(self, pid: str) -> dict:
         ent = self.docs.get(pid)
         if ent is None:
-            ent = {"doc": pymupdf.open(str(storage.pdf_path(pid))), "pages": {}}
+            ent = {"doc": pymupdf.open(str(SAMPLE_PDF if pid == SAMPLE_ID else storage.pdf_path(pid))), "pages": {}}
             self.docs[pid] = ent
             while len(self.docs) > self.size:
                 _, old = self.docs.popitem(last=False)
@@ -1589,6 +1592,10 @@ class _DocCache:
 
 
 _docs = _DocCache()
+# 화면의 체험용 샘플 논문(frontend/src/release.ts의 SAMPLE_PAPER_ID): DB에 없고 PDF는 화면 파일에 있다.
+# 글·번역은 화면이 들고 있고, 서버는 번역 보기·노트의 그림 자르기(crop)만 해 준다
+SAMPLE_ID = "sample"
+SAMPLE_PDF = config.STATIC_DIR / "sample" / "kan.pdf"
 
 
 def render_crop(pid: str, page: int, nb: tuple, dpi: int = 160, max_side: int = 1800, fit: bool = False) -> bytes:
@@ -1597,6 +1604,8 @@ def render_crop(pid: str, page: int, nb: tuple, dpi: int = 160, max_side: int = 
     if x1 - x0 < 0.002 or y1 - y0 < 0.002:
         err(400, i18n.msg("crop.too_small"))
     dpi = max(50, min(300, int(dpi)))
+    if pid == SAMPLE_ID:  # 샘플은 data에 아무것도 남기지 않는다
+        return _docs.render(pid, page, (x0, y0, x1, y1), dpi, max_side, fit)
     key = hashlib.sha1(f"{page}:{x0:.4f}:{y0:.4f}:{x1:.4f}:{y1:.4f}:{dpi}:{max_side}{':fit' if fit else ''}".encode()).hexdigest()[:20]
     cdir = storage.paper_dir(pid) / "crops"
     cdir.mkdir(exist_ok=True)

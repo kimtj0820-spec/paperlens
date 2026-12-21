@@ -45,10 +45,10 @@ export const koLanding = {
   'lp.sl.aria': '원문과 한국어 겹쳐 보기 비교 슬라이더',
   'lp.sl.handle': '끌어서 원문과 겹쳐 보기 비교',
   'lp.shot.orig': 'PaperLens에서 연 샘플 논문 KAN의 원문 화면',
-  'lp.shot.summary': 'AI 요약의 p.2 근거 칩을 눌러 원문 문장이 노랗게 표시된 PaperLens 화면',
+  'lp.shot.summary': 'AI 요약 칸과 원문을 함께 연 PaperLens 화면. 요약의 p.2 근거 칩을 누르면 근거 문장이 노랗게 표시된다',
   'lp.shot.hover': '본문의 Fig. 1 링크에 마우스를 올려 그림을 미리 보는 PaperLens 화면',
   'lp.shot.pop': 'Fig. 1 미리보기 창',
-  'lp.sum.head': 'AI 요약의 근거 칩(p.2)을 누르면 원문 문장으로 옮겨 가 노랗게 표시합니다',
+  'lp.sum.head': 'AI 요약의 근거 칩(p.2)을 직접 눌러 보세요. 그 내용이 나온 원문 문장으로 옮겨 가 노랗게 표시합니다',
   'lp.hv.hint': '본문의 파란 Fig. 1에 직접 마우스를 올려 보세요. 페이지를 옮기지 않고 그림을 미리 봅니다',
 
   // -- 핵심 기능 --

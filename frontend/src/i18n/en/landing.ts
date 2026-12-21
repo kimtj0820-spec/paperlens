@@ -43,10 +43,10 @@ export const enLanding: typeof koLanding = {
   'lp.sl.aria': 'Slider comparing the original with the translated overlay',
   'lp.sl.handle': 'Drag to compare the original and the overlay',
   'lp.shot.orig': 'The sample paper KAN opened in PaperLens, original view',
-  'lp.shot.summary': 'PaperLens after clicking the p.2 source chip in the AI summary: the source sentence is highlighted in yellow',
+  'lp.shot.summary': 'PaperLens with the AI summary next to the paper; clicking the p.2 source chip highlights the source sentence in yellow',
   'lp.shot.hover': 'PaperLens with the mouse over the Fig. 1 link in the text, previewing the figure',
   'lp.shot.pop': 'Fig. 1 preview window',
-  'lp.sum.head': 'Click a source chip (p.2) in the AI summary to jump to the sentence, highlighted in yellow',
+  'lp.sum.head': 'Click the source chip (p.2) in the AI summary yourself to jump to the sentence it came from, highlighted in yellow',
   'lp.hv.hint': 'Hover over the blue Fig. 1 in the text yourself to preview the figure without leaving the page',
 
   // -- features --
