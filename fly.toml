@@ -11,7 +11,8 @@ primary_region = "nrt"
 [env]
   PAPERLENS_MODE = "demo"
   GEMINI_MODEL = "gemini-3.5-flash-lite"
-  PAPERLENS_PUBLIC_HOSTS = "paperlens-staging.fly.dev"
+  # 쉼표로 여럿. 연결한 도메인(paperlens-ai.com, www)과 fly.dev 주소
+  PAPERLENS_PUBLIC_HOSTS = "paperlens-ai.com,www.paperlens-ai.com,paperlens-staging.fly.dev"
   PAPERLENS_DEMO_IP_HEADER = "fly-client-ip"
   PAPERLENS_DATA_DIR = "/data"
   PAPERLENS_HOST = "0.0.0.0"

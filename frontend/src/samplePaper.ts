@@ -1,6 +1,7 @@
 // 1클릭 즉시 체험용 샘플 논문 번들: KAN: Kolmogorov-Arnold Networks(Liu et al., arXiv:2404.19756, CC BY 4.0)의 짧은 발췌.
 // PDF·구조는 tools/make_sample_pdf.py가 만든다(출처·라이선스·바꾼 점은 PDF 꼬리말과 NOTICE). 번역·요약·답은 PaperLens가 쓴 예시.
 // 백엔드·AI 호출 없이 실제 PaperLens 리더(겹쳐 보기·대조·번역·근거 칩·링크 미리보기·형광펜·질문)를 100% 체험할 수 있다.
+import { cropUrl } from './api'
 import sampleData from './samplePaperData.json'
 import { SAMPLE_PAPER_ID } from './release'
 import type { Mark, Message, Paper, PaperNote, Structure, Summary, Translation } from './types'
@@ -260,7 +261,8 @@ export async function handleSampleStream(url: string, body: any, onEvent: (ev: a
     role: 'user',
     action,
     content: question || selectedText || '',
-    payload: { question, selection: body?.selection, region: body?.region, answerQuote: body?.answerQuote },
+    // 영역 질문의 그림: 서버 질문처럼 자른 그림 주소를 남긴다(없으면 다시 열었을 때 그림이 빠진다). 그림은 서버가 샘플 PDF에서 자른다
+    payload: { question, selection: body?.selection, region: body?.region, cropUrl: body?.region ? cropUrl(SAMPLE_PAPER_ID, body.region.page, body.region.bbox, 200) : null, answerQuote: body?.answerQuote },
     createdAt: now,
   }
   onEvent({ type: 'start', userMessageId: uId })
