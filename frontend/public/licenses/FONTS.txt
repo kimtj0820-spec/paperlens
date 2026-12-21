@@ -1,0 +1,14 @@
+PaperLens에 들어 있는 글꼴
+
+1. PaperLens Sans KR (pl-sans-kr-400/600/700.woff2)
+   IBM Plex Sans KR(Copyright 2017-2018 IBM Corp.)을 화면용으로 줄인 수정본입니다.
+   한글·라틴·그리스 문자와 자주 쓰는 기호만 남기고 힌팅을 뺐으며, 원본의 예약 글꼴 이름("Plex")을
+   쓰지 않도록 글꼴 이름을 바꿨습니다. SIL Open Font License 1.1 — IBM-Plex-Sans-KR-OFL.txt
+
+2. Hahmlet (hahmlet-var.woff2)
+   Copyright 2020 The Hahmlet Project Authors (https://github.com/hyper-type/hahmlet)
+   화면용으로 글자 범위를 줄였습니다. SIL Open Font License 1.1 — Hahmlet-OFL.txt
+
+번역본 PDF로 내보낼 때는 위 두 글꼴을 TTF 형식으로 바꾼 것(paperlens/fonts: pl-sans-kr-400/700.ttf,
+Hahmlet을 굵기 400·700으로 고정한 pl-serif-400/700.ttf)을 쓰며, 만든 PDF에는 쓴 글자만 담깁니다.
+라이선스는 위와 같습니다.

@@ -1,0 +1,37 @@
+# PaperLens 웹 체험판 시험 서버(staging, Fly.io 도쿄). 이미지는 Dockerfile.
+# 비밀값은 여기 적지 않는다: fly secrets set GEMINI_API_KEY=… PAPERLENS_DEMO_INVITE=…
+# 앱 이름을 바꾸면 PAPERLENS_PUBLIC_HOSTS도 같이 바꾼다(다른 Host로 온 요청은 403).
+
+app = "paperlens-staging"
+primary_region = "nrt"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PAPERLENS_MODE = "demo"
+  GEMINI_MODEL = "gemini-3.5-flash-lite"
+  PAPERLENS_PUBLIC_HOSTS = "paperlens-staging.fly.dev"
+  PAPERLENS_DEMO_IP_HEADER = "fly-client-ip"
+  PAPERLENS_DATA_DIR = "/data"
+  PAPERLENS_HOST = "0.0.0.0"
+  PAPERLENS_PORT = "8080"
+  # 레이아웃 모델 파일(.onnx)은 이미지에 없다: 새 논문도 PyMuPDF 레이아웃으로 분석한다
+  PAPERLENS_LAYOUT = "pymupdf"
+
+# 논문·DB는 볼륨에(먼저 fly volumes create paperlens_data --region nrt --size 1)
+[[mounts]]
+  source = "paperlens_data"
+  destination = "/data"
+
+# 서버 1대만(작업 목록·분석 잠금을 메모리에 둔다, SQLite). 시험 서버라 쓰는 사람이 없으면 저절로 꺼진다
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"

@@ -1,0 +1,1096 @@
+{
+  "version": 18,
+  "layout": {
+    "engine": "own",
+    "model": "full-v4"
+  },
+  "pageCount": 2,
+  "pages": [
+    {
+      "w": 612.0,
+      "h": 792.0,
+      "rotation": 0,
+      "chars": 2100,
+      "scanned": false,
+      "empty": false,
+      "garbled": false
+    },
+    {
+      "w": 612.0,
+      "h": 792.0,
+      "rotation": 0,
+      "chars": 2200,
+      "scanned": false,
+      "empty": false,
+      "garbled": false
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b1",
+      "page": 1,
+      "bbox": [
+        64.0,
+        63.0,
+        548.0,
+        91.8
+      ],
+      "kind": "title",
+      "seg": "s1",
+      "lay": {
+        "fs": 19,
+        "nl": 1,
+        "lp": 22.8,
+        "al": "c",
+        "tb": [
+          155.1,
+          64.0,
+          456.9,
+          90.3
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b2",
+      "page": 1,
+      "bbox": [
+        84.0,
+        98.8,
+        528.0,
+        141.6
+      ],
+      "kind": "author",
+      "seg": "s2",
+      "lay": {
+        "fs": 8.8,
+        "nl": 3,
+        "lp": 11.9,
+        "al": "c",
+        "tb": [
+          166.8,
+          99.8,
+          445.2,
+          140.1
+        ]
+      }
+    },
+    {
+      "id": "b3",
+      "page": 1,
+      "bbox": [
+        64.0,
+        158.6,
+        548.0,
+        176.9
+      ],
+      "kind": "heading",
+      "seg": "s3",
+      "lay": {
+        "fs": 11.4,
+        "nl": 1,
+        "lp": 15.0,
+        "al": "c",
+        "tb": [
+          284.8,
+          159.6,
+          327.2,
+          175.4
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b4",
+      "page": 1,
+      "bbox": [
+        82.0,
+        181.9,
+        530.0,
+        265.9
+      ],
+      "kind": "abstract",
+      "seg": "s4",
+      "lay": {
+        "fs": 9.6,
+        "nl": 6,
+        "lp": 13.1,
+        "al": "j",
+        "tb": [
+          82.0,
+          182.9,
+          530.0,
+          264.4
+        ]
+      }
+    },
+    {
+      "id": "b5",
+      "page": 1,
+      "bbox": [
+        64.0,
+        284.9,
+        296.0,
+        302.6
+      ],
+      "kind": "heading",
+      "seg": "s5",
+      "lay": {
+        "fs": 11.0,
+        "nl": 1,
+        "lp": 14.5,
+        "al": "l",
+        "tb": [
+          64.0,
+          285.9,
+          134.9,
+          301.1
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b6",
+      "page": 1,
+      "bbox": [
+        64.0,
+        307.6,
+        296.0,
+        430.8
+      ],
+      "kind": "text",
+      "seg": "s6",
+      "lay": {
+        "fs": 9.5,
+        "nl": 13,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          308.6,
+          296.0,
+          429.3
+        ]
+      }
+    },
+    {
+      "id": "b7",
+      "page": 1,
+      "bbox": [
+        64.0,
+        438.8,
+        296.0,
+        548.5
+      ],
+      "kind": "text",
+      "seg": "s7",
+      "lay": {
+        "fs": 9.5,
+        "nl": 8,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          439.8,
+          296.0,
+          547.0
+        ]
+      }
+    },
+    {
+      "id": "b8",
+      "page": 1,
+      "bbox": [
+        64.0,
+        556.5,
+        296.0,
+        666.2
+      ],
+      "kind": "text",
+      "seg": "s8",
+      "lay": {
+        "fs": 9.5,
+        "nl": 8,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          557.5,
+          296.0,
+          664.7
+        ]
+      }
+    },
+    {
+      "id": "b9",
+      "page": 1,
+      "bbox": [
+        316.0,
+        284.9,
+        548.0,
+        302.6
+      ],
+      "kind": "heading",
+      "seg": "s9",
+      "lay": {
+        "fs": 11.0,
+        "nl": 1,
+        "lp": 14.5,
+        "al": "l",
+        "tb": [
+          316.0,
+          285.9,
+          470.9,
+          301.1
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b10",
+      "page": 1,
+      "bbox": [
+        316.0,
+        307.6,
+        548.0,
+        417.3
+      ],
+      "kind": "text",
+      "seg": "s10",
+      "lay": {
+        "fs": 9.5,
+        "nl": 8,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          316.0,
+          308.6,
+          548.0,
+          415.8
+        ]
+      }
+    },
+    {
+      "id": "b11",
+      "page": 1,
+      "bbox": [
+        316.0,
+        429.3,
+        548.0,
+        635.3
+      ],
+      "kind": "figure",
+      "seg": "s11"
+    },
+    {
+      "id": "b12",
+      "page": 1,
+      "bbox": [
+        316.0,
+        640.3,
+        548.0,
+        689.0
+      ],
+      "kind": "caption",
+      "seg": "s12",
+      "lay": {
+        "fs": 8.5,
+        "nl": 4,
+        "lp": 11.1,
+        "al": "l",
+        "tb": [
+          316.0,
+          641.3,
+          547.6,
+          687.5
+        ]
+      }
+    },
+    {
+      "id": "b13",
+      "page": 2,
+      "bbox": [
+        64.0,
+        61.0,
+        296.0,
+        78.7
+      ],
+      "kind": "heading",
+      "seg": "s13",
+      "lay": {
+        "fs": 11.0,
+        "nl": 1,
+        "lp": 14.5,
+        "al": "l",
+        "tb": [
+          64.0,
+          62.0,
+          290.7,
+          77.2
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b14",
+      "page": 2,
+      "bbox": [
+        64.0,
+        83.7,
+        296.0,
+        179.9
+      ],
+      "kind": "text",
+      "seg": "s14",
+      "lay": {
+        "fs": 9.5,
+        "nl": 7,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          84.7,
+          296.0,
+          178.4
+        ]
+      }
+    },
+    {
+      "id": "b15",
+      "page": 2,
+      "bbox": [
+        64.0,
+        189.9,
+        296.0,
+        225.9
+      ],
+      "kind": "formula",
+      "seg": "s15"
+    },
+    {
+      "id": "b16",
+      "page": 2,
+      "bbox": [
+        64.0,
+        234.9,
+        296.0,
+        358.1
+      ],
+      "kind": "text",
+      "seg": "s16",
+      "lay": {
+        "fs": 9.5,
+        "nl": 12,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          235.9,
+          296.0,
+          356.6
+        ]
+      }
+    },
+    {
+      "id": "b17",
+      "page": 2,
+      "bbox": [
+        64.0,
+        371.1,
+        296.0,
+        388.8
+      ],
+      "kind": "heading",
+      "seg": "s17",
+      "lay": {
+        "fs": 11.0,
+        "nl": 1,
+        "lp": 14.5,
+        "al": "l",
+        "tb": [
+          64.0,
+          372.1,
+          162.1,
+          387.3
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b18",
+      "page": 2,
+      "bbox": [
+        64.0,
+        393.8,
+        296.0,
+        503.5
+      ],
+      "kind": "text",
+      "seg": "s18",
+      "lay": {
+        "fs": 9.5,
+        "nl": 15,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          64.0,
+          394.8,
+          296.0,
+          502.0
+        ]
+      }
+    },
+    {
+      "id": "b19",
+      "page": 2,
+      "bbox": [
+        64.0,
+        513.5,
+        296.0,
+        549.5
+      ],
+      "kind": "formula",
+      "seg": "s19"
+    },
+    {
+      "id": "b20",
+      "page": 2,
+      "bbox": [
+        316.0,
+        61.0,
+        548.0,
+        98.5
+      ],
+      "kind": "caption",
+      "seg": "s20",
+      "lay": {
+        "fs": 8.6,
+        "nl": 3,
+        "lp": 11.2,
+        "al": "l",
+        "tb": [
+          316.0,
+          62.0,
+          537.2,
+          97.0
+        ]
+      }
+    },
+    {
+      "id": "b21",
+      "page": 2,
+      "bbox": [
+        316.0,
+        104.5,
+        548.0,
+        228.5
+      ],
+      "kind": "table",
+      "seg": "s21"
+    },
+    {
+      "id": "b22",
+      "page": 2,
+      "bbox": [
+        316.0,
+        243.5,
+        548.0,
+        261.2
+      ],
+      "kind": "heading",
+      "seg": "s22",
+      "lay": {
+        "fs": 11.0,
+        "nl": 1,
+        "lp": 14.5,
+        "al": "l",
+        "tb": [
+          316.0,
+          244.5,
+          468.5,
+          259.7
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b23",
+      "page": 2,
+      "bbox": [
+        316.0,
+        266.2,
+        548.0,
+        362.4
+      ],
+      "kind": "text",
+      "seg": "s23",
+      "lay": {
+        "fs": 9.5,
+        "nl": 7,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          316.0,
+          267.2,
+          548.0,
+          360.9
+        ]
+      }
+    },
+    {
+      "id": "b24",
+      "page": 2,
+      "bbox": [
+        316.0,
+        370.4,
+        548.0,
+        453.1
+      ],
+      "kind": "text",
+      "seg": "s24",
+      "lay": {
+        "fs": 9.5,
+        "nl": 6,
+        "lp": 12.8,
+        "al": "j",
+        "tb": [
+          316.0,
+          371.4,
+          548.0,
+          451.6
+        ]
+      }
+    },
+    {
+      "id": "b25",
+      "page": 2,
+      "bbox": [
+        316.0,
+        466.1,
+        548.0,
+        483.6
+      ],
+      "kind": "heading",
+      "seg": "s25",
+      "lay": {
+        "fs": 10.8,
+        "nl": 1,
+        "lp": 14.3,
+        "al": "l",
+        "tb": [
+          316.0,
+          467.1,
+          366.4,
+          482.1
+        ],
+        "b": 1
+      }
+    },
+    {
+      "id": "b26",
+      "page": 2,
+      "bbox": [
+        316.0,
+        486.6,
+        548.0,
+        511.5
+      ],
+      "kind": "reference",
+      "seg": "s26",
+      "lay": {
+        "fs": 8.3,
+        "nl": 2,
+        "lp": 10.8,
+        "al": "l",
+        "tb": [
+          316.0,
+          487.6,
+          528.5,
+          510.0
+        ]
+      }
+    },
+    {
+      "id": "b27",
+      "page": 2,
+      "bbox": [
+        316.0,
+        514.5,
+        548.0,
+        550.8
+      ],
+      "kind": "reference",
+      "seg": "s27",
+      "lay": {
+        "fs": 8.3,
+        "nl": 3,
+        "lp": 10.8,
+        "al": "l",
+        "tb": [
+          316.0,
+          515.5,
+          546.9,
+          549.3
+        ]
+      }
+    },
+    {
+      "id": "b28",
+      "page": 2,
+      "bbox": [
+        316.0,
+        553.8,
+        548.0,
+        590.1
+      ],
+      "kind": "reference",
+      "seg": "s28",
+      "lay": {
+        "fs": 8.3,
+        "nl": 3,
+        "lp": 10.8,
+        "al": "l",
+        "tb": [
+          316.0,
+          554.8,
+          546.5,
+          588.6
+        ]
+      }
+    },
+    {
+      "id": "b29",
+      "page": 2,
+      "bbox": [
+        316.0,
+        593.1,
+        548.0,
+        629.4
+      ],
+      "kind": "reference",
+      "seg": "s29",
+      "lay": {
+        "fs": 8.3,
+        "nl": 3,
+        "lp": 10.8,
+        "al": "l",
+        "tb": [
+          316.0,
+          594.1,
+          539.2,
+          627.9
+        ]
+      }
+    }
+  ],
+  "segments": [
+    {
+      "id": "s1",
+      "kind": "title",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b1"
+      ],
+      "text": "KAN: Kolmogorov-Arnold Networks",
+      "plain": "KAN: Kolmogorov-Arnold Networks",
+      "translatable": false
+    },
+    {
+      "id": "s2",
+      "kind": "author",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b2"
+      ],
+      "text": "Ziming Liu, Yixuan Wang, Sachin Vaidya, Fabian Ruehle,\nJames Halverson, Marin Soljačić, Thomas Y. Hou, Max Tegmark\nMIT  |  Caltech  |  Northeastern University  |  NSF IAIFI (2024)",
+      "plain": "Ziming Liu, Yixuan Wang, Sachin Vaidya, Fabian Ruehle,\nJames Halverson, Marin Soljačić, Thomas Y. Hou, Max Tegmark\nMIT  |  Caltech  |  Northeastern University  |  NSF IAIFI (2024)",
+      "translatable": false
+    },
+    {
+      "id": "s3",
+      "kind": "heading",
+      "level": 1,
+      "page": 1,
+      "blocks": [
+        "b3"
+      ],
+      "text": "Abstract",
+      "plain": "Abstract",
+      "translatable": false
+    },
+    {
+      "id": "s4",
+      "kind": "abstract",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b4"
+      ],
+      "text": "Inspired by the Kolmogorov-Arnold representation theorem, we propose Kolmogorov-Arnold Networks (KANs) as promising alternatives to Multi-Layer Perceptrons (MLPs). While MLPs have fixed activation functions on nodes (\"neurons\"), KANs have learnable activation functions on edges (\"weights\"). KANs have no linear weights at all - every weight parameter is replaced by a univariate function parametrized as a spline. We show that this seemingly simple change makes KANs outperform MLPs in terms of accuracy and interpretability, on small-scale AI + Science tasks.",
+      "plain": "Inspired by the Kolmogorov-Arnold representation theorem, we propose Kolmogorov-Arnold Networks (KANs) as promising alternatives to Multi-Layer Perceptrons (MLPs). While MLPs have fixed activation functions on nodes (\"neurons\"), KANs have learnable activation functions on edges (\"weights\"). KANs have no linear weights at all - every weight parameter is replaced by a univariate function parametrized as a spline. We show that this seemingly simple change makes KANs outperform MLPs in terms of accuracy and interpretability, on small-scale AI + Science tasks.",
+      "translatable": true
+    },
+    {
+      "id": "s5",
+      "kind": "heading",
+      "level": 1,
+      "page": 1,
+      "blocks": [
+        "b5"
+      ],
+      "text": "1. Introduction",
+      "plain": "1. Introduction",
+      "translatable": true
+    },
+    {
+      "id": "s6",
+      "kind": "text",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b6"
+      ],
+      "text": "Multi-layer perceptrons (MLPs) [1], also known as fully-connected feedforward neural networks, are foundational building blocks of today's deep learning models. The importance of MLPs can never be overstated, since they are the default models in machine learning for approximating nonlinear functions, due to their expressive power guaranteed by the universal approximation theorem [2]. However, are MLPs the best nonlinear regressors we can build?",
+      "plain": "Multi-layer perceptrons (MLPs) [1], also known as fully-connected feedforward neural networks, are foundational building blocks of today's deep learning models. The importance of MLPs can never be overstated, since they are the default models in machine learning for approximating nonlinear functions, due to their expressive power guaranteed by the universal approximation theorem [2]. However, are MLPs the best nonlinear regressors we can build?",
+      "translatable": true
+    },
+    {
+      "id": "s7",
+      "kind": "text",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b7"
+      ],
+      "text": "We propose a promising alternative to MLPs, called Kolmogorov-Arnold Networks (KANs). Whereas MLPs are inspired by the universal approximation theorem, KANs are inspired by the Kolmogorov-Arnold representation theorem [3]. Like MLPs, KANs have fully-connected structures. However, while MLPs place fixed activation functions on nodes (\"neurons\"), KANs place learnable activation functions on edges (\"weights\"), as illustrated in Fig. 1.",
+      "plain": "We propose a promising alternative to MLPs, called Kolmogorov-Arnold Networks (KANs). Whereas MLPs are inspired by the universal approximation theorem, KANs are inspired by the Kolmogorov-Arnold representation theorem [3]. Like MLPs, KANs have fully-connected structures. However, while MLPs place fixed activation functions on nodes (\"neurons\"), KANs place learnable activation functions on edges (\"weights\"), as illustrated in Fig. 1.",
+      "translatable": true
+    },
+    {
+      "id": "s8",
+      "kind": "text",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b8"
+      ],
+      "text": "As a result, KANs have no linear weight matrices at all: instead, each weight parameter is replaced by a learnable 1D function parametrized as a spline. KANs' nodes simply sum incoming signals without applying any non-linearities. One might worry that KANs are hopelessly expensive, since each MLP's weight parameter becomes KAN's spline function. Fortunately, KANs usually allow much smaller computation graphs than MLPs.",
+      "plain": "As a result, KANs have no linear weight matrices at all: instead, each weight parameter is replaced by a learnable 1D function parametrized as a spline. KANs' nodes simply sum incoming signals without applying any non-linearities. One might worry that KANs are hopelessly expensive, since each MLP's weight parameter becomes KAN's spline function. Fortunately, KANs usually allow much smaller computation graphs than MLPs.",
+      "translatable": true
+    },
+    {
+      "id": "s9",
+      "kind": "heading",
+      "level": 1,
+      "page": 1,
+      "blocks": [
+        "b9"
+      ],
+      "text": "2. Kolmogorov-Arnold Networks",
+      "plain": "2. Kolmogorov-Arnold Networks",
+      "translatable": true
+    },
+    {
+      "id": "s10",
+      "kind": "text",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b10"
+      ],
+      "text": "Multi-Layer Perceptrons (MLPs) are inspired by the universal approximation theorem. We instead focus on the Kolmogorov-Arnold representation theorem, which can be realized by a new type of neural network called Kolmogorov-Arnold networks (KAN). Since all functions to be learned are univariate functions, we can parametrize each 1D function as a B-spline curve, with learnable coefficients of local B-spline basis functions.",
+      "plain": "Multi-Layer Perceptrons (MLPs) are inspired by the universal approximation theorem. We instead focus on the Kolmogorov-Arnold representation theorem, which can be realized by a new type of neural network called Kolmogorov-Arnold networks (KAN). Since all functions to be learned are univariate functions, we can parametrize each 1D function as a B-spline curve, with learnable coefficients of local B-spline basis functions.",
+      "translatable": true
+    },
+    {
+      "id": "s11",
+      "kind": "figure",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b11"
+      ],
+      "text": "[Figure 1: MLP vs. KAN]",
+      "plain": "[Figure 1: MLP vs. KAN]",
+      "translatable": false
+    },
+    {
+      "id": "s12",
+      "kind": "caption",
+      "level": 0,
+      "page": 1,
+      "blocks": [
+        "b12"
+      ],
+      "text": "Fig. 1. Multi-Layer Perceptrons (MLPs) vs. Kolmogorov-Arnold Networks (KANs): fixed activation functions on nodes vs. learnable activation functions on edges (simplified redrawing of the original Figure 0.1).",
+      "plain": "Fig. 1. Multi-Layer Perceptrons (MLPs) vs. Kolmogorov-Arnold Networks (KANs): fixed activation functions on nodes vs. learnable activation functions on edges (simplified redrawing of the original Figure 0.1).",
+      "translatable": true
+    },
+    {
+      "id": "s13",
+      "kind": "heading",
+      "level": 1,
+      "page": 2,
+      "blocks": [
+        "b13"
+      ],
+      "text": "3. Kolmogorov-Arnold Representation Theorem",
+      "plain": "3. Kolmogorov-Arnold Representation Theorem",
+      "translatable": true
+    },
+    {
+      "id": "s14",
+      "kind": "text",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b14"
+      ],
+      "text": "Vladimir Arnold and Andrey Kolmogorov established that if f is a multivariate continuous function on a bounded domain, then f can be written as a finite composition of continuous functions of a single variable and the binary operation of addition. More specifically, a smooth function f on [0,1]^n can be written as Eq. (1), using univariate inner and outer functions.",
+      "plain": "Vladimir Arnold and Andrey Kolmogorov established that if f is a multivariate continuous function on a bounded domain, then f can be written as a finite composition of continuous functions of a single variable and the binary operation of addition. More specifically, a smooth function f on [0,1]^n can be written as Eq. (1), using univariate inner and outer functions.",
+      "translatable": true
+    },
+    {
+      "id": "s15",
+      "kind": "formula",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b15"
+      ],
+      "text": "f(x) = Σ_{q=1}^{2n+1} Φ_q( Σ_{p=1}^{n} φ_{q,p}(x_p) )   (1)",
+      "plain": "f(x) = Σ_{q=1}^{2n+1} Φ_q( Σ_{p=1}^{n} φ_{q,p}(x_p) )   (1)",
+      "translatable": false
+    },
+    {
+      "id": "s16",
+      "kind": "text",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b16"
+      ],
+      "text": "In a sense, they showed that the only true multivariate function is addition, since every other function can be written using univariate functions and sum. However, these 1D functions can be non-smooth and even fractal, so they may not be learnable in practice [4]. Because of this pathological behavior, the Kolmogorov-Arnold representation theorem was basically sentenced to death in machine learning, regarded as theoretically sound but practically useless [4].",
+      "plain": "In a sense, they showed that the only true multivariate function is addition, since every other function can be written using univariate functions and sum. However, these 1D functions can be non-smooth and even fractal, so they may not be learnable in practice [4]. Because of this pathological behavior, the Kolmogorov-Arnold representation theorem was basically sentenced to death in machine learning, regarded as theoretically sound but practically useless [4].",
+      "translatable": true
+    },
+    {
+      "id": "s17",
+      "kind": "heading",
+      "level": 1,
+      "page": 2,
+      "blocks": [
+        "b17"
+      ],
+      "text": "4. KAN Architecture",
+      "plain": "4. KAN Architecture",
+      "translatable": true
+    },
+    {
+      "id": "s18",
+      "kind": "text",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b18"
+      ],
+      "text": "It turns out that a KAN layer with n_in-dimensional inputs and n_out-dimensional outputs can be defined as a matrix of 1D functions. The Kolmogorov-Arnold representations in Eq. (1) are simply compositions of two KAN layers. Now it becomes clear what it means to have deeper Kolmogorov-Arnold representations: simply stack more KAN layers! A general KAN network is a composition of L layers, as in Eq. (2).",
+      "plain": "It turns out that a KAN layer with n_in-dimensional inputs and n_out-dimensional outputs can be defined as a matrix of 1D functions. The Kolmogorov-Arnold representations in Eq. (1) are simply compositions of two KAN layers. Now it becomes clear what it means to have deeper Kolmogorov-Arnold representations: simply stack more KAN layers! A general KAN network is a composition of L layers, as in Eq. (2).",
+      "translatable": true
+    },
+    {
+      "id": "s19",
+      "kind": "formula",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b19"
+      ],
+      "text": "KAN(x) = (Φ_{L-1} ∘ Φ_{L-2} ∘ ... ∘ Φ_1 ∘ Φ_0) x   (2)",
+      "plain": "KAN(x) = (Φ_{L-1} ∘ Φ_{L-2} ∘ ... ∘ Φ_1 ∘ Φ_0) x   (2)",
+      "translatable": false
+    },
+    {
+      "id": "s20",
+      "kind": "caption",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b20"
+      ],
+      "text": "Table 1. MLPs vs. KANs, compiled from the text of the original paper (training speed compared at the same number of parameters).",
+      "plain": "Table 1. MLPs vs. KANs, compiled from the text of the original paper (training speed compared at the same number of parameters).",
+      "translatable": true
+    },
+    {
+      "id": "s21",
+      "kind": "table",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b21"
+      ],
+      "text": "Table 1: MLP vs. KAN (inspired by, activation functions, linear weights, training speed)",
+      "plain": "Table 1: MLP vs. KAN (inspired by, activation functions, linear weights, training speed)",
+      "translatable": false
+    },
+    {
+      "id": "s22",
+      "kind": "heading",
+      "level": 1,
+      "page": 2,
+      "blocks": [
+        "b22"
+      ],
+      "text": "5. Should I Use KANs or MLPs?",
+      "plain": "5. Should I Use KANs or MLPs?",
+      "translatable": true
+    },
+    {
+      "id": "s23",
+      "kind": "text",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b23"
+      ],
+      "text": "Currently, the biggest bottleneck of KANs lies in its slow training. KANs are usually 10x slower than MLPs, given the same number of parameters. We should be honest that we did not try hard to optimize KANs' efficiency though, so we deem KANs' slow training more as an engineering problem to be improved in the future rather than a fundamental limitation.",
+      "plain": "Currently, the biggest bottleneck of KANs lies in its slow training. KANs are usually 10x slower than MLPs, given the same number of parameters. We should be honest that we did not try hard to optimize KANs' efficiency though, so we deem KANs' slow training more as an engineering problem to be improved in the future rather than a fundamental limitation.",
+      "translatable": true
+    },
+    {
+      "id": "s24",
+      "kind": "text",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b24"
+      ],
+      "text": "If one wants to train a model fast, one should use MLPs. In other cases, however, KANs should be comparable or better than MLPs, which makes them worth trying. In short, if you care about interpretability and/or accuracy, and slow training is not a major concern, we suggest trying KANs, at least for small-scale AI + Science problems.",
+      "plain": "If one wants to train a model fast, one should use MLPs. In other cases, however, KANs should be comparable or better than MLPs, which makes them worth trying. In short, if you care about interpretability and/or accuracy, and slow training is not a major concern, we suggest trying KANs, at least for small-scale AI + Science problems.",
+      "translatable": true
+    },
+    {
+      "id": "s25",
+      "kind": "heading",
+      "level": 1,
+      "page": 2,
+      "blocks": [
+        "b25"
+      ],
+      "text": "References",
+      "plain": "References",
+      "translatable": false
+    },
+    {
+      "id": "s26",
+      "kind": "reference",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b26"
+      ],
+      "text": "[1] S. Haykin. Neural Networks: A Comprehensive Foundation. Prentice Hall PTR, 1994.",
+      "plain": "[1] S. Haykin. Neural Networks: A Comprehensive Foundation. Prentice Hall PTR, 1994.",
+      "translatable": false
+    },
+    {
+      "id": "s27",
+      "kind": "reference",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b27"
+      ],
+      "text": "[2] K. Hornik, M. Stinchcombe, and H. White. Multilayer feedforward networks are universal approximators. Neural Networks, 2(5):359-366, 1989.",
+      "plain": "[2] K. Hornik, M. Stinchcombe, and H. White. Multilayer feedforward networks are universal approximators. Neural Networks, 2(5):359-366, 1989.",
+      "translatable": false
+    },
+    {
+      "id": "s28",
+      "kind": "reference",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b28"
+      ],
+      "text": "[3] A. N. Kolmogorov. On the representation of continuous functions of many variables by superposition of continuous functions of one variable and addition. Doklady Akademii Nauk, 114:953-956, 1957.",
+      "plain": "[3] A. N. Kolmogorov. On the representation of continuous functions of many variables by superposition of continuous functions of one variable and addition. Doklady Akademii Nauk, 114:953-956, 1957.",
+      "translatable": false
+    },
+    {
+      "id": "s29",
+      "kind": "reference",
+      "level": 0,
+      "page": 2,
+      "blocks": [
+        "b29"
+      ],
+      "text": "[4] F. Girosi and T. Poggio. Representation properties of networks: Kolmogorov's theorem is irrelevant. Neural Computation, 1(4):465-469, 1989.",
+      "plain": "[4] F. Girosi and T. Poggio. Representation properties of networks: Kolmogorov's theorem is irrelevant. Neural Computation, 1(4):465-469, 1989.",
+      "translatable": false
+    }
+  ],
+  "toc": [
+    {
+      "title": "Abstract",
+      "page": 1,
+      "level": 1,
+      "seg": "s3"
+    },
+    {
+      "title": "1. Introduction",
+      "page": 1,
+      "level": 1,
+      "seg": "s5"
+    },
+    {
+      "title": "2. Kolmogorov-Arnold Networks",
+      "page": 1,
+      "level": 1,
+      "seg": "s9"
+    },
+    {
+      "title": "3. Kolmogorov-Arnold Representation Theorem",
+      "page": 2,
+      "level": 1,
+      "seg": "s13"
+    },
+    {
+      "title": "4. KAN Architecture",
+      "page": 2,
+      "level": 1,
+      "seg": "s17"
+    },
+    {
+      "title": "5. Should I Use KANs or MLPs?",
+      "page": 2,
+      "level": 1,
+      "seg": "s22"
+    },
+    {
+      "title": "References",
+      "page": 2,
+      "level": 1,
+      "seg": "s25"
+    }
+  ],
+  "title": "KAN: Kolmogorov-Arnold Networks",
+  "warnings": [],
+  "stats": {
+    "bodySize": 9.5,
+    "kinds": {
+      "heading": 7,
+      "caption": 2,
+      "footnote": 0,
+      "formula": 2,
+      "table": 1,
+      "figure": 1
+    },
+    "translatableChars": 4690,
+    "translatableSegments": 17,
+    "seconds": 0.8
+  }
+}

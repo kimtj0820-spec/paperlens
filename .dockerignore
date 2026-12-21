@@ -1,0 +1,27 @@
+# 이미지에 들어가지 않을 것. Dockerfile은 frontend/, requirements.txt, paperlens/만 쓴다.
+# 비공개 저장소에서 바로 fly deploy를 해도 내 자료·비밀값·내 앱 화면이 빌드로 올라가지 않게 넓게 뺀다.
+.git
+.gitignore
+.venv
+.env
+.env.*
+.claude
+.playwright-mcp
+graphify-out
+data
+dist
+cost_analysis
+tests
+tools
+supabase
+browser-extension
+*.md
+**/__pycache__
+**/*.pyc
+frontend/node_modules
+frontend/tests
+paperlens/static
+paperlens/static.tmp
+paperlens/static.zip
+paperlens/models/*.onnx
+paperlens/*.dpapi

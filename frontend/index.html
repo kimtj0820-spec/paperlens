@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 탭 아이콘: 로고 키트의 작은 크기용(frontend/icon/make_icons.py가 넣는다) -->
+    <link rel="icon" href="/icons/favicon.ico?v=3" sizes="48x48" />
+    <link rel="icon" href="/icons/favicon.svg?v=3" type="image/svg+xml" />
+    <!-- 아이폰·아이패드 '홈 화면에 추가'로 앱처럼 열기. ?v=는 아이콘을 바꿀 때 올린다(예전 아이콘을 보관한 브라우저가 새로 받게) -->
+    <link rel="manifest" href="/manifest.json?v=4" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PaperLens" />
+    <meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1d20" media="(prefers-color-scheme: dark)" />
+    <title>PaperLens</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

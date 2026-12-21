@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { get } from './api'
+import { DemoLimitModal } from './DemoCta'
+import { ErrorBoundary } from './ErrorBoundary'
+import { FeedbackBoard } from './FeedbackBoard'
+import { syncLang, syncOutput, t, useLang, useOutLang } from './i18n'
+import { Landing } from './Landing'
+import { Library } from './Library'
+import { GuideModal, resetTourFlag, type GuideTab } from './Onboarding'
+import { Reader } from './Reader'
+import { IS_WEB, SAMPLE_PAPER_ID } from './release'
+import { libraryHash, parseRoute, parseSettingsTab, type Route } from './routes'
+import { Settings } from './Settings'
+import type { FeedbackPrefill, Paper, SettingsView } from './types'
+
+/** #/feedback 이면 피드백 게시판 창을 지금 화면 위에 띄운다 */
+function feedbackOpen(): boolean {
+  return /^feedback(?:\/|$)/.test(window.location.hash.replace(/^#\/?/, ''))
+}
+
+export default function App() {
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash, IS_WEB))
+  const [stab, setStab] = useState<string | null>(() => parseSettingsTab(window.location.hash))
+  const [fbOpen, setFbOpen] = useState<boolean>(feedbackOpen)
+  const [fbPrefill, setFbPrefill] = useState<FeedbackPrefill | null>(null)
+  const [settings, setSettings] = useState<SettingsView | null>(null)
+  const [hasDemoPaper, setHasDemoPaper] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideTab, setGuideTab] = useState<GuideTab>('features')
+  const [tourNonce, setTourNonce] = useState(0)
+  const [epoch, setEpoch] = useState(0) // 모든 데이터를 지운 뒤 서재를 새로 그리게
+  const pushed = useRef(false) // 앱 안에서 연 설정 창(닫을 때 뒤로 가기로 열기 전 주소로)
+  const fbPushed = useRef(false) // 앱 안에서 연 피드백 창
+  const wiped = useRef(false) // 설정 창에서 모든 데이터를 지웠음
+
+  const reloadSettings = useCallback(() => {
+    get<SettingsView>('/api/settings')
+      .then((v) => {
+        setSettings(v)
+        // 웹 체험판: 서버 설정은 방문자 모두의 것이라 따르지 않는다(화면 언어는 이 브라우저에만)
+        if (IS_WEB) return
+        syncLang(v.settings.uiLanguage)
+        syncOutput(v.settings.outputLanguage)
+      })
+      .catch(() => {})
+    if (IS_WEB) {
+      get<{ papers: Paper[] }>('/api/papers')
+        .then((r) => setHasDemoPaper((r.papers?.length || 0) > 0))
+        .catch(() => {})
+    }
+  }, [])
+  const lang = useLang() // 화면 언어가 바뀌면 전체를 다시 그린다
+  const out = useOutLang() // AI 출력 언어가 바뀌면 서재·읽기 화면을 새로 읽는다(번역·요약은 언어별로 따로 있다)
+  const onSettings = useCallback((v: SettingsView) => {
+    setSettings(v)
+    syncOutput(v.settings.outputLanguage)
+  }, [])
+
+  useEffect(() => {
+    reloadSettings()
+    const on = () => {
+      setGuideOpen(false)
+      const t = parseSettingsTab(window.location.hash)
+      const fb = feedbackOpen()
+      setStab(t)
+      setFbOpen(fb)
+      if (!fb) {
+        fbPushed.current = false
+        setFbPrefill(null)
+      }
+      if (t !== null || fb) return // 설정·피드백 창이 열려 있는 동안 뒤 화면(읽던 논문)은 그대로 둔다
+      pushed.current = false
+      // 모든 데이터를 지우고 닫으면 돌아간 주소가 지운 논문일 수 있다: 그 칸을 서재로 바꾼다(뒤로 가기로 다시 열리지 않게)
+      if (wiped.current) {
+        wiped.current = false
+        if (parseRoute(window.location.hash, IS_WEB).name !== 'library') return window.location.replace(libraryHash(IS_WEB))
+      }
+      const r = parseRoute(window.location.hash, IS_WEB)
+      setRoute((old) => (JSON.stringify(old) === JSON.stringify(r) ? old : r))
+    }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [reloadSettings])
+
+  useEffect(() => {
+    if (stab !== null || fbOpen) return // 설정·피드백 창이 열려 있으면 그 제목을 둔다
+    if (route.name === 'landing') document.title = t('lp.docTitle')
+    else if (route.name === 'library') document.title = 'PaperLens'
+  }, [route, stab, fbOpen, lang])
+
+  const go = (hash: string) => {
+    window.location.hash = hash
+  }
+  const openSettings = (tab?: string) => {
+    pushed.current = true
+    go('#/settings' + (tab ? '/' + tab : ''))
+  }
+  /** 설정·피드백 창을 앱 안에서 열지 않았을 때(주소로 바로 들어옴) 닫으면 갈 곳 */
+  const behind = () => (route.name === 'paper' ? `#/paper/${route.id}` : route.name === 'landing' ? '#/' : libraryHash(IS_WEB))
+  const closeSettings = () => {
+    if (pushed.current) window.history.back()
+    else window.location.replace(behind())
+  }
+  const openFeedback = (prefill?: FeedbackPrefill) => {
+    fbPushed.current = true
+    setFbPrefill(prefill || null)
+    go('#/feedback')
+  }
+  const closeFeedback = () => {
+    setFbPrefill(null)
+    if (fbPushed.current) window.history.back()
+    else window.location.replace(behind())
+  }
+  const openGuide = (tab: GuideTab = 'features') => {
+    setGuideTab(tab)
+    setGuideOpen(true)
+  }
+  const openSample = () => go(`#/paper/${SAMPLE_PAPER_ID}`)
+
+  const screen =
+    route.name === 'landing' ? (
+      <Landing
+        hasDemoPaper={hasDemoPaper}
+        onTryUpload={() => go('#/app?action=upload')}
+        onTrySample={openSample}
+        onOpenApp={() => go(libraryHash(IS_WEB))}
+        onOpenGuide={() => openGuide('features')}
+      />
+    ) : route.name === 'paper' ? (
+      <ErrorBoundary key={route.id + ':' + out} onBack={() => go(libraryHash(IS_WEB))}>
+        <Reader
+          pid={route.id}
+          jump={route.seg}
+          chat={route.chat}
+          settings={settings}
+          onBack={() => go(libraryHash(IS_WEB))}
+          onOpenSettings={openSettings}
+          onSettings={onSettings}
+          onOpenFeedback={openFeedback}
+          onOpenGuide={openGuide}
+          tourNonce={tourNonce}
+        />
+      </ErrorBoundary>
+    ) : (
+      <Library
+        key={epoch + ':' + out}
+        settings={settings}
+        autoUpload={route.action === 'upload'}
+        onOpen={(id) => go(`#/paper/${id}`)}
+        onOpenSample={openSample}
+        onOpenGuide={() => openGuide('features')}
+        onOpenLanding={IS_WEB ? () => go('#/') : undefined}
+        onOpenSettings={openSettings}
+        onOpenFeedback={openFeedback}
+      />
+    )
+  return (
+    <>
+      {screen}
+      {IS_WEB ? <DemoLimitModal onOpenSample={openSample} /> : null}
+      {stab !== null ? (
+        <ErrorBoundary onBack={closeSettings}>
+          <Settings
+            tab={stab}
+            view={settings}
+            onChange={onSettings}
+            onTab={(t) => window.location.replace('#/settings' + (t ? '/' + t : ''))}
+            onClose={closeSettings}
+            onWiped={() => {
+              // 지운 논문을 읽던 중이었으면 서재로. 닫을 때 돌아간 주소가 지운 논문이면 위(hashchange)에서 서재로 바꾼다
+              // shortcut: 바로 앞 칸만 바꾼다. 그보다 앞의 논문 칸은 뒤로 가기로 열 수 있다(읽기 화면이 불러오지 못함)
+              wiped.current = true
+              setHasDemoPaper(false)
+              setRoute({ name: 'library' })
+              setEpoch((n) => n + 1)
+            }}
+          />
+        </ErrorBoundary>
+      ) : null}
+      {fbOpen ? (
+        <ErrorBoundary onBack={closeFeedback}>
+          <FeedbackBoard prefill={fbPrefill} onClose={closeFeedback} />
+        </ErrorBoundary>
+      ) : null}
+      <GuideModal
+        open={guideOpen}
+        initialTab={guideTab}
+        canReplayTour={route.name === 'paper'}
+        onReplayTour={() => {
+          resetTourFlag()
+          setTourNonce((n) => n + 1)
+        }}
+        onOpenSample={openSample}
+        onOpenSettings={openSettings}
+        onClose={() => setGuideOpen(false)}
+      />
+    </>
+  )
+}

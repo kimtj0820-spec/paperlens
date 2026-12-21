@@ -1,0 +1,59 @@
+{
+ "note": "내 레이아웃 모델 판들(PaperLens_layout models/<판>, D-FINE-M을 PaperLens 종류로 다시 훈련). default = 새 논문에 쓸 판. 논문마다 처음 쓴 판(structure.layout.model)으로 다시 분석하므로, 새 판을 넣을 때 예전 판은 지우지 않는다. 모델 파일은 git·배포에 넣지 않음.",
+ "default": "full-v4",
+ "models": {
+  "full-v4": {
+   "file": "full-v4.onnx",
+   "sha256": {
+    "full-v4.onnx": "e65e6d135bc9345daba350fff8616945f612f0f1768f97bef5110efec9fa5d62",
+    "full-v4.fp16.onnx": "f41e766405c4370b0935eca024a01277525b5c5ddb42952c1a5cba2f3e13f7ca"
+   },
+   "size": 640,
+   "dpi": 144,
+   "classes": [
+    "text",
+    "heading",
+    "title",
+    "abstract",
+    "list",
+    "caption",
+    "footnote",
+    "formula",
+    "figure",
+    "table",
+    "header",
+    "footer",
+    "margin",
+    "authors",
+    "keywords",
+    "reference",
+    "meta",
+    "code",
+    "index",
+    "symbols"
+   ],
+   "threshold": {
+    "text": 0.5,
+    "heading": 0.5,
+    "title": 0.5,
+    "abstract": 0.5,
+    "list": 0.5,
+    "caption": 0.5,
+    "footnote": 0.5,
+    "formula": 0.5,
+    "figure": 0.5,
+    "table": 0.5,
+    "header": 0.5,
+    "footer": 0.5,
+    "margin": 0.5,
+    "authors": 0.5,
+    "keywords": 0.5,
+    "reference": 0.5,
+    "meta": 0.5,
+    "code": 0.65,
+    "index": 0.65,
+    "symbols": 0.65
+   }
+  }
+ }
+}

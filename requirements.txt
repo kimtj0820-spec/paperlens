@@ -1,0 +1,10 @@
+# PaperLens 실행에 필요한 패키지 (버전 고정: 이 조합으로 시험함)
+anthropic==1.15.0
+httpx2==2.14.0  # 웹 체험판의 Gemini API 호출(gemini.py). anthropic이 이미 같이 설치한다
+pymupdf==2.0
+pymupdf4llm==2.0
+pymupdf-layout==2.0
+fastapi==0.148.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+openpyxl==3.1.5
