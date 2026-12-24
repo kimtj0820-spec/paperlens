@@ -1,7 +1,7 @@
-// 두 손가락 확대·축소(src/pinch.ts)에서 손을 뗀 뒤의 자리 계산 시험. 실행: cd frontend && npm test
+// 두 손가락 확대·축소(src/reader/pdf/pinch.ts)에서 손을 뗀 뒤의 자리 계산 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pinchSpot } from '../src/pinch.ts'
+import { pinchSpot } from '../src/reader/pdf/pinch.ts'
 
 // 폭 400·높이 800인 칸. 쪽 3개(각 360×500)가 14px 여백을 두고 쌓여 있고, 손가락은 둘째 쪽 한가운데에 있다.
 const geo = { cl: 0, ct: 40, cw: 400, ch: 800, pw: 360, ph: 500, fx: 0.5, fy: 0.5, maxW: 360, sumAbove: 500, fixedAbove: 28, sumAll: 1500, fixedAll: 162 }

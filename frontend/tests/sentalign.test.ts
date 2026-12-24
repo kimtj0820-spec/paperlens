@@ -1,7 +1,7 @@
-// 번역 문장 ↔ 원문 문장 짝짓기(src/sentalign.ts) 시험. 실행: cd frontend && npm test
+// 번역 문장 ↔ 원문 문장 짝짓기(src/reader/text/sentalign.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alignSentences } from '../src/sentalign.ts'
+import { alignSentences } from '../src/reader/text/sentalign.ts'
 
 test('번역이 원문 한 문장을 둘로 나누면 두 번역 문장 모두 그 원문 문장과 짝이 된다', () => {
   // 실제 논문(A novel optimization framework …)의 한 문단: 원문 첫 문장(선택이 많다 — 전체 범위를 쓸까?)을 번역이 둘로 나눴다

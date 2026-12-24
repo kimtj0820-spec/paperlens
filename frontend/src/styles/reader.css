@@ -1,0 +1,568 @@
+/* ---------- 읽기 화면 ---------- */
+.reader {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh; /* 아이폰 사파리: 주소 막대에 가리지 않는 높이 */
+  overflow: hidden;
+  background: var(--desk);
+  position: relative;
+}
+
+/* 읽기 화면 겉모양은 디자인 R3 '숨는 막대': 흰 위 띠 + 아래에 한 줄로 떠 있다가 읽는 동안 숨는 막대(bar/bottombar.ts의 BAR) */
+.reader.r3 {
+  --strip-h: 54px; /* 위 띠 높이(알림·toast 자리도 이 아래) */
+  --pill-h: 40px;
+  --pill-gap: 12px;
+  --pill-side: 12px;
+  --ob-h: 36px;
+  --ob-gap: 6px;
+  /* 서재와 같은 옅은 칠 */
+  --hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --pressed: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: var(--pane);
+}
+
+/* ---------- 위 띠: [로고 서재] | 제목 (읽던 곳으로) ······ PDF 상태 · 번역 상태 · 설정 ---------- */
+.r3-head {
+  flex: none;
+  height: var(--strip-h);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 4px;
+  background: var(--pane);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 30;
+  min-width: 0;
+}
+.r3-hbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+.r3-hbtn svg {
+  font-size: 16px;
+  flex: none;
+}
+.r3-hbtn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.r3-hbtn:active {
+  background: var(--pressed);
+}
+/* 왼쪽 끝 로고 = 서재로(48×48, 로고 22px, 아래 '서재' 11px) */
+.r3-logo {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.r3-logo .logo {
+  width: 22px;
+  height: 22px;
+}
+.r3-logo:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.r3-logo:active {
+  background: var(--pressed);
+}
+.r3-hsep {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin: 0 10px 0 6px;
+  flex: none;
+}
+/* 제목은 서재 목록의 논문 제목과 같은 명조 */
+.r3-title {
+  flex: 0 1 auto;
+  min-width: 40px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+.r3-grow {
+  flex: 1 1 0;
+  min-width: 8px;
+}
+/* 읽던 곳으로: 제목 옆(읽는 자리를 덮지 않는다). 띠 높이에 맞춰 줄임 */
+.r3-head .xref-back {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  align-self: center;
+  margin-left: 10px;
+  padding: 1px;
+  border-width: 1.5px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.r3-head .xref-back .btn.small {
+  height: 28px;
+  padding: 0 11px 0 8px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.r3-head .xref-back .btn.small svg {
+  font-size: 15px;
+}
+/* 좁으면 '읽던 곳으로' 글자가 줄고 ×는 남는다 */
+.r3-head .xref-back .btn.small:not(.icon) {
+  min-width: 0;
+  overflow: hidden;
+}
+.r3-head .xref-back .btn.icon.small {
+  flex: none;
+}
+.r3-head .xref-back .btn.icon.small {
+  width: 28px;
+  height: 28px;
+}
+/* 위 띠가 좁으면 가운데 것들(읽던 곳으로·PDF·요약 중·번역 상태)이 줄어든다: 로고·설정은 어떤 조합에서도 밀리지 않는다.
+   번역 상태(시작 단추)는 맨 나중에 줄어든다(flex-shrink 0.01) */
+.r3-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 12px 3px 10px; /* 위아래 3px: 단추 초점 테두리가 잘리지 않게 */
+  font-size: 12.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0.01 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.r3-status > .r3-st-long,
+.r3-status > .r3-st-short {
+  min-width: 0;
+  overflow: hidden;
+}
+.r3-status > .btn {
+  flex: none;
+}
+.r3-kept {
+  color: var(--muted);
+  font-weight: 400;
+}
+.r3-ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r3-ph-only {
+  display: none;
+}
+.r3-status b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.r3-status .spinner {
+  margin-right: 3px;
+}
+.r3-st-short {
+  display: none;
+}
+.r3-meter {
+  width: 56px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+  flex: none;
+}
+.r3-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--navy);
+  transition: width 0.4s;
+}
+.r3-pdfhead.ob-btn {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 28px;
+  margin-right: 2px;
+}
+.r3-set {
+  padding: 0 11px 0 9px;
+}
+.strip-job {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.r3-head .strip-job {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 분석 중 같은 알림은 띠 아래에 작게 떠 있다 */
+.notices {
+  position: absolute;
+  top: calc(var(--strip-h) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(760px, calc(100% - 32px));
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px 8px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: var(--shadow-pop);
+}
+.notice.error {
+  color: var(--err);
+}
+/* 그릴·붙일 자리를 덮으므로 누름은 밑의 쪽으로 통과시킨다(단추만 누름) */
+.notices:has(.notice.region),
+.notice.region {
+  pointer-events: none;
+}
+.notices > .notice:not(.region),
+.notice.region .btn {
+  pointer-events: auto;
+}
+.notice.region {
+  color: var(--navy-ink);
+  background: color-mix(in srgb, var(--navy-wash) 70%, var(--surface));
+}
+
+.reader-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+.toc {
+  width: var(--toc-w);
+  flex: none;
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 6px 8px 96px;
+}
+.toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 8px 6px 10px 10px;
+}
+.toc-item {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.toc-item:hover {
+  background: var(--shelf);
+}
+.toc-item span:first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.toc-item.l1 {
+  font-weight: 600;
+}
+.toc-item.l2 {
+  padding-left: 22px;
+}
+.toc-item.l3,
+.toc-item.l4 {
+  padding-left: 34px;
+  color: var(--ink-2);
+}
+.toc-page {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+.col-pdf {
+  flex: 1 1 50%;
+  min-width: 0;
+  position: relative;
+  background: var(--desk);
+}
+.col-text {
+  flex: 1 1 50%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pane);
+  border-left: 1px solid var(--line);
+}
+.view-pdf .col-text,
+.view-overlay .col-text {
+  display: none;
+}
+.view-pdf .col-pdf,
+.view-overlay .col-pdf {
+  flex: 1;
+}
+.view-text .col-pdf {
+  position: absolute;
+  left: -300vw;
+  width: 50vw;
+  height: 100%;
+  visibility: hidden;
+}
+.view-text .col-text {
+  flex: 1;
+  border-left: 0;
+}
+.view-text .tp-scroll {
+  padding-left: max(64px, calc((100% - 46em) / 2));
+}
+.view-text .tp-toolbar {
+  padding-left: max(16px, calc((100% - 46em) / 2 - 12px));
+  padding-right: max(16px, calc((100% - 46em) / 2 - 12px));
+}
+.splitter {
+  width: 7px;
+  flex: none;
+  cursor: col-resize;
+  background: var(--desk);
+  border-left: 1px solid var(--line);
+  position: relative;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 2px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.splitter:hover::after {
+  background: var(--navy);
+}
+.col-ai {
+  position: relative;
+  width: var(--ai-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  min-height: 0;
+}
+/* AI 패널 왼쪽 끝: 끌어서 너비를 바꾼다(useAiWidth.ts의 --ai-w). 마우스를 올리면 파란 선 */
+.ai-resizer {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ai-resizer::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.12s;
+}
+.ai-resizer:hover::after,
+.ai-resizer:focus-visible::after,
+.ai-resizing .ai-resizer::after {
+  background: var(--navy);
+}
+.ai-resizer:focus-visible {
+  outline: none;
+}
+/* 끄는 동안은 글이 선택되거나 논문 칸이 마우스를 가로채지 않게 */
+.reader-body.ai-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.reader-body.ai-resizing .col-pdf,
+.reader-body.ai-resizing .col-text,
+.reader-body.ai-resizing .toc {
+  pointer-events: none;
+}
+
+/* ---------- 목차·AI 패널: 흰 판(서재 사이드바와 같은 줄, AI 탭은 서재의 고르기 칸 모양) ---------- */
+.r3 .toc {
+  background: var(--pane);
+  padding: 0 8px 24px;
+}
+.r3 .toc-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 44px;
+  margin: 0 -8px 2px;
+  padding: 0 8px 0 18px;
+  background: var(--pane);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.r3 .toc-head .x,
+.r3 .col-ai .tab.ai-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 15px;
+  cursor: pointer;
+}
+.r3 .toc-head .x:hover,
+.r3 .col-ai .tab.ai-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.r3 .toc-item {
+  min-height: 32px;
+  margin: 1px 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.r3 .toc-item.l2 {
+  padding-left: 22px;
+}
+.r3 .toc-item.l3,
+.r3 .toc-item.l4 {
+  padding-left: 34px;
+}
+.r3 .toc-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.r3 .toc-item:active {
+  background: var(--pressed);
+}
+.r3 .toc-item.l1 {
+  color: var(--ink);
+}
+.r3 .toc-page {
+  font-size: 12px;
+  padding-top: 0;
+}
+.r3 .col-ai {
+  background: var(--pane);
+}
+.r3 .col-ai .tabs {
+  margin: 8px 12px 4px;
+  padding: 2px;
+  gap: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--shelf);
+  align-items: center;
+}
+.r3 .col-ai .tab {
+  height: 30px;
+  padding: 0 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.r3 .col-ai .tab:hover:not(.on) {
+  color: var(--ink);
+}
+.r3 .col-ai .tab.on {
+  background: var(--pane);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.r3 .col-ai .tab .dot {
+  top: 7px;
+}
+.r3 .col-ai .tab.ai-close {
+  display: none;
+  flex: none;
+  margin-left: 2px;
+}
+.r3 .col-ai .tab-body {
+  padding-bottom: 32px;
+}
+

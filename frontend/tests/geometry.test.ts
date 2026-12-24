@@ -1,7 +1,7 @@
-// 겹쳐 보기 상자 자리(src/overlay.ts buildGeometry) 시험. 실행: cd frontend && npm test
+// 겹쳐 보기 상자 자리(src/reader/pdf/overlay.ts buildGeometry) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { balance, buildGeometry, layoutSegment, overlaid } from '../src/overlay.ts'
+import { balance, buildGeometry, layoutSegment, overlaid } from '../src/reader/pdf/overlay.ts'
 
 test('바로 위 문단에 붙은 블록은 첫 줄에 높은 기호가 있어도 원문 기준선에서 시작한다(윗문단 마지막 줄을 덮지 않게)', () => {
   // 실제 논문(Vibro-acoustic analysis of complex systems, 18쪽): (iv) 항목 바로 아래 (v) 항목의 첫 줄에 D^(m)_dir이 있어

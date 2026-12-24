@@ -1,9 +1,9 @@
-// 그림·표를 누르면 뜨는 막대(src/figmenu.ts)와 그림 질문 카드의 대화(marks.askThread) 시험. 실행: cd frontend && npm test
+// 그림·표를 누르면 뜨는 막대(src/reader/pdf/figmenu.ts)와 그림 질문 카드의 대화(marks.askThread) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { drawnFigure, figureAt, figureRequest, figureTarget, noteFigure, paperFigures } from '../src/figmenu.ts'
-import { askPoint, askThread } from '../src/marks.ts'
-import type { Mark, Message, Structure } from '../src/types.ts'
+import { drawnFigure, figureAt, figureRequest, figureTarget, noteFigure, paperFigures } from '../src/reader/pdf/figmenu.ts'
+import { askPoint, askThread } from '../src/reader/marks/marks.ts'
+import type { Mark, Message, Structure } from '../src/shared/types.ts'
 
 const block = (id: string, kind: string, bbox: number[], seg: string | null = id, page = 1) => ({ id, page, bbox: bbox as [number, number, number, number], kind, seg })
 const seg = (id: string, kind: string, text: string) => ({ id, kind, level: 0, page: 1, blocks: [id], text, plain: text, translatable: true })

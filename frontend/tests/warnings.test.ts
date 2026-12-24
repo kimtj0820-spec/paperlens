@@ -1,8 +1,8 @@
-// 분석기 경고 띠의 언어별 글(src/warnings.ts) 시험. 실행: cd frontend && npm test
+// 분석기 경고 띠의 언어별 글(src/reader/warnings.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { warnDetail, warnText } from '../src/warnings.ts'
-import type { Warning } from '../src/types.ts'
+import { warnDetail, warnText } from '../src/reader/warnings.ts'
+import type { Warning } from '../src/shared/types.ts'
 
 const w = (code: string, message: string, extra: Partial<Warning> = {}): Warning => ({ code, level: 'info', message, ...extra })
 

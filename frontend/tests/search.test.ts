@@ -1,8 +1,8 @@
-// 서재 검색(src/search.ts) 시험. 실행: cd frontend && npm test
+// 서재 검색(src/library/search.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { acronym, matchPaper, searchWords } from '../src/search.ts'
-import type { Paper } from '../src/types.ts'
+import { acronym, matchPaper, searchWords } from '../src/library/search.ts'
+import type { Paper } from '../src/shared/types.ts'
 
 const paper = {
   id: 'p',

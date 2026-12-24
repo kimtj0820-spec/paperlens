@@ -1,7 +1,5 @@
-import type { ReactNode } from 'react'
 import type { koSettings } from '../ko/settings'
 
-type Wrap = (s: string) => ReactNode
 const s = (n: number) => (n === 1 ? '' : 's')
 
 export const enSettings: typeof koSettings = {
@@ -15,6 +13,7 @@ export const enSettings: typeof koSettings = {
   'set.tab.screen.name': 'Display',
   'set.tab.screen.desc': 'Language, brightness, link previews',
   'set.tab.screen.lede': 'Display language, brightness and small helpers in the reader. The language applies on all devices; everything else is saved only in this browser.',
+  'set.tab.screen.ledeWeb': 'Display language, brightness and small helpers in the reader. Everything is saved only in this browser.',
   'set.tab.keys.name': 'Shortcuts',
   'set.tab.keys.desc': 'Change reader keys',
   'set.tab.keys.lede': 'Keys used in the reader. Click a key on the right, then press a new key to change it.',

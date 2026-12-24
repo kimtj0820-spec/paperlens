@@ -11,6 +11,7 @@ import json
 import os
 import threading
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -27,10 +28,12 @@ EXISTING_INSTALL = DB_PATH.exists()
 
 # 화면 언어·AI 출력 언어. 화면 쪽 목록은 frontend/src/i18n/index.ts의 LANGS(둘을 같이 고친다)
 LANGS = ("ko", "en")
+# 체험판에서 지금 요청이 고른 언어 {"uiLanguage", "outputLanguage"}(demo.check가 넣는다). 그 요청이 시작한 작업에도 이어진다
+REQ_LANG: ContextVar[dict] = ContextVar("pl_lang", default={})
 
 PORT = int(os.environ.get("PAPERLENS_PORT", "8765"))
 
-# 웹 체험판(PLAN-web-demo.md). 이 값이 없으면 내 컴퓨터 앱은 그대로 돈다(구독, 127.0.0.1, 기능 전부).
+# 웹 체험판. 이 값이 없으면 내 컴퓨터 앱은 그대로 돈다(구독, 127.0.0.1, 기능 전부).
 # 화면의 체험판 스위치(release.ts의 IS_WEB, 빌드할 때 VITE_PL_MODE=web)와 짝이다. 서버는 이 한 곳에서만 읽는다.
 DEMO = os.environ.get("PAPERLENS_MODE") == "demo"
 
@@ -46,7 +49,7 @@ def _env_num(name: str, default: float) -> float:
 # 체험판 값(모두 환경 변수로 바꿀 수 있다). 내 컴퓨터 앱에서는 쓰지 않는다
 DEMO_HOSTS = [h.strip().lower() for h in os.environ.get("PAPERLENS_PUBLIC_HOSTS", "").split(",") if h.strip()]  # 비면 127.0.0.1:포트(로컬 시험)
 DEMO_IP_HEADER = os.environ.get("PAPERLENS_DEMO_IP_HEADER", "").lower()  # 프록시가 넣는 진짜 IP 헤더(Fly.io: fly-client-ip). 비면 접속한 주소
-# 체험판 AI는 Google Gemini API(gemini.py, 키는 환경 변수 GEMINI_API_KEY). 번역·요약·질문 모두 이 모델 하나
+# 체험판 AI는 Google Gemini API(ai/gemini.py, 키는 환경 변수 GEMINI_API_KEY). 번역·요약·질문 모두 이 모델 하나
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 # USD / 100만 토큰. 공식 가격표(ai.google.dev/gemini-api/docs/pricing, 2026-12-21 확인, Standard 유료 등급).
 # output은 생각(thinking) 토큰 포함, cacheRead는 암묵 캐시로 읽은 입력. 표에 없는 모델은 가장 비싼 단가로 센다(gemini.price)
@@ -150,8 +153,8 @@ def load_settings() -> dict:
         if "uiLanguage" not in data and EXISTING_INSTALL:
             data = {**data, "uiLanguage": "ko"}
     merged = _merge(DEFAULT_SETTINGS, data)
-    if DEMO:  # 체험판: 서버의 Gemini API 키로 싼 모델만(설정을 바꾸는 API는 막혀 있다)
-        merged = _merge(merged, {"engine": "gemini", "models": {t: GEMINI_MODEL for t in TASKS}, "remote": {"host": "", "users": []}})
+    if DEMO:  # 체험판: 서버의 Gemini API 키로 싼 모델만(설정을 바꾸는 API는 막혀 있다), 언어는 방문자가 고른 것
+        merged = _merge(merged, {**REQ_LANG.get(), "engine": "gemini", "models": {t: GEMINI_MODEL for t in TASKS}, "remote": {"host": "", "users": []}})
     return merged
 
 

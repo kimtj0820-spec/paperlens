@@ -1,0 +1,34 @@
+# 문제 해결
+
+## 켜기와 설치
+
+- 브라우저가 안 열리면 직접 http://127.0.0.1:8765 를 엽니다.
+- '포트 8765를 다른 프로그램이 쓰고 있습니다' → 명령 창에서 `set PAPERLENS_PORT=8766` 후 `start.bat` 실행.
+- 패키지 설치 실패 → 인터넷 연결 확인 후 `start.bat` 다시 실행. 계속 실패하면 `.venv` 폴더를 지우고 다시 실행.
+
+## Claude Code와 로그인
+
+- 'Claude Code가 설치되어 있지 않습니다' → [AI 연결](ai-connection.md)의 설치 명령을 실행한 뒤 설정에서 '다시 확인'.
+  - 그래도 못 찾으면 설정 → AI 연결 탭의 **고급**을 펼쳐 **Claude Code 실행 파일 위치**에
+    `C:\Users\(이름)\.local\bin\claude.exe` 를 입력합니다.
+- '로그인이 필요합니다' → PowerShell에서 `& "$env:USERPROFILE\.local\bin\claude.exe" auth login`.
+  - 브라우저에 나온 승인 코드를 `Paste code here if prompted >` 뒤에 붙여 넣을 때 Ctrl+V가 안 되면
+    **마우스 오른쪽 클릭** 또는 **Shift+Insert**로 붙여 넣고 Enter를 누르세요. 코드는 `#`를 포함한 전체를 복사해야 합니다.
+- PowerShell에서 `claude`가 "인식되지 않습니다" → 설치 폴더가 PATH에 없어서입니다.
+  - 위처럼 전체 경로로 실행하거나, 아래 한 줄을 실행한 뒤 PowerShell을 새로 열면 `claude`만 쳐도 됩니다
+    (PaperLens는 이 설정 없이도 claude.exe를 찾습니다).
+  - `$p = [Environment]::GetEnvironmentVariable('PATH','User'); [Environment]::SetEnvironmentVariable('PATH', "$p;$env:USERPROFILE\.local\bin", 'User')`
+- '요금제 사용 한도에 도달했습니다' → 표시된 초기화 시각 이후 다시 시도합니다(번역은 남은 문단부터 이어짐).
+
+## 화면
+
+- 화면이 이상하면 브라우저에서 Ctrl+F5(강력 새로 고침).
+- 'PDF를 열지 못했습니다: Setting up fake worker failed … pdf.worker…mjs' → 브라우저에 남은 예전 화면 파일 때문입니다.
+  지웁니다: Ctrl+Shift+Delete → 기간 '전체 기간', '캐시된 이미지 및 파일'만 체크 → 삭제.
+
+## 아이폰·아이패드
+
+- 아주 느리거나 'PDF를 열지 못했습니다 … module script'가 뜨면: Tailscale이 기기와 PC를 바로 잇지 못해
+  중계 서버를 거치는 경우입니다.
+  - PC의 PowerShell에서 `& "C:\Program Files\Tailscale\tailscale.exe" ping <기기 이름>` 결과에 `via DERP` 가 보이면 중계입니다.
+  - 받다가 끊기면 화면의 **다시 불러오기**를 누르세요. 화면 파일은 한 번 받으면 기기에 보관되어 다음부터는 빨라집니다.

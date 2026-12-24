@@ -1,10 +1,10 @@
-// 링크 미리보기(src/linkpreview.ts)의 종류 판별·참고문헌 항목 경계·그림/표 영역 시험. 실행: cd frontend && npm test
+// 링크 미리보기(src/reader/linkpreview.ts)의 종류 판별·참고문헌 항목 경계·그림/표 영역 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { areaKind, citeGroup, eqGroup, supGroup, destKind, EQ_PAD, equationBox, figureBox, linesOf, orderLines, padBox, refEntry, textKind, type Line } from '../src/linkpreview.ts'
-import { figureAt } from '../src/figmenu.ts'
-import { buildXrefIndex } from '../src/xref.ts'
-import type { Structure } from '../src/types.ts'
+import { areaKind, citeGroup, eqGroup, supGroup, destKind, EQ_PAD, equationBox, figureBox, linesOf, orderLines, padBox, refEntry, textKind, type Line } from '../src/reader/linkpreview.ts'
+import { figureAt } from '../src/reader/pdf/figmenu.ts'
+import { buildXrefIndex } from '../src/reader/xref.ts'
+import type { Structure } from '../src/shared/types.ts'
 
 test('PDF 링크 대상 이름의 접두어로 종류를 정한다(애매한 짧은 이름은 다음 단계로)', () => {
   assert.equal(destKind('figure.caption.3'), 'fig')

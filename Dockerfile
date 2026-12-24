@@ -1,4 +1,4 @@
-# PaperLens 웹 체험판 서버 이미지(Fly.io: fly.toml). 설치판과 같은 코드를 PAPERLENS_MODE=demo로 켠다(PLAN-web-demo.md).
+# PaperLens 웹 체험판 서버 이미지(Fly.io: fly.toml). 설치판과 같은 코드를 PAPERLENS_MODE=demo로 켠다.
 # 1) 화면을 체험판용(VITE_PL_MODE=web)으로 빌드 → 2) Python 3.13 이미지에 서버와 그 화면만 담는다.
 # 비밀값(GEMINI_API_KEY)은 이미지에 넣지 않는다: fly secrets set으로 넣는다.
 

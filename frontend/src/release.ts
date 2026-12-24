@@ -1,7 +1,7 @@
 // 빌드 종류. 화면 코드는 환경 변수를 직접 읽지 않고 이 파일의 상수만 쓴다. node 시험에서는 import.meta.env가 없다
 const env: Record<string, string | undefined> = (import.meta as any).env || {}
 
-/** 웹 체험판 스위치는 이것 하나다: 빌드할 때 VITE_PL_MODE=web(서버는 PAPERLENS_MODE=demo로 켜서 짝을 맞춘다, PLAN-web-demo.md).
+/** 웹 체험판 스위치는 이것 하나다: 빌드할 때 VITE_PL_MODE=web(서버는 PAPERLENS_MODE=demo로 켜서 짝을 맞춘다).
  *  'local'은 내 컴퓨터 설치판(기본) */
 export type AppMode = 'local' | 'web'
 export const APP_MODE: AppMode = env.VITE_PL_MODE === 'web' ? 'web' : 'local'

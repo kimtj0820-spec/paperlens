@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from paperlens import ai  # noqa: E402
+from paperlens.ai import flaws, texts  # noqa: E402
 
 
 def rows(db: sqlite3.Connection, pid: str) -> dict:
@@ -64,14 +64,14 @@ def main() -> None:
             continue
         put, kept, absent = [], 0, 0
         for s in segs:
-            h = ai.src_hash(s)
+            h = texts.src_hash(s)
             c, r = want.get(s["id"]), have.get(s["id"])
             fresh = bool(r) and r[0] == h
             if not c or c[0] != h:
                 absent += not fresh  # 복사본에 이 문단의 번역이 없다(문단 번호·원문이 다름): 대상에서 따로 번역해야 한다
                 continue
             untouched = fresh and was.get(s["id"], ())[:2] == r[:2]  # 다시 분석만 한 상태 그대로
-            if fresh and (r[1] == c[1] or not (untouched or ai.flawed(s, r[1]) or ai.left_english(s, r[1]))):
+            if fresh and (r[1] == c[1] or not (untouched or flaws.flawed(s, r[1]) or flaws.left_english(s, r[1]))):
                 kept += 1
             else:
                 put.append((pid, s["id"], h, c[1], c[2], c[3], time.time()))

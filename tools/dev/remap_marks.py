@@ -19,8 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from paperlens import ai, cc_engine as cc, config  # noqa: E402
-from paperlens.ai import KO_PRE_LEN as PRE_LEN, KO_SKIP_RE as SKIP, flat_index, visible_ko as visible  # noqa: E402,F401  (화면 글 기준은 서버와 같은 것을 쓴다)
+from paperlens import config  # noqa: E402
+from paperlens.ai import cc_engine as cc, client  # noqa: E402
+from paperlens.ai.texts import KO_PRE_LEN as PRE_LEN, KO_SKIP_RE as SKIP, flat_index, visible_ko as visible  # noqa: E402,F401  (화면 글 기준은 서버와 같은 것을 쓴다)
 
 SYSTEM = """You map a highlighted span from an old Korean translation of a paragraph to the new Korean translation of the same paragraph.
 In OLD, the highlighted span is between ⟦ and ⟧. Find the part of NEW that says the same thing (the same content, about the same extent).
@@ -49,7 +50,7 @@ async def ask(exe: str, old_marked: str, new: str) -> str:
 
 
 async def plan(src: Path, dst: Path, base: Path) -> dict:
-    exe = ai.ensure_subscription(config.load_settings())
+    exe = client.ensure_subscription(config.load_settings())
     sdb, ddb, bdb = ro(src), ro(dst), ro(base)
     tr = lambda db, pid, sid: (db.execute("SELECT ko FROM translations WHERE paper_id=? AND seg_id=?", (pid, sid)).fetchone() or [None])[0]  # noqa: E731
     out: dict = {}

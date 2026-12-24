@@ -1,0 +1,523 @@
+/* PaperLens — 고요한 열람실
+   논문 쪽이 방에서 유일하게 밝은 물건이다. 나머지는 모두 책상으로 물러나 있고, 도구는 아래쪽에 떠 있는 막대 하나에 모인다.
+   밝은 화면은 윈도우 11 기본 색(옅은 회색 바탕, 흰 판, 회색 선, 윈도우 강조 파랑), 어두운 화면은 중성 회색에 옅은 남색.
+   강조색은 하나뿐이며 상태(지금 보기 방식, 고른 문단, 주된 동작, 링크)에만 쓴다. 형광펜 노랑(로고의 반짝이)은 잠깐 표시하는 데만. */
+
+/* ---------- 글꼴(앱에 들어 있음) ---------- */
+@font-face {
+  font-family: 'PL Sans';
+  src: url('../fonts/pl-sans-kr-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'PL Sans';
+  src: url('../fonts/pl-sans-kr-600.woff2') format('woff2');
+  font-weight: 500 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'PL Sans';
+  src: url('../fonts/pl-sans-kr-700.woff2') format('woff2');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: block;
+}
+/* PL Sans에 없는 č·ć·ř 같은 라틴 확장 글자만 윈도우의 Segoe UI로. 없으면 Noto Sans KR이 부호를 따로 그려 옆 글자에 겹친다.
+   범위를 좁힌 까닭: 'Segoe UI'를 통째로 끼우면 그리스 글자까지 맑은 고딕에서 바뀐다 */
+@font-face {
+  font-family: 'PL Latin Ext';
+  src: local('Segoe UI');
+  font-weight: 400;
+  unicode-range: U+0100-024F, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'PL Latin Ext';
+  src: local('Segoe UI Semibold');
+  font-weight: 500 600;
+  unicode-range: U+0100-024F, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'PL Latin Ext';
+  src: local('Segoe UI Bold');
+  font-weight: 700 900;
+  unicode-range: U+0100-024F, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'PL Serif';
+  src: url('../fonts/hahmlet-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ---------- 색과 크기 ---------- */
+:root {
+  --desk: #f3f3f3;
+  --paper: #ffffff;
+  --surface: #fbfbfb;
+  --pane: #ffffff;
+  --shelf: #e9e9e9;
+  --field: #ffffff;
+  --ink: #1a1a1a;
+  --ink-2: #5c5c5c;
+  --muted: #767676;
+  --line: #e5e5e5;
+  --line-strong: #d1d1d1;
+  /* 강조(이름은 예전 남색에서 왔다): 윈도우 11 기본 강조 파랑. 연한 바탕은 선택한 항목의 옅은 파랑 */
+  --navy: #005fb8;
+  --navy-ink: #003e92;
+  --navy-fill: #0067c0;
+  --navy-fill-hover: #1975c5;
+  --navy-wash: #e1effa;
+  --navy-line: #a3cbee;
+  --on-navy: #ffffff;
+  --mark: rgba(255, 194, 61, 0.38);
+  --mark-strong: #ffc23d;
+  /* 메모 카드 바탕의 진하기(색은 .c-yellow 등의 --mc) */
+  --memo-a: 0.26;
+  --paper-link: #005fb8;
+  --warn-bg: #fff4ce;
+  --warn: #855600;
+  /* 앱 로고의 돋보기 테·손잡이(로고 키트 색: frontend/icon/LOGO-GUIDE.md) */
+  --logo-ring: #2f6fe0;
+  --logo-handle: #1d3a8f;
+  --err-bg: #f9e7e4;
+  --err: #a2281d;
+  --ok: #2b6c48;
+  --offpaper: #f3f0f8;
+  --offpaper-line: #6b52a8;
+  --float-bg: #2b2b2b;
+  --float-ink: #ffffff;
+  --float-sub: #a6a6a6;
+  --shadow-dock: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 12px 32px -14px rgba(0, 0, 0, 0.32), 0 3px 8px -3px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 28px -12px rgba(0, 0, 0, 0.3);
+  --shadow-page: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.24);
+
+  --font-ui: 'PL Sans', 'PL Latin Ext', 'Malgun Gothic', '맑은 고딕', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --font-serif: 'PL Serif', 'Noto Serif KR', 'Batang', '바탕', 'AppleMyungjo', serif;
+  --font-math: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Times New Roman', serif;
+
+  --strip-h: 40px;
+  --toc-w: 288px;
+  --ai-w: 400px;
+  color-scheme: light;
+}
+
+/* 어둡게: 책상과 도구만 어두워지고 논문 쪽(PDF)은 흰 종이 그대로 */
+:root[data-theme='dark'] {
+  --logo-ring: #3f7cf0;
+  --logo-handle: #7fa7ff;
+  --desk: #1c1d20;
+  --surface: #25272b;
+  --pane: #222428;
+  --shelf: #2e3035;
+  --field: #1d1f22;
+  --ink: #e6e6e2;
+  --ink-2: #b9bbc0;
+  --muted: #8b8f96;
+  --line: #36383d;
+  --line-strong: #4a4d53;
+  --navy: #9db4e3;
+  --navy-ink: #c3d2f0;
+  --navy-fill: #3a5a99;
+  --navy-fill-hover: #4769ab;
+  --navy-wash: rgba(157, 180, 227, 0.14);
+  --navy-line: rgba(157, 180, 227, 0.4);
+  --mark: rgba(255, 212, 0, 0.26);
+  --memo-a: 0.13;
+  --warn-bg: rgba(240, 180, 60, 0.13);
+  --warn: #e9c06e;
+  --err-bg: rgba(240, 110, 95, 0.13);
+  --err: #f19a8e;
+  --ok: #82c79f;
+  --offpaper: rgba(160, 135, 220, 0.12);
+  --offpaper-line: #b6a2e6;
+  --float-bg: #33363c;
+  --float-ink: #f1f1ee;
+  --float-sub: #a3a7ae;
+  --shadow-dock: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 14px 36px -12px rgba(0, 0, 0, 0.7), 0 3px 8px -3px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 30px -12px rgba(0, 0, 0, 0.7);
+  --shadow-page: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 28px -14px rgba(0, 0, 0, 0.75);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --logo-ring: #3f7cf0;
+    --logo-handle: #7fa7ff;
+    --desk: #1c1d20;
+    --surface: #25272b;
+    --pane: #222428;
+    --shelf: #2e3035;
+    --field: #1d1f22;
+    --ink: #e6e6e2;
+    --ink-2: #b9bbc0;
+    --muted: #8b8f96;
+    --line: #36383d;
+    --line-strong: #4a4d53;
+    --navy: #9db4e3;
+    --navy-ink: #c3d2f0;
+    --navy-fill: #3a5a99;
+    --navy-fill-hover: #4769ab;
+    --navy-wash: rgba(157, 180, 227, 0.14);
+    --navy-line: rgba(157, 180, 227, 0.4);
+    --mark: rgba(255, 212, 0, 0.26);
+    --memo-a: 0.13;
+    --warn-bg: rgba(240, 180, 60, 0.13);
+    --warn: #e9c06e;
+    --err-bg: rgba(240, 110, 95, 0.13);
+    --err: #f19a8e;
+    --ok: #82c79f;
+    --offpaper: rgba(160, 135, 220, 0.12);
+    --offpaper-line: #b6a2e6;
+    --float-bg: #33363c;
+    --float-ink: #f1f1ee;
+    --float-sub: #a3a7ae;
+    --shadow-dock: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 14px 36px -12px rgba(0, 0, 0, 0.7), 0 3px 8px -3px rgba(0, 0, 0, 0.45);
+    --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 30px -12px rgba(0, 0, 0, 0.7);
+    --shadow-page: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 12px 28px -14px rgba(0, 0, 0, 0.75);
+    color-scheme: dark;
+  }
+}
+
+/* '밝게'를 고르면 윈도우가 어두워도 스크롤바·입력 칸을 밝게. pdf.js 화면 CSS(pdf_viewer.css)가 이 파일보다 뒤에 붙어
+   :root에 color-scheme: light dark를 두므로, 그대로면 브라우저가 윈도우 설정을 따라 스크롤바를 검게 그린다(속성 선택자로 더 세게) */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* ---------- 바탕 ---------- */
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+/* 터치 화면: 두 번 눌러 화면 전체가 커지지 않게(확대는 PDF 칸의 두 손가락 확대로) */
+html {
+  touch-action: manipulation;
+}
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--desk);
+  -webkit-font-smoothing: antialiased;
+  font-kerning: normal;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: var(--navy);
+  text-underline-offset: 2px;
+}
+/* 단추 모양 링크(웹 체험판의 설치·후원) */
+a.btn,
+a.nav-item {
+  text-decoration: none;
+}
+.r-folder[hidden] {
+  display: none;
+}
+code {
+  font-family: Consolas, 'D2Coding', monospace;
+  font-size: 0.9em;
+  background: var(--shelf);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+::selection {
+  background: rgba(0, 103, 192, 0.18);
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 12.5px;
+}
+.tiny {
+  font-size: 11.5px;
+}
+.pad {
+  padding: 16px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  margin: 10px 0;
+}
+.row.gap {
+  gap: 8px;
+}
+.row.wrap {
+  flex-wrap: wrap;
+}
+.grow {
+  flex: 1;
+}
+.error-text {
+  color: var(--err);
+  font-size: 13px;
+}
+
+/* ---------- 단추와 입력 칸 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+.btn svg {
+  font-size: 15px;
+  flex: none;
+}
+.btn:hover:not(:disabled) {
+  background: var(--shelf);
+  border-color: var(--muted);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--navy-fill);
+  border-color: var(--navy-fill);
+  color: var(--on-navy);
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--navy-fill-hover);
+  border-color: var(--navy-fill-hover);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--shelf);
+  border-color: transparent;
+}
+.btn.on {
+  background: var(--navy-wash);
+  color: var(--navy);
+  border-color: var(--navy-line);
+}
+.btn.danger {
+  color: var(--err);
+}
+.btn.danger:hover:not(:disabled) {
+  border-color: var(--err);
+  background: var(--err-bg);
+}
+.btn.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+.btn.icon {
+  width: 32px;
+  padding: 0;
+}
+.btn.icon.small {
+  width: 28px;
+}
+.x {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+.x:hover {
+  color: var(--ink);
+  background: var(--shelf);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.check input {
+  accent-color: var(--navy-fill);
+  margin: 0;
+}
+/* 켜고 끄는 작은 스위치 */
+.check.switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.15s;
+  flex: none;
+}
+.check.switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--paper);
+  transition: transform 0.15s;
+}
+.check.switch input:checked {
+  background: var(--navy-fill);
+}
+.check.switch input:checked::after {
+  transform: translateX(11px);
+}
+input[type='text'],
+input:not([type]),
+input[type='password'],
+input[type='number'],
+input[type='search'],
+select,
+textarea {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--field);
+  min-width: 0;
+  min-height: 32px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--navy);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--navy-wash);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+textarea {
+  resize: vertical;
+  width: 100%;
+  line-height: 1.55;
+}
+
+.spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--navy);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  vertical-align: -1px;
+  flex: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 알림 ---------- */
+.banner {
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 10px 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--shelf);
+  color: var(--ink-2);
+}
+.banner > span {
+  flex: 1;
+  min-width: 200px;
+}
+.banner.info {
+  background: var(--navy-wash);
+  color: var(--navy-ink);
+}
+.banner.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.banner.error {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--strip-h) + 12px);
+  transform: translateX(-50%);
+  background: var(--float-bg);
+  color: var(--float-ink);
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  z-index: 100;
+  max-width: min(560px, 80vw);
+  box-shadow: var(--shadow-pop);
+}
+.empty {
+  color: var(--ink-2);
+  line-height: 1.7;
+  padding: 18px 4px;
+}
+.empty p {
+  margin: 0 0 10px;
+}
+.empty.small {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.loading,
+.page-error {
+  padding: 64px 24px;
+  text-align: center;
+  color: var(--ink-2);
+}
+

@@ -1,7 +1,7 @@
-// 수식이 든 낱말 묶기(src/words.ts) 시험. 실행: cd frontend && npm test
+// 수식이 든 낱말 묶기(src/reader/text/words.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { groupWords, parseRich, wordKey, type Node } from '../src/words.ts'
+import { groupWords, parseRich, wordKey, type Node } from '../src/reader/text/words.ts'
 
 const ref = { idx: -1, group: -1, page: 1, rect: [0, 0, 10, 10] as [number, number, number, number], base: 8, fs: 10 }
 

@@ -1,7 +1,7 @@
-// 목차 제목에 절 번호 붙이기(src/toc.ts) 시험. 실행: cd frontend && npm test
+// 목차 제목에 절 번호 붙이기(src/reader/toc.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { tocLabel } from '../src/toc.ts'
+import { tocLabel } from '../src/reader/toc.ts'
 
 test('제목 문단의 번호를 적힌 모양 그대로 붙인다', () => {
   assert.equal(tocLabel('Introduction', '1. Introduction'), '1. Introduction')

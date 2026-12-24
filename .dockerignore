@@ -15,7 +15,8 @@ tests
 tools
 supabase
 browser-extension
-*.md
+docs
+**/*.md
 **/__pycache__
 **/*.pyc
 frontend/node_modules

@@ -5,6 +5,7 @@
 - 내보낼 폴더: 기본 ..\\PaperLens_work\\public (공개 저장소를 clone한 폴더. 없으면 clone하고, 빈 저장소면 새로 만든다)
 - 고르는 법: git이 관리하는 파일(git ls-files)만 본다 → data\\, .venv, .env, 내 설정처럼 git 밖에 있는 것은 처음부터 빠진다.
   그중 EXCLUDE에 맞는 것을 빼고, tools\\public\\의 파일을 맨 위에 덮는다(README.md는 공개용으로, 원래 README.md는 MANUAL.md로).
+  사용 설명서(docs\\manual\\)와 폴더마다의 README.md는 같은 자리로 나가고, docs\\private\\는 EXCLUDE로 빠진다.
 - 내보내기 전에 모든 파일에서 API 키·개인 키 모양과 이 PC의 사용자 이름·git 이메일을 찾아, 하나라도 있으면 멈춘다.
 - 커밋까지만 하고, --push를 주면 origin main으로 올린다. 비공개 저장소에 커밋하지 않은 변경이 있으면 멈춘다(내보낸 것 = 커밋한 것).
 """
@@ -27,7 +28,7 @@ OVERLAY = "tools/public/"  # 공개 저장소에만 있는 파일(맨 위에 덮
 
 EXCLUDE = [
     # 개발 기록·내부 계획·Claude Code 작업 설정
-    "HANDOFF.md", "CLAUDE.md", "PLAN-*.md", ".claude/*", ".mcp.json", "graphify-out/*",
+    "HANDOFF.md", "CLAUDE.md", "PLAN-*.md", "docs/private/*", ".claude/*", ".mcp.json", "graphify-out/*",
     # 내 사용량 자료, 내 레이아웃 정답 폴더로 내보내는 도구
     "cost_analysis/*", "tools/dev/export_reports.py",
     # 화면 빌드 결과(설치판은 Releases zip, 체험판 서버는 Dockerfile이 빌드한다)
@@ -67,7 +68,7 @@ def personal_patterns() -> list:
 def files() -> dict:
     """공개 저장소에 들어갈 {경로: 바이트}."""
     picked = {rel: (ROOT / rel).read_bytes() for rel in git("ls-files", "-z").split("\0") if rel and not excluded(rel) and (ROOT / rel).is_file()}
-    picked["MANUAL.md"] = picked.pop("README.md")  # 자세한 사용 설명서(한국어)
+    picked["MANUAL.md"] = picked.pop("README.md")  # 시작 안내(한국어). 자세한 설명서는 docs/manual/
     for p in sorted((ROOT / OVERLAY).rglob("*")):
         if p.is_file():
             picked[p.relative_to(ROOT / OVERLAY).as_posix()] = p.read_bytes()

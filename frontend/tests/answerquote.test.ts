@@ -1,7 +1,7 @@
-// AI 답에서 고른 글을 인용해 다시 묻기(src/answerquote.ts)의 글 다듬기 시험. 실행: cd frontend && npm test
+// AI 답에서 고른 글을 인용해 다시 묻기(src/reader/answerquote.ts)의 글 다듬기 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHIP_MARK, QUOTE_MAX, locateQuote, quotePreview, tidyQuote } from '../src/answerquote.ts'
+import { CHIP_MARK, QUOTE_MAX, locateQuote, quotePreview, tidyQuote } from '../src/reader/answerquote.ts'
 
 test('고른 답의 글: 줄 안의 빈칸은 하나로, 빈 줄은 하나까지, 앞뒤는 빼고 줄 바꿈은 남긴다', () => {
   assert.equal(tidyQuote('  모드 수는  12개입니다.  \n\n\n\n- 첫째   이유 \n- 둘째\t이유  '), '모드 수는 12개입니다.\n\n- 첫째 이유\n- 둘째 이유')

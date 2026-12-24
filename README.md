@@ -3,6 +3,8 @@
 **논문 PDF를 원문 그대로 보면서 한국어 번역을 나란히 읽고, 요약을 보고, 드래그한 부분을 AI에게 묻는 앱.**
 내 컴퓨터에서 돌고, 논문과 기록은 내 컴퓨터의 `data` 폴더에만 저장됩니다.
 
+설치하지 않고 먼저 써 보기: https://paperlens-ai.com (샘플 논문과 내 논문 1편)
+
 [English summary below](#english)
 
 ## 할 수 있는 것
@@ -24,12 +26,12 @@
 
 **AI 기능(번역·요약·질문)은 각자의 Claude 구독(Pro/Max)으로 동작합니다.** 앱이 내 컴퓨터의 공식 Claude Code를 불러 쓰므로 API 요금이 따로 들지 않고, 사용량은 요금제 한도에서 차감됩니다. 원하면 설정에서 Claude API 키 방식으로 바꿀 수 있습니다. PDF 열기·검색·목차는 AI 없이 쓸 수 있습니다.
 
-자세한 사용법, 외부로 보내는 내용, 문제 해결은 [MANUAL.md](MANUAL.md)(한국어)에 있습니다.
+처음 쓰는 법은 [MANUAL.md](MANUAL.md)에, 자세한 사용법·외부로 보내는 내용·문제 해결은 [사용 설명서](docs/manual/README.md)에 있습니다(모두 한국어).
 
 ## 개인정보
 
 - 앱은 이 컴퓨터(127.0.0.1)에서만 열리고, 논문·번역·대화는 앱 폴더의 `data`에만 저장됩니다.
-- AI 기능을 쓸 때만 필요한 논문 내용이 Anthropic(Claude)으로 전송됩니다. 무엇을 보내는지는 MANUAL.md 6장에 모두 적혀 있습니다.
+- AI 기능을 쓸 때만 필요한 논문 내용이 Anthropic(Claude)으로 전송됩니다. 무엇을 보내는지는 [개인정보와 외부 전송](docs/manual/privacy.md)에 모두 적혀 있습니다.
 - 웹 체험판은 별도 서버에서 돌며, 올린 논문은 올린 사람만 보고 72시간 뒤 지워집니다. 체험판의 AI는 Google Gemini API를 씁니다.
 
 ## 소스에서 실행하기 (개발자)
@@ -44,6 +46,7 @@ start.bat              # 맥: ./start.command
 ```
 
 - 서버: `paperlens/` (Python 3.13, FastAPI + SQLite + PyMuPDF). 화면: `frontend/` (React + TypeScript + Vite + pdf.js).
+- 코드 구조와 '어디를 고치나': [ARCHITECTURE.md](ARCHITECTURE.md), 폴더마다 `README.md`.
 - 시험: `python tests/test_guard_and_export.py`, `python tests/test_demo.py` (끝에 `ok`), `cd frontend && npm test && npx tsc -b`.
 
 ### 웹 체험판 서버 띄우기
@@ -69,10 +72,22 @@ PaperLens는 Anthropic, Google, Artifex와 관계가 없습니다.
 <a id="english"></a>
 ## English
 
-PaperLens is a local web app for reading research papers. It shows the original PDF next to a paragraph-by-paragraph Korean translation (or draws the translation over the original layout), writes summaries whose sentences link back to their source paragraphs, and lets you ask an AI about any selected sentence, figure, table, equation or region. Papers, translations and notes stay in the app's `data` folder on your computer.
+Try it on the web without installing: https://paperlens-ai.com/en
 
-- **Install (Windows, Apple silicon Mac):** download the zip from [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest), unzip it, and double-click `start.bat` (`start.command` on a Mac). It sets up Python and the packages on first run and opens http://127.0.0.1:8765.
-- **AI:** translation, summaries and Q&A run through your own Claude subscription (Pro/Max) via the official Claude Code CLI, so there are no separate API charges. A Claude API key mode is also available. Reading, search and the table of contents work without AI.
-- **Web demo:** `PAPERLENS_MODE=demo` turns on a separate, sandboxed mode for a public server (per-visitor cookies, an API allowlist, per-visitor and daily/monthly spending limits, Google Gemini API). See `Dockerfile` and `fly.toml`.
+PaperLens is a local web app for reading research papers. It shows the original PDF next to a paragraph-by-paragraph
+Korean translation (or draws the translation over the original layout), writes summaries whose sentences link back to
+their source paragraphs, and lets you ask an AI about any selected sentence, figure, table, equation or region. Papers,
+translations and notes stay in the app's `data` folder on your computer.
+
+- **Install (Windows, Apple silicon Mac):** download the zip from
+  [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest), unzip it, and double-click `start.bat`
+  (`start.command` on a Mac). It sets up Python and the packages on first run and opens http://127.0.0.1:8765.
+- **AI:** translation, summaries and Q&A run through your own Claude subscription (Pro/Max) via the official Claude Code
+  CLI, so there are no separate API charges. A Claude API key mode is also available. Reading, search and the table of
+  contents work without AI.
+- **Web demo:** `PAPERLENS_MODE=demo` turns on a separate, sandboxed mode for a public server (per-visitor cookies, an
+  API allowlist, per-visitor and daily/monthly spending limits, Google Gemini API). See `Dockerfile` and `fly.toml`.
 - **Build from source:** `cd frontend && npm ci && npm run build`, then run `start.bat`. Tests: `python tests/test_guard_and_export.py`, `cd frontend && npm test`.
-- **License:** GNU AGPL v3 (PaperLens builds on PyMuPDF, which is AGPL v3). Third-party notices are in [NOTICE](NOTICE). The UI and the detailed manual ([MANUAL.md](MANUAL.md)) are in Korean; the UI also has an English mode.
+- **Code map:** [ARCHITECTURE.md](ARCHITECTURE.md) and the `README.md` in each folder (in Korean).
+- **License:** GNU AGPL v3 (PaperLens builds on PyMuPDF, which is AGPL v3). Third-party notices are in [NOTICE](NOTICE).
+  The UI and the manual ([MANUAL.md](MANUAL.md), [docs/manual](docs/manual/README.md)) are in Korean; the UI also has an English mode.

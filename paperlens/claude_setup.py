@@ -12,7 +12,8 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from . import cc_engine, config
+from . import config
+from .ai import cc_engine
 
 IS_WIN = sys.platform.startswith("win")
 INSTALL_CMD = "irm https://claude.ai/install.ps1 | iex"
@@ -61,7 +62,7 @@ def main() -> None:
         exe = cc_engine.find_claude(custom)
         if not exe:
             print("[PaperLens] 설치한 Claude Code를 찾지 못했습니다. 위에 오류가 있으면 인터넷 연결과 백신 프로그램을 확인하고")
-            print(f"{PAD}{LAUNCHER}을 다시 켜 주세요. 직접 설치하는 방법은 README.md 2장에 있습니다.")
+            print(f"{PAD}{LAUNCHER}을 다시 켜 주세요. 직접 설치하는 방법은 docs/manual/ai-connection.md에 있습니다.")
             return
         print(f"[PaperLens] 설치를 확인했습니다: {exe}")
     if logged_in(exe):

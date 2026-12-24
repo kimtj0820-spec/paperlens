@@ -1,8 +1,8 @@
-// 빠른 안내 2단계가 가리킬 문단 고르기(src/tourtarget.ts) 시험. 실행: cd frontend && npm test
+// 빠른 안내 2단계가 가리킬 문단 고르기(src/reader/tourtarget.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { tourCandidates } from '../src/tourtarget.ts'
-import type { Segment } from '../src/types.ts'
+import { tourCandidates } from '../src/reader/tourtarget.ts'
+import type { Segment } from '../src/shared/types.ts'
 
 const seg = (id: string, kind: string, plain = '', translatable = true): Segment =>
   ({ id, kind, level: 0, page: 1, blocks: [], text: plain, plain, translatable }) as Segment

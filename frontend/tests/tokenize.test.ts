@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tokenize } from '../src/tokens.ts'
+import { tokenize } from '../src/reader/text/tokens.ts'
 
 test('줄·칸 사이에서 갈라지면 안 되는 덩어리는 한 토큰', () => {
   assert.deepEqual(tokenize('이 결과는 Fig. 13(a)의 결과와 같다'), ['이', '결과는', 'Fig. 13(a)의', '결과와', '같다'])

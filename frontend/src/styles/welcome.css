@@ -1,0 +1,620 @@
+/* ==========================================================================
+   UX 개선 · 온보딩 투어 · 사용 가이드 · 웹 체험판 CTA/광고 · 랜딩 페이지
+   ('고요한 열람실' 토큰 그대로 사용 — 라이트/다크 자동 대응)
+   ========================================================================== */
+
+/* 서재·리더 공통 UX 개선 */
+.brand-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.brand-btn:hover .brand-name {
+  color: var(--navy);
+}
+.nav-tag {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--navy-wash);
+  color: var(--navy);
+  letter-spacing: 0.01em;
+}
+.dz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+.sample-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  margin-right: 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--navy-wash);
+  color: var(--navy);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.r3-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.r3-title > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r3-hbtn.r3-install {
+  background: var(--navy-wash);
+  color: var(--navy);
+  border: 1px solid var(--navy-line);
+  text-decoration: none;
+  font-weight: 600;
+}
+.r3-hbtn.r3-install:hover {
+  background: var(--navy-fill);
+  color: var(--on-navy);
+  border-color: var(--navy-fill);
+}
+/* 1500px 미만에서 대조 + AI 패널 + 목차 동시 열림 시 PDF 과축소 방지: 목차를 좌측 오버레이로 띄움 */
+.reader-body.toc-overlay .toc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 28;
+  box-shadow: var(--shadow-pop);
+}
+/* 하단 플로팅 도구막대가 번역 마지막 줄을 가리지 않도록 여유 하단 여백 */
+.tp-scroll {
+  padding-bottom: 76px;
+}
+
+/* ---------- 웹 체험판 배지 · 배너 · 사이드바 카드 ---------- */
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--navy-line);
+  background: var(--navy-wash);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.demo-pill.full {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.demo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--navy-line);
+  background: var(--navy-wash);
+  color: var(--ink);
+  font-size: 13px;
+}
+.demo-strip-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.45;
+}
+.demo-strip-text svg {
+  color: var(--navy);
+  flex-shrink: 0;
+}
+.demo-strip-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.demo-strip-acts a {
+  text-decoration: none;
+}
+.demo-side-card {
+  margin: 8px 6px 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dsc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dsc-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.dsc-info {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+  text-decoration: underline;
+}
+.dsc-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.dsc-btn {
+  width: 100%;
+  justify-content: center;
+  text-decoration: none;
+}
+.dsc-sponsor {
+  color: var(--ink-2);
+}
+.lib-foot-web a {
+  color: var(--navy);
+  text-decoration: none;
+}
+.lib-foot-web a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- CLS=0 비침해 스폰서/광고 슬롯 ---------- */
+.ad-slot {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-2);
+  overflow: hidden;
+}
+.ad-landing-mid {
+  max-width: 728px;
+  min-height: 92px;
+  margin: 12px auto 0;
+}
+.ad-library-footer {
+  max-width: 728px;
+  min-height: 90px;
+  margin: 20px auto 8px;
+}
+.ad-ai-waiting {
+  min-height: 100px;
+  margin-top: 14px;
+}
+.ad-limit-modal {
+  min-height: 76px;
+  margin-top: 14px;
+}
+.ad-inner {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.ad-badge {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.ad-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ad-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.ad-copy strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ad-noad {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--navy);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ad-noad:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 공용 모달(가이드 · 웹 체험 제한) ---------- */
+.pl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pl-modal {
+  width: min(680px, 100%);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+.guide-modal {
+  width: min(760px, 100%);
+}
+.pl-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pl-modal-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pl-modal-title-wrap h2 {
+  margin: 0;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.demo-badge-inline {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--navy-wash);
+  color: var(--navy);
+}
+.pl-modal-lead {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.limit-perks {
+  margin: 0 0 16px;
+  padding: 12px 14px 12px 30px;
+  border-radius: 10px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.limit-perks strong {
+  color: var(--ink);
+}
+.limit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.limit-actions a {
+  text-decoration: none;
+}
+.limit-replace {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.guide-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.guide-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide-tab.on {
+  color: var(--navy);
+  border-bottom-color: var(--navy);
+}
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.guide-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+.gc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gc-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--navy-wash);
+  color: var(--navy);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.guide-card h3 {
+  margin: 0;
+  font-size: 13.5px;
+}
+.guide-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.guide-foot-bar {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.guide-sc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.guide-sc-group {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+.guide-sc-group h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--navy);
+}
+.guide-sc-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guide-sc-group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.guide-sc-group kbd {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.guide-install-lead {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.guide-steps {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.guide-steps li {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.guide-steps strong {
+  color: var(--ink);
+}
+
+/* ---------- 4스텝 스포트라이트 투어 & Post-Aha 카드 ---------- */
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  pointer-events: none;
+}
+.tour-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+}
+.tour-spot {
+  position: fixed;
+  border-radius: 12px;
+  border: 2px solid var(--mark-strong);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32), 0 0 0 4px rgba(255, 194, 61, 0.25);
+  pointer-events: none;
+  transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+.tour-card {
+  position: fixed;
+  pointer-events: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+  padding: 14px 16px;
+  z-index: 86;
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.tour-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.tour-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.tour-body {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.tour-tip {
+  margin: 0 0 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tour-nav {
+  display: flex;
+  gap: 6px;
+}
+.aha-card {
+  position: fixed;
+  right: 18px;
+  bottom: 76px;
+  z-index: 60;
+  width: min(336px, calc(100vw - 24px));
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--navy-line);
+  box-shadow: var(--shadow-pop);
+}
+.aha-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.aha-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.aha-msg {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.aha-actions {
+  display: flex;
+  gap: 6px;
+}
+.aha-actions a {
+  text-decoration: none;
+}
+

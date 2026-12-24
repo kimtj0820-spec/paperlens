@@ -1,0 +1,818 @@
+/* 논문 목록: 한 논문 = 두 줄(약 58px). 왼쪽 여백에 고르기 칸 */
+.a-list {
+  list-style: none;
+  margin: 0 -10px 0 -36px;
+  padding: 0;
+}
+.a-row {
+  --row-fold: 176px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) var(--row-fold) 40px 38px;
+  align-items: center;
+  column-gap: 4px;
+  padding: 0 10px 0 0;
+  border-radius: 8px;
+}
+/* 줄 사이 선은 제목 첫 글자부터(고르기 칸 밖으로 나가지 않게) */
+.a-row::after {
+  content: '';
+  position: absolute;
+  left: 36px;
+  right: 10px;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+}
+.a-row:hover {
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+}
+.a-row.sel {
+  background: var(--navy-wash);
+}
+.a-row.sel::after,
+.a-row:hover::after {
+  background: transparent;
+}
+/* 이어 고른 줄 사이에 종이색 가는 틈(한 덩어리로 보이지 않게) */
+.a-row.sel:has(+ .a-row.sel)::after {
+  left: 0;
+  right: 0;
+  background: var(--pane);
+}
+.a-row.lifted {
+  opacity: 0.45;
+}
+.row-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.a-row:hover .row-check,
+.a-row:focus-within .row-check,
+.a-list.selecting .row-check {
+  opacity: 1;
+}
+.a-row .paper-open {
+  padding: 7px 16px 7px 0;
+  border-radius: 6px;
+}
+.a-row .paper-title {
+  font-size: 17px;
+  line-height: 23px;
+}
+/* 둘째 줄: 저자 · 연도 + 방법·키워드. 한 줄을 넘지 않는다: 자리가 모자라면 키워드가 하나씩 빠지고,
+   칩이 다 빠진 뒤에야 저자가 줄어든다(연도는 늘 보임). 일하는 동안만 맨 앞에 '분석 중·요약 중·분석 실패' */
+.a-row .l2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 19px;
+  margin-top: 2px;
+  min-width: 0;
+}
+.a-row .l2 .paper-byline {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(340px, 58%);
+  margin: 0;
+  line-height: 19px;
+}
+.l2-tags {
+  container: tags / inline-size;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap; /* 안 들어가는 칩은 둘째 줄로 넘어가 가려진다(반쯤 잘린 칩이 생기지 않게) */
+  gap: 0 4px;
+  height: 18px;
+  overflow: hidden;
+}
+.l2-tags .keyword {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 190px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  background: transparent;
+  color: var(--muted);
+}
+.l2-tags .keyword.method {
+  max-width: 250px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--navy-wash) 45%, transparent);
+}
+@container tags (max-width: 72px) {
+  .l2-tags .keyword {
+    display: none;
+  }
+}
+.a-row .l2 .paper-hits {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  line-height: 19px;
+}
+.paper-work {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.paper-work.error {
+  color: var(--err);
+}
+.m-byline {
+  display: none;
+}
+.a-list.selecting .paper-open {
+  cursor: pointer;
+}
+mark.hl {
+  background: var(--mark);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.paper-open.editing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: default;
+  padding: 12px 16px 12px 0; /* 34 + 24 = 58: 고치는 동안에도 줄 높이가 그대로 */
+}
+.paper-open.editing input {
+  flex: 1;
+  height: 34px;
+  min-height: 34px;
+  font-size: 17px;
+}
+.edit-hint {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.a-row .folder-suggest {
+  grid-column: 2 / -1;
+  margin: -2px 0 10px;
+}
+
+/* 줄 오른쪽(폴더·읽음·별): 평소엔 조용한 글자, 줄에 마우스를 올리거나 초점이 오면 누를 수 있는 단추 모양 */
+.r-meta {
+  display: contents;
+}
+.r-folder,
+.r-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.r-folder {
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--muted);
+}
+.r-folder > svg {
+  flex: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+.r-folder .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-folder .plus {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--shelf);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.r-folder.quiet .nm,
+.r-folder.quiet > svg {
+  opacity: 0;
+}
+.library .chev {
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0;
+  margin-left: -2px;
+}
+.r-read {
+  justify-self: center;
+  padding: 0 6px 0 8px;
+  gap: 3px;
+  color: var(--muted);
+}
+.r-read > svg:first-child {
+  font-size: 16px;
+}
+.r-read.reading {
+  color: var(--navy);
+}
+.r-read.read {
+  color: var(--ok);
+}
+.a-row:hover .r-folder,
+.r-folder:focus-visible,
+.r-folder[aria-expanded='true'] {
+  color: var(--ink-2);
+}
+.a-row:hover .r-folder,
+.a-row:hover .r-read,
+.r-folder:focus-visible,
+.r-read:focus-visible,
+.r-folder[aria-expanded='true'],
+.r-read[aria-expanded='true'] {
+  background: var(--shelf);
+}
+.a-row.sel:hover .r-folder,
+.a-row.sel:hover .r-read {
+  background: color-mix(in srgb, var(--pane) 70%, transparent);
+}
+.a-row:hover .chev,
+.r-folder:focus-visible .chev,
+.r-read:focus-visible .chev,
+[aria-expanded='true'] > .chev {
+  opacity: 1;
+}
+.a-row:hover .r-folder.quiet .nm,
+.a-row:hover .r-folder.quiet > svg,
+.r-folder.quiet:focus-visible .nm,
+.r-folder.quiet:focus-visible > svg,
+.r-folder.quiet[aria-expanded='true'] .nm,
+.r-folder.quiet[aria-expanded='true'] > svg {
+  opacity: 1;
+}
+.a-row .r-folder:hover,
+.a-row .r-read:hover {
+  background: var(--navy-wash);
+  color: var(--navy);
+}
+.a-row .r-folder:hover > svg,
+.a-row .r-folder:hover .chev,
+.a-row .r-read:hover .chev {
+  color: var(--navy);
+}
+.r-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 17px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s;
+}
+.a-row:hover .r-star,
+.r-star:focus-visible,
+.r-star.on {
+  opacity: 1;
+}
+.r-star.on {
+  color: var(--mark-strong);
+}
+.r-star:hover {
+  background: var(--shelf);
+  color: var(--mark-strong);
+}
+
+.list-empty {
+  padding: 56px 0 40px;
+  text-align: center;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+.list-empty .le-ic {
+  display: inline-flex;
+  font-size: 26px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.list-empty p {
+  margin: 0 0 4px;
+}
+.list-empty .muted {
+  font-size: 13px;
+}
+.list-more {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 여러 편 골랐을 때 아래에 뜨는 막대 */
+.bulk-bar {
+  position: fixed;
+  left: calc(var(--side-w) + (100vw - var(--side-w)) / 2);
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - var(--side-w) - 32px);
+  padding: 6px 6px 6px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dock);
+  transform: translateX(-50%);
+  animation: bulk-rise 0.18s ease;
+}
+.library.side-off .bulk-bar {
+  left: 50%;
+  max-width: calc(100vw - 32px);
+}
+@keyframes bulk-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.bulk-count {
+  margin-right: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.bulk-count b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bulk-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-strong);
+}
+.bulk-acts {
+  display: flex;
+  gap: 6px;
+}
+.bulk-bar .btn.small {
+  height: 30px;
+}
+.bulk-bar .btn svg {
+  font-size: 14px;
+}
+/* 한 줄 막대(약 620px)가 사이드바 옆에 안 들어가면 두 줄로: 고른 수·모두·✕ / 동작 넷 */
+@media (max-width: 960px) {
+  .bulk-bar,
+  .library.side-off .bulk-bar {
+    left: calc(var(--side-w) + 16px);
+    right: 16px;
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px 4px;
+    padding: 6px 6px 8px;
+    transform: none;
+    animation: none;
+  }
+  .library.side-off .bulk-bar {
+    left: 16px;
+  }
+  .bulk-count {
+    margin-left: 8px;
+  }
+  .bulk-bar .bulk-sep {
+    display: none;
+  }
+  .bulk-close {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .bulk-acts {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 빈 서재(처음 쓰는 사람) */
+.welcome-a,
+.list-empty,
+.side-hint {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.welcome-a {
+  max-width: 760px;
+  margin: 44px auto 0;
+}
+.welcome-a h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.welcome-a .lead {
+  margin: 0 0 26px;
+  max-width: 36em;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 42px 24px 36px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.dropzone.over {
+  border-color: var(--navy);
+  background: var(--navy-wash);
+}
+.dz-mark {
+  font-size: 40px;
+  margin-bottom: 10px;
+}
+.dz-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.dz-or {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 2px 0 8px;
+}
+.dropzone .btn.primary {
+  height: 36px;
+  padding: 0 16px 0 13px;
+}
+.dz-note {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 12px;
+}
+.step-ic {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--navy-wash);
+  color: var(--navy);
+  font-size: 17px;
+}
+.step b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.step .step-text {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+/* 본문이 좁을 때(사이드바를 연 1000px 아래): 같은 두 줄, 폴더 칸만 좁게 */
+@container main (max-width: 900px) {
+  .lib-top,
+  .lib-content {
+    --pad: 24px;
+  }
+  .a-row {
+    --row-fold: 128px;
+  }
+}
+/* 더 좁을 때(휴대폰 포함): 제목은 두 줄까지, 그 아래 한 줄에 '저자 · 연도 | 폴더 · 읽음 · 별'. 칩은 뺀다 */
+@container main (max-width: 640px) {
+  .a-row {
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-areas:
+      'check open'
+      'check meta';
+    padding: 9px 6px 5px 0;
+  }
+  .row-check {
+    grid-area: check;
+  }
+  .a-row .paper-open {
+    grid-area: open;
+    padding: 0 4px 0 0;
+  }
+  .a-row .paper-title {
+    font-size: 16px;
+    line-height: 22px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  /* 둘째 줄은 일하는 중일 때만 */
+  .a-row .l2 {
+    margin-top: 3px;
+  }
+  .a-row .l2:not(:has(.paper-work)),
+  .a-row .l2 > :not(.paper-work) {
+    display: none;
+  }
+  .r-meta {
+    grid-area: meta;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-top: 2px;
+  }
+  .m-byline {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 8px 0 0;
+    line-height: 28px;
+    cursor: pointer;
+  }
+  /* 짧은 폴더 이름은 다 보이고, 모자라면 저자가 먼저 줄어든다(긴 폴더 이름은 40%에서 …) */
+  .r-folder {
+    flex: 0 0 auto;
+    max-width: 40%;
+    padding: 0 6px;
+  }
+  .r-folder.quiet .nm,
+  .r-folder.quiet .plus {
+    display: none;
+  }
+  .r-folder.quiet > svg {
+    opacity: 0.6;
+  }
+  .r-read,
+  .r-star {
+    flex: none;
+  }
+  .r-meta .chev {
+    display: none;
+  }
+  .r-read {
+    padding: 0 7px;
+  }
+  .r-star {
+    width: 30px;
+    height: 28px;
+    font-size: 16px;
+  }
+  .lib-top .sort-btn {
+    width: 36px;
+    padding: 0;
+  }
+  .lib-top .sort-btn .lbl,
+  .lib-top .sort-btn .chev {
+    display: none;
+  }
+  .sort-btn svg {
+    font-size: 16px;
+  }
+  .resume-strip {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label btn'
+      'title title'
+      'where where';
+    gap: 4px 12px;
+    padding: 10px 10px 12px 14px;
+  }
+  .rs-label {
+    grid-area: label;
+  }
+  .rs-title {
+    grid-area: title;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.4;
+  }
+  .rs-where {
+    grid-area: where;
+  }
+  .resume-strip .btn {
+    grid-area: btn;
+  }
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* 휴대폰: 사이드바는 왼쪽에서 밀려 나오는 서랍(뒤는 어둡게, Esc나 바깥을 누르면 닫힘) */
+.lib-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 79;
+  background: color-mix(in srgb, var(--float-bg) 42%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+@media (max-width: 700px) {
+  .library,
+  .library.side-off {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lib-side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 80;
+    width: min(300px, 86vw);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform 0.22s ease,
+      visibility 0s linear 0.22s;
+    box-shadow: var(--shadow-dock);
+  }
+  .library.drawer .lib-side {
+    visibility: visible;
+    transform: none;
+    transition: transform 0.22s ease;
+  }
+  .library.drawer .lib-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .side-top,
+  .side-scroll,
+  .side-bottom {
+    min-width: 0;
+  }
+  .lib-main,
+  .library.side-off .lib-main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .side-open,
+  .library.side-off .side-open {
+    display: inline-flex;
+  }
+  .topbar-mark,
+  .library.side-off .topbar-mark {
+    display: none;
+  }
+  .side-open {
+    margin-left: -6px;
+  }
+  .lib-top {
+    gap: 6px;
+    height: 56px;
+    padding: 0 12px;
+  }
+  .lib-content {
+    padding: 16px 16px 140px;
+  }
+  .lib-top,
+  .lib-content {
+    --pad: 16px;
+  }
+  .add-btn {
+    padding: 0 12px 0 10px;
+  }
+  .lib-search input {
+    font-size: 16px; /* 아이폰이 칸을 누를 때 확대하지 않게 */
+    padding-right: 10px;
+  }
+  .search-key {
+    display: none;
+  }
+  .view-head {
+    gap: 10px 12px;
+  }
+  .view-title h1 {
+    font-size: 20px;
+  }
+  .a-list {
+    margin: 0 -8px;
+  }
+  .a-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'open'
+      'meta';
+    padding: 10px 2px 5px 8px;
+  }
+  .a-row::after {
+    left: 8px;
+    right: 8px;
+  }
+  .row-check {
+    display: none;
+  }
+  .a-list.selecting .a-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'check open'
+      'check meta';
+    padding-left: 0;
+  }
+  .a-list.selecting .row-check {
+    display: flex;
+  }
+  .a-row .folder-suggest {
+    grid-column: 1 / -1;
+    margin: 6px 0 8px;
+  }
+  .bulk-bar,
+  .library.side-off .bulk-bar {
+    left: 8px;
+    right: 8px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .bulk-acts .btn.small {
+    height: 34px;
+    padding: 0 4px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .welcome-a {
+    margin-top: 16px;
+  }
+  .welcome-a h1 {
+    font-size: 24px;
+  }
+  .dropzone {
+    padding: 28px 18px;
+  }
+}
+/* 마우스가 없는 기기: 줄에 올려야 보이던 별·빈 폴더 단추를 옅게라도 늘 보인다 */
+@media (hover: none) {
+  .r-star,
+  .r-folder.quiet > svg {
+    opacity: 0.55;
+  }
+  .r-star.on {
+    opacity: 1;
+  }
+}
+

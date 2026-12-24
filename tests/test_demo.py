@@ -1,4 +1,4 @@
-"""스스로 점검: 웹 체험판 모드(PAPERLENS_MODE=demo, PLAN-web-demo.md 3장). 방문자 나누기, 허용 목록, 한도, 청소.
+"""스스로 점검: 웹 체험판 모드(PAPERLENS_MODE=demo). 방문자 나누기, 허용 목록, 한도, 청소.
 
 실행: .venv\\Scripts\\python.exe tests\\test_demo.py   (임시 data, AI는 부르지 않는다: 분석·번역·요약·질문을 가짜로 바꾼다)
 """
@@ -6,6 +6,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -22,7 +23,18 @@ import httpx2  # noqa: E402
 import pymupdf  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from paperlens import config, demo, server  # noqa: E402
+from paperlens import config  # noqa: E402
+
+# 화면 파일은 가짜로: 저장소의 paperlens/static은 설치판 빌드이거나 없을 수 있다(server가 불러올 때 이 폴더를 본다)
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = dict(re.findall(r"path: '([^']+)'.*?file: '([^']+)'", (ROOT / "frontend/src/welcome/publicPages.ts").read_text(encoding="utf-8")))
+config.STATIC_DIR = Path(tempfile.mkdtemp(prefix="paperlens-demo-static-"))
+for _path, _file in PUBLIC.items():
+    (config.STATIC_DIR / _file).write_text(f"<!doctype html><title>{_path}</title>", encoding="utf-8")
+for _file in ("ads.txt", "robots.txt", "sitemap.xml"):
+    (config.STATIC_DIR / _file).write_bytes((ROOT / "frontend/public" / _file).read_bytes())
+
+from paperlens import ai, demo, i18n, langs, server  # noqa: E402
 
 A, B = "a" * 32, "b" * 32
 
@@ -35,8 +47,8 @@ def pdf(pages=1, text="demo paper"):
 
 
 def fake_analysis(pid, force=False, latest=False):
-    server.storage.save_structure(pid, {"segments": [], "pageCount": 1, "version": 1})
-    server.storage.update_paper(pid, status="ready", error=None, pages=1)
+    server.state.storage.save_structure(pid, {"segments": [], "pageCount": 1, "version": 1})
+    server.state.storage.update_paper(pid, status="ready", error=None, pages=1)
     return types.SimpleNamespace(to_dict=lambda: {})
 
 
@@ -48,11 +60,11 @@ async def fake_ask(*a, **k):
     yield {"type": "_final", "markdown": "답", "usage": None}
 
 
-server.start_analysis = fake_analysis
-server.ai.run_translation = server.ai.run_summary = fake_job
-server.ai.stream_ask = fake_ask
-real_ensure_ready = server.ai.ensure_ready
-server.ai.ensure_ready = lambda s: None
+server.analyze_jobs.start_analysis = fake_analysis
+ai.translation.run_translation = ai.summary.run_summary = fake_job
+ai.questions.stream_ask = fake_ask
+real_ensure_ready = ai.client.ensure_ready
+ai.client.ensure_ready = lambda s: None
 config.DEMO_IP_HEADER = "x-test-ip"
 
 
@@ -105,11 +117,11 @@ def gemini_path():
         sent.append((str(req.url), req.headers.get("x-goog-api-key"), json.loads(req.content)))
         return httpx2.Response(reply[0], text=reply[1])
 
-    gm = server.ai.gemini
+    gm = ai.gemini
     gm._client = lambda t: httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
     s = config.load_settings()
     seg = {"id": "s1", "kind": "text", "text": "Hello"}
-    out, u = asyncio.run(server.ai.translate_batch([seg], "", "T", server.ai.translate_system(s), s))
+    out, u = asyncio.run(ai.translation.translate_batch([seg], "", "T", ai.translation.translate_system(s), s))
     assert out == {"s1": "안녕하세요"}, out
     url, key, body = sent[-1]
     assert f"/models/{config.GEMINI_MODEL}:streamGenerateContent" in url and key == "gm-test-not-real", url
@@ -118,13 +130,33 @@ def gemini_path():
     assert (u["input"], u["cacheRead"], u["output"]) == (600, 400, 150), u
     assert abs(u["costUsd"] - (600 * p["input"] + 400 * p["cacheRead"] + 150 * p["output"]) / 1e6) < 1e-6, u
     assert gm.price("gemini-9-unknown") == max(config.GEMINI_PRICES.values(), key=lambda q: q["output"])  # 모르는 모델은 비싼 쪽으로
+    # 한 문단이 끝날 때마다 on_seg로 알린다(마지막 문단은 답이 끝나야 안다)
+    good = reply[1]
+    two = [{"candidates": [{"content": {"parts": [{"text": t}]}}]} for t in ("<<<s1>>>\n안녕", "\n<<<s", "2>>>\n둘째")]
+    reply[1] = "".join(f"data: {json.dumps(e, ensure_ascii=False)}\n\n" for e in two)
+    live = []
+    out, _ = asyncio.run(ai.translation.translate_batch([seg, dict(seg, id="s2")], "", "T", "", s, on_seg=lambda *a: live.append(a)))
+    assert live == [("s1", "안녕")] and out == {"s1": "안녕", "s2": "둘째"}, (live, out)
+    # 분당 한도(429)는 구글이 알려 준 시간만큼 기다렸다가 다시, 하루 한도는 바로 멈춘다
+    quota = lambda per: json.dumps({"error": {"code": 429, "message": "quota", "details": [{"quotaId": f"GenerateRequestsPer{per}PerProject"}, {"retryDelay": "0.2s"}]}})  # noqa: E731
+    answers = [httpx2.Response(429, text=quota("Minute")), httpx2.Response(429, text=quota("Minute")), httpx2.Response(200, text=good)]
+    gm._client = lambda t: httpx2.AsyncClient(transport=httpx2.MockTransport(lambda req: answers.pop(0)))
+    out, _ = asyncio.run(ai.translation.translate_batch([seg], "", "T", "", s))
+    assert out == {"s1": "안녕하세요"} and not answers, (out, answers)
+    answers[:] = [httpx2.Response(429, text=quota("Day"))]
+    try:
+        asyncio.run(ai.translation.translate_batch([seg], "", "T", "", s))
+        raise AssertionError("하루 한도인데 통과")
+    except ai.client.AIError as e:
+        assert e.fatal and str(e) == i18n.msg("ai.demo.quota_day"), e
+    gm._client = lambda t: httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
     reply[:] = [400, json.dumps({"error": {"code": 400, "message": "API key not valid."}})]
-    for call in (lambda: asyncio.run(server.ai.translate_batch([seg], "", "T", "", s)), lambda: (os.environ.pop("GEMINI_API_KEY"), real_ensure_ready(s))):
+    for call in (lambda: asyncio.run(ai.translation.translate_batch([seg], "", "T", "", s)), lambda: (os.environ.pop("GEMINI_API_KEY"), real_ensure_ready(s))):
         try:
             call()
             raise AssertionError("키 오류인데 통과")
-        except server.ai.AIError as e:
-            assert e.fatal and str(e) == server.i18n.msg("ai.demo.unavailable"), e
+        except ai.client.AIError as e:
+            assert e.fatal and str(e) == i18n.msg("ai.demo.unavailable"), e
     os.environ["GEMINI_API_KEY"] = "gm-test-not-real"
 
 
@@ -174,39 +206,98 @@ def refunds(c):
     used = lambda k: c.get("/api/demo").json()["used"][k]  # noqa: E731
 
     async def broken(*a, **k):
-        raise server.ai.AIError("API 오류")
+        raise ai.client.AIError("API 오류")
 
     async def partial(*a, **k):
         return {"translated": 3, "failed": 2}
 
     async def broken_ask(*a, **k):
-        raise server.ai.AIError("API 오류")
+        raise ai.client.AIError("API 오류")
         yield
 
     for fake, left in ((broken, 0), (partial, 0), (fake_job, 1)):
-        server.ai.run_translation = fake
+        ai.translation.run_translation = fake
         assert c.post(f"/api/papers/{pf}/translate", json={}).status_code == 200
         time.sleep(0.3)
         assert used("translate") == left, (fake.__name__, used("translate"))
-    server.ai.run_summary = broken
+    # 하다 만 번역을 잇는 것은 한도를 다 썼어도 되고 세지 않는다. 처음부터 다시(force)는 센다
+    limit(c.post(f"/api/papers/{pf}/translate", json={}), "translate")
+    server.state.storage.save_translations(pf, [("s1", "h", "번역", "m", "")])
+    assert c.post(f"/api/papers/{pf}/translate", json={}).status_code == 200 and used("translate") == 1
+    time.sleep(0.3)
+    limit(c.post(f"/api/papers/{pf}/translate", json={"force": True}), "translate")
+    ai.summary.run_summary = broken
     assert c.post(f"/api/papers/{pf}/summary", json={}).status_code == 200
     time.sleep(0.3)
     assert used("summary") == 0
-    server.ai.stream_ask = broken_ask
+    ai.questions.stream_ask = broken_ask
     r = c.post(f"/api/papers/{pf}/ask", json={"action": "ask", "question": "q"})
     assert r.status_code == 200 and "API 오류" in r.text and used("ask") == 0
-    server.ai.run_translation = server.ai.run_summary = fake_job
-    server.ai.stream_ask = fake_ask
+    ai.translation.run_translation = ai.summary.run_summary = fake_job
+    ai.questions.stream_ask = fake_ask
+
+
+def languages(c):
+    """언어는 요청마다 화면이 보낸 것으로(설정 하나를 모두가 쓰므로). 시작한 작업·진행 문구도 그 언어, 다른 방문자에게는 영향이 없다"""
+    en, ko_out = {"x-pl-lang": "en", "x-pl-out": "auto"}, {"x-pl-lang": "en", "x-pl-out": "ko"}
+
+    async def job(job, storage, paper, structure, settings, **k):
+        await asyncio.sleep(0.2)  # 요청이 끝난 뒤에도 시작한 언어
+        job.progress(1, 1, i18n.msg("translate.title"))
+        lang = langs.output_lang(settings)
+        storage.save_summary(paper["id"], "m", {"markdown": f"{lang}|{langs.output_lang(config.load_settings())}"}, lang)
+        return {}
+
+    ai.summary.run_summary = job
+    who(c, "1" * 32, "7.7.7.7")
+    p1 = upload(c).json()["paper"]["id"]
+    who(c, "2" * 32, "7.7.7.8")
+    p2 = upload(c).json()["paper"]["id"]
+    got = lambda p, h=None: c.get(f"/api/papers/{p}/summary", headers=h or {}).json()  # noqa: E731
+    paper = lambda p, h=None: c.get(f"/api/papers/{p}", headers=h or {}).json()  # noqa: E731
+    title = lambda r: r.json()["job"]["title"]  # noqa: E731
+    # 둘이 함께 돌아도 저마다의 언어로 끝난다
+    who(c, "1" * 32, "7.7.7.7")
+    assert title(c.post(f"/api/papers/{p1}/summary", json={}, headers=en)) == i18n.MESSAGES["en"]["summary.title"]
+    who(c, "2" * 32, "7.7.7.8")
+    assert title(c.post(f"/api/papers/{p2}/summary", json={})) == i18n.MESSAGES["ko"]["summary.title"]
+    time.sleep(0.5)
+    assert got(p2)["lang"] == "ko" and got(p2)["summary"]["markdown"] == "ko|ko" and got(p2, en)["summary"] is None
+    who(c, "1" * 32, "7.7.7.7")
+    assert got(p1, en)["lang"] == "en" and got(p1, en)["summary"]["markdown"] == "en|en"
+    assert paper(p1, en)["jobs"][0]["message"] == i18n.MESSAGES["en"]["translate.title"], paper(p1, en)["jobs"]
+    # 결과 언어를 바꾸면 그 언어의 결과(아직 없음)를, 되돌리면 지난 결과를 준다. 횟수는 언어와 상관없이 센다
+    assert got(p1, ko_out)["lang"] == "ko" and got(p1, ko_out)["summary"] is None
+    limit(c.post(f"/api/papers/{p1}/summary", json={}, headers=ko_out), "summary")
+    assert got(p1, en)["summary"]["markdown"] == "en|en"
+    # 원문(영어)이 출력 언어와 같으면 번역을 숨기고, 한국어로 고르면 다시 보인다
+    assert paper(p1, en)["paper"]["translatable"] is False and paper(p1, ko_out)["paper"]["translatable"] is True and paper(p1)["paper"]["translatable"] is True
+    s = c.get("/api/settings", headers=ko_out).json()
+    assert (s["settings"]["uiLanguage"], s["settings"]["outputLanguage"], s["outputLang"]) == ("en", "ko", "ko"), s
+    # 오류 글은 화면 언어로. 모르는 값은 없는 것과 같다
+    bad = {"x-pl-lang": "xx", "x-pl-out": "../en"}
+    for h, lang in ((ko_out, "en"), ({}, "ko"), (bad, "ko")):
+        assert c.get("/api/chats", headers=h).json()["error"] == i18n.MESSAGES[lang]["demo.locked"], h
+        assert c.get(f"/api/papers/{p2}", headers=h).json()["error"] == i18n.MESSAGES[lang]["paper.not_found"], h
+    assert got(p1, bad)["lang"] == "ko"
+    # 체험판이 아니면 보지 않는다
+    config.DEMO = False
+    try:
+        s = c.get("/api/settings", headers={"host": f"127.0.0.1:{config.PORT}", **en}).json()
+        assert (s["settings"]["uiLanguage"], s["outputLang"]) == ("", "ko"), s["settings"]
+    finally:
+        config.DEMO = True
+    ai.summary.run_summary = fake_job
 
 
 def budget(c):
     who(c, "c" * 32, "2.2.2.2")
     pc = upload(c).json()["paper"]["id"]
-    server.storage.log_usage("gone", "translate", "m", {}, 1.0)  # 지운 논문의 사용량도 센다
+    server.state.storage.log_usage("gone", "translate", "m", {}, 1.0)  # 지운 논문의 사용량도 센다
     limit(c.post(f"/api/papers/{pc}/translate", json={}), "budget")
     limit(c.post(f"/api/papers/{pc}/ask", json={"action": "ask", "question": "q"}), "budget")
     assert c.get("/api/demo").json()["aiOpen"] is False
-    server.storage.x("DELETE FROM usage_log")
+    server.state.storage.x("DELETE FROM usage_log")
     assert c.post(f"/api/papers/{pc}/ask", json={"action": "ask", "question": "q"}).status_code == 200
 
 
@@ -230,15 +321,22 @@ def rate(c):
 def public_pages(c):
     """초대 코드 없이 누구나 공개 화면·안내 페이지·SEO 파일·API에 접근할 수 있다"""
     c.cookies.clear()
-    # 소개 화면·안내 페이지·정적 SEO 파일은 쿠키·noindex 없이 열린다
-    pages = ["/", "/ads.txt", "/robots.txt", "/sitemap.xml"] + (["/privacy", "/terms", "/about"] if config.STATIC_DIR.exists() else [])
-    for path in pages:
+    # 서버의 주소 목록·화면의 페이지 목록(publicPages.ts)·sitemap.xml이 같다
+    assert len(PUBLIC) == 7 and {"/": "index.html", **server.main.PAGES} == PUBLIC, PUBLIC
+    assert re.findall(r"<loc>https://paperlens-ai\.com([^<]+)</loc>", (config.STATIC_DIR / "sitemap.xml").read_text()) == list(PUBLIC)
+    # 공개 페이지·정적 SEO 파일은 쿠키·noindex 없이 열린다
+    for path in (*PUBLIC, "/ads.txt", "/robots.txt", "/sitemap.xml"):
         for r in (c.get(path), c.head(path)):
-            assert r.status_code in ((200, 404) if path in ("/ads.txt", "/robots.txt", "/sitemap.xml") else (200,)), (path, r.status_code)  # 화면 빌드 전에 없을 수 있다
+            assert r.status_code == 200, (path, r.status_code)
             assert "x-robots-tag" not in r.headers and "set-cookie" not in r.headers, (path, r.headers)
-    if config.STATIC_DIR.exists():
-        assert c.get("/privacy").headers["content-type"].startswith("text/html")
-        assert c.get("/privacy/x").status_code == 404 and c.get("/contact").status_code == 404
+    for path in PUBLIC:
+        r = c.get(path)
+        assert f"<title>{path}</title>" in r.text and r.headers["content-type"].startswith("text/html") and r.headers["cache-control"] == "no-cache", path
+        if path != "/":  # 끝에 /가 붙은 주소는 없는 주소로 옮긴다
+            for r in (c.get(path + "/?a=1", follow_redirects=False), c.head(path + "/?a=1", follow_redirects=False)):
+                assert r.status_code == 301 and r.headers["location"] == path + "?a=1", (path, r.status_code, r.headers)
+    for path in ("/privacy/x", "/contact", "/en/about", "/en/privacy", "/features/x"):
+        assert c.get(path).status_code == 404, path
     for path in ("/", "/ads.txt", "/robots.txt", "/sitemap.xml"):
         assert c.get(path, headers={"host": "evil.example"}).status_code == 403, path
     # API도 초대 없이 바로 열리고, pl_vid 쿠키와 X-Robots-Tag: noindex가 붙는다
@@ -251,9 +349,9 @@ def public_pages(c):
 
 
 def cleanup(pa):
-    assert pa not in demo.expired(server.storage)
-    server.storage.update_paper(pa, opened_at=time.time() - (config.DEMO_KEEP_HOURS + 1) * 3600)
-    assert pa in demo.expired(server.storage)
+    assert pa not in demo.expired(server.state.storage)
+    server.state.storage.update_paper(pa, opened_at=time.time() - (config.DEMO_KEEP_HOURS + 1) * 3600)
+    assert pa in demo.expired(server.state.storage)
 
 
 if __name__ == "__main__":
@@ -263,6 +361,7 @@ if __name__ == "__main__":
         pa = visitors(c)
         ai_limits(c, pa)
         refunds(c)
+        languages(c)
         budget(c)
         ip_limit(c)
         rate(c)

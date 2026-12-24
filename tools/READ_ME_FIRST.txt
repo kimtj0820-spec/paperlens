@@ -40,17 +40,17 @@ PaperLens는 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란
    - 다 되면 브라우저에 PaperLens가 열립니다.
 
 3. 연결 확인
-   PaperLens의 '설정' → 'AI 연결 방식'에서 초록 체크 두 개
-   ('Claude Code … 설치됨', 'Claude 구독 계정으로 로그인됨')를 확인하고 '연결 시험'을 누릅니다.
+   PaperLens의 '설정' → 'AI 연결'에서 '지금 상태'가 'Claude 구독으로 연결됨'인지 확인하고
+   '연결 시험'을 누릅니다.
 
 
 ■ 쓰는 법
 - 검은 창이 켜져 있는 동안만 쓸 수 있습니다. 끝낼 때는 검은 창을 닫고, 다시 쓸 때는 start.bat 을 실행합니다.
-- 자세한 사용법과 문제 해결은 README.md 에 있습니다(메모장으로 열면 됩니다).
+- 자세한 사용법과 문제 해결은 README.md 와 docs\manual 폴더에 있습니다(메모장으로 열면 됩니다).
 - 검은 창에 'ConnectionResetError … 강제로 끊겼습니다'가 보여도 괜찮습니다.
   브라우저 탭을 닫거나 새로 고침할 때 나오는 메시지입니다.
 - 크롬에서 보던 논문 PDF를 바로 PaperLens로 열려면 browser-extension 폴더의 크롬 확장을 설치합니다
-  (README의 '크롬 확장 설치').
+  (설명서 docs\manual\chrome-extension.md).
 - 내 논문·번역·대화는 PaperLens 폴더 안의 data 폴더에만 저장됩니다.
 
 

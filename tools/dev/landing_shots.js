@@ -1,4 +1,4 @@
-// 랜딩 미리보기(frontend/src/Landing.tsx)에 쓰는 실제 앱 화면 캡처 → frontend/public/landing/{ko,en}-*.webp
+// 랜딩 미리보기(frontend/src/welcome/Landing.tsx)에 쓰는 실제 앱 화면 캡처 → frontend/public/landing/{ko,en}-*.webp
 // 실행: 1) 체험판 시험 서버: .venv\Scripts\python.exe tools\dev\test_server.py <빈 폴더> --demo --build --port 8799
 //       2) Claude Code의 Playwright 도구 browser_run_code_unsafe에 filename=tools/dev/landing_shots.js
 //       (저장 경로는 저장소 폴더 기준. 브라우저 안에서 WebP로 바꿔 내려받기로 저장한다: 이 실행 환경은 파일을 직접 못 쓴다)
@@ -6,7 +6,8 @@
 // 화면 크기 1280×700(CSS px)을 1.5배로 찍는다(랜딩에서는 폭 약 920px로 줄여 보인다).
 async (page) => {
   const OUT = 'frontend/public/landing/'
-  const PAGE = 'http://127.0.0.1:8799/#/paper/sample'
+  // 포트 바꾸기: 시험 서버 주소를 먼저 열고(browser_navigate) 돌리면 그 서버를 찍는다
+  const PAGE = (page.url().startsWith('http://127.0.0.1') ? new URL(page.url()).origin : 'http://127.0.0.1:8799') + '/#/paper/sample'
   const W = 1280
   const H = 700
   const browser = page.context().browser()
@@ -80,13 +81,13 @@ async (page) => {
     //    누른 뒤를 먼저 찍고, 그때의 본문 스크롤을 새 창에 그대로 두고 누르기 전을 찍는다(랜딩은 둘을 겹쳐 바꿔 보인다)
     {
       const chipRect = (p) =>
-        p.evaluate(() => {
-          const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes('10배'))
+        p.evaluate((word) => {
+          const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes(word))
           const chip = [...(li?.querySelectorAll('button, a, span') || [])].find((e) => e.children.length === 0 && e.textContent.trim() === 'p.2')
           chip.scrollIntoView({ block: 'center' }) // 칩이 요약 칸 안에 보이게
           window.__chip = chip
           return chip.getBoundingClientRect().toJSON()
-        })
+        }, lang === 'ko' ? '10배' : '10x')
       const { ctx, p } = await open(lang, true, H)
       // 칠한 색이 3초에 걸쳐 빠지므로 가장 진한 때로 멈춰 찍는다
       await p.addStyleTag({ content: '.pl-quote-flash{animation:none!important;background:rgba(255,194,61,.55)!important}' })

@@ -1,7 +1,7 @@
-// 글 속 수식 그림 짝짓기(src/mathimg.ts) 시험. 실행: cd frontend && npm test
+// 글 속 수식 그림 짝짓기(src/reader/text/mathimg.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildMathIndex, fitPieces, groupStacks, type MathRef } from '../src/mathimg.ts'
+import { buildMathIndex, fitPieces, groupStacks, type MathRef } from '../src/reader/text/mathimg.ts'
 
 const ref = (idx: number, rect: [number, number, number, number], base: number, fs = 8): MathRef => ({ idx, group: idx, page: 3, rect, base, fs })
 

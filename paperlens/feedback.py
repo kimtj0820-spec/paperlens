@@ -18,7 +18,9 @@ import urllib.parse
 import urllib.request
 from typing import Any, Optional
 
-from . import __version__, ai, config, i18n, pdf_analyze, prompts
+from . import __version__, config, i18n
+from .ai import client, prompts
+from .analysis import analyze, common
 
 MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024  # 2MB
 ALLOWED_IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp"}
@@ -113,10 +115,10 @@ def collect_context(
     """
     s = settings if settings is not None else config.load_settings()
     task = _task_for_feature(feature_type)
-    engine = ai.engine_of(s)
+    engine = client.engine_of(s)
     models = s.get("models") or {}
     efforts = s.get("effort") or {}
-    layout_stat = pdf_analyze.layout_status()
+    layout_stat = analyze.layout_status()
 
     auto_meta: dict[str, Any] = {
         "app_version": __version__,
@@ -125,7 +127,7 @@ def collect_context(
         "llm_model": str(models.get(task) or "") or None,
         "llm_effort": str(efforts.get(task) or ""),
         "prompt_version": prompts.PROMPT_VERSION,
-        "analysis_version": pdf_analyze.ANALYSIS_VERSION,
+        "analysis_version": common.ANALYSIS_VERSION,
         "layout_engine": layout_stat.get("engine"),
         "layout_model": layout_stat.get("model"),
         "os_platform": f"{platform.system()} {platform.release()} ({platform.machine()})".strip(),

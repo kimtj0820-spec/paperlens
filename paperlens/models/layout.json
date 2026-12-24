@@ -1,5 +1,5 @@
 {
- "note": "내 레이아웃 모델 판들(PaperLens_layout models/<판>, D-FINE-M을 PaperLens 종류로 다시 훈련). default = 새 논문에 쓸 판. 논문마다 처음 쓴 판(structure.layout.model)으로 다시 분석하므로, 새 판을 넣을 때 예전 판은 지우지 않는다. 모델 파일은 git·배포에 넣지 않음.",
+ "note": "내 레이아웃 모델 판들(PaperLens_layout models/<판>, D-FINE-M을 PaperLens 종류로 다시 훈련). default = 새 논문에 쓸 판. 논문마다 처음 쓴 판(structure.layout.model)으로 다시 분석하므로, 새 판을 넣을 때 예전 판은 지우지 않는다. 모델 파일은 git에 넣지 않고, 배포 zip에는 make_release.py --with-model로 만들 때만 넣는다.",
  "default": "full-v4",
  "models": {
   "full-v4": {

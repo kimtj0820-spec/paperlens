@@ -1,7 +1,7 @@
-// 읽기 화면 단축키(src/shortcuts.ts) 시험. 실행: cd frontend && npm test
+// 읽기 화면 단축키(src/shared/shortcuts.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keyOf, resetScKeys, SC_ACTIONS, scAction, scKey, setScKey } from '../src/shortcuts.ts'
+import { keyOf, resetScKeys, SC_ACTIONS, scAction, scKey, setScKey } from '../src/shared/shortcuts.ts'
 
 const ev = (code: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({ code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods })
 

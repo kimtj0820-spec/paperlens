@@ -1,6 +1,6 @@
 """웹 체험판(PAPERLENS_MODE=demo) 전용: 방문자 쿠키, 열어 두는 API, 한도, 오래된 자료 청소.
 
-설계는 PLAN-web-demo.md 3장. check·finish·status·expired는 config.DEMO일 때만 부르고,
+check·finish·status·expired는 config.DEMO일 때만 부르고,
 charge는 어디서 불러도 된다(내 컴퓨터 앱에서는 아무 일도 하지 않는다).
 """
 
@@ -17,14 +17,15 @@ from typing import Optional
 from fastapi import Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from . import config
+from . import config, i18n
 
 VISITOR: ContextVar[str] = ContextVar("pl_vid", default="")  # 지금 요청의 방문자. 내 컴퓨터 앱에서는 늘 ""
 COOKIE = "pl_vid"
 DAY = 86400
-P = r"[0-9a-f]{8,64}"  # 논문 번호(server.get_paper_or_404와 같은 꼴)
+P = r"[0-9a-f]{8,64}"  # 논문 번호(server.state.get_paper_or_404와 같은 꼴)
 
 # 체험판에서 열어 두는 API. 여기 없는 길은 모두 403('설치판에서 쓸 수 있어요'). "메서드 경로"를 정규식으로 통째로 맞춘다
+# 여기를 바꾸면 기능 페이지(frontend/src/i18n/{ko,en}/features.ts)의 체험판 표시도 고친다
 ALLOW = {
     "CORE": ["GET /api/(health|settings|demo)"],
     "PAPER": [
@@ -33,7 +34,7 @@ ALLOW = {
         f"POST /api/papers/{P}/opened",
         f"PUT /api/papers/{P}/(position|note|title|read|must-read)",
         f"GET /api/papers/{P}/(pdf|structure|crop|mclip|translations|summary|messages|marks|reports|usage)",
-        "GET /api/papers/sample/crop",  # 체험용 샘플 논문의 그림 자르기(번역 보기·노트, server.SAMPLE_ID)
+        "GET /api/papers/sample/crop",  # 체험용 샘플 논문의 그림 자르기(번역 보기·노트, server.crops.SAMPLE_ID)
         f"DELETE /api/papers/{P}/(translations|messages)",
         f"POST /api/papers/{P}/marks",
         rf"(PUT|DELETE) /api/papers/{P}/marks/\d+",
@@ -50,11 +51,12 @@ ALLOW = {
 }
 _ALLOW = re.compile("|".join(f"(?:{r})" for g, rules in ALLOW.items() if g != "FEEDBACK" or config.DEMO_FEEDBACK for r in rules))
 
+# 한도 글은 화면이 kind를 보고 화면 언어로 바꿔 보여 준다(dm.limit). 그래서 한국어만 둔다
 MESSAGES = {
     "upload": "체험판에서는 논문 1편까지 올릴 수 있어요. 설치판은 제한이 없어요.",
-    "translate": "체험판의 전체 번역을 다 썼어요. 설치판에서는 마음껏 번역할 수 있어요.",
-    "summary": "체험판의 요약을 다 썼어요. 설치판에서는 마음껏 요약할 수 있어요.",
-    "ask": "체험판의 질문 횟수를 다 썼어요. 설치판에서는 마음껏 물어볼 수 있어요.",
+    "translate": "체험판의 전체 번역을 다 썼어요. 설치판에서는 내 Claude 구독으로 계속 쓸 수 있어요.",
+    "summary": "체험판의 요약을 다 썼어요. 설치판에서는 내 Claude 구독으로 계속 쓸 수 있어요.",
+    "ask": "체험판의 질문 횟수를 다 썼어요. 설치판에서는 내 Claude 구독으로 계속 쓸 수 있어요.",
     "ip": "이 네트워크에서 오늘 쓸 수 있는 체험 횟수를 다 썼어요. 내일 다시 오시거나 설치판을 써 주세요.",
     "budget": "오늘 체험판 AI 사용량이 다 찼어요. 읽기는 계속할 수 있어요. 내일 다시 오시거나 설치판을 써 주세요.",
     "rate": "요청이 너무 잦아요. 잠시 뒤 다시 해 주세요.",
@@ -127,19 +129,22 @@ def check(request: Request, storage, jobs) -> Optional[Response]:
     if not re.fullmatch(r"[0-9a-f]{32}", vid):
         vid = request.state.pl_new_vid = secrets.token_hex(16)
     VISITOR.set(vid)
+    # 설정 하나를 방문자 모두가 쓰므로 언어는 요청마다 화면(i18n/index.ts의 langHeaders)이 보낸다. 없거나 모르는 값('auto' 포함)은 기본대로
+    langs = {"uiLanguage": request.headers.get("x-pl-lang"), "outputLanguage": request.headers.get("x-pl-out")}
+    config.REQ_LANG.set({k: v for k, v in langs.items() if v in config.LANGS})
     if _too_fast(ip_key(request)):
         return limit_response("rate")
     method = "GET" if request.method == "HEAD" else request.method
     if not _ALLOW.fullmatch(f"{method} {path}"):
-        return JSONResponse({"error": "이 기능은 설치판에서 쓸 수 있어요.", "code": "demo_locked"}, status_code=403)
+        return JSONResponse({"error": i18n.msg("demo.locked"), "code": "demo_locked"}, status_code=403)
     if method != "GET" and not request.headers.get("origin"):
         return JSONResponse({"error": "요청이 거부되었습니다(Origin 없음)."}, status_code=403)
     if int(request.headers.get("content-length") or 0) > (config.DEMO_MAX_MB + 1) * 2**20:
-        return JSONResponse({"error": f"파일이 너무 큽니다(체험판은 최대 {config.DEMO_MAX_MB}MB)."}, status_code=413)
+        return JSONResponse({"error": i18n.msg("demo.too_large", mb=config.DEMO_MAX_MB)}, status_code=413)
     pid = _paper_of(path, jobs)
     rows = storage.q("SELECT owner FROM papers WHERE id=?", (pid,)) if pid else []
     if rows and rows[0]["owner"] != vid:
-        return JSONResponse({"error": "논문을 찾을 수 없습니다."}, status_code=404)  # 남의 논문은 있는지도 알리지 않는다
+        return JSONResponse({"error": i18n.msg("paper.not_found")}, status_code=404)  # 남의 논문은 있는지도 알리지 않는다
     return None
 
 
@@ -187,6 +192,15 @@ def charge(storage, request: Request, kind: str) -> Optional[int]:
     if _count(storage, True, ip, kind, now - DAY) >= lim * config.DEMO_IP_FACTOR:
         raise DemoLimit("ip")
     return storage.x("INSERT INTO demo_events (visitor, ip, kind, at) VALUES (?,?,?,?)", (vid, ip, kind, now))
+
+
+def resuming(storage, pid: str, lang: str) -> bool:
+    """하다 만 번역을 잇는 것은 횟수에 세지 않는다(탭을 닫아 서버가 꺼졌거나 취소한 뒤에도 끝까지 할 수 있게). 금액 상한은 그대로 본다"""
+    if not config.DEMO or not storage.get_translations(pid, lang):
+        return False
+    if over_budget(storage):
+        raise DemoLimit("budget")
+    return True
 
 
 def refund(storage, event: Optional[int]) -> None:

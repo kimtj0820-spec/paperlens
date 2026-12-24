@@ -1,7 +1,7 @@
-// 예전 번역의 한국어 참조 표기를 원문 표기로 되돌리기(src/xref.ts) 시험. 실행: cd frontend && npm test
+// 예전 번역의 한국어 참조 표기를 원문 표기로 되돌리기(src/reader/xref.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildXrefIndex, groupCites, linkParts, restoreRefs, splitRefs, supCite, type RefPart } from '../src/xref.ts'
+import { buildXrefIndex, groupCites, linkParts, restoreRefs, splitRefs, supCite, type RefPart } from '../src/reader/xref.ts'
 
 test('다른 종류의 참조 사이 이음말은 앞 참조에 붙이지 않는다', () => {
   const src = 'The natural frequencies of the problem and errors are shown in Fig. 18 and Table 5.'

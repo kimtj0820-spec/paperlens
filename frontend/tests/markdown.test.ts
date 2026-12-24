@@ -1,7 +1,7 @@
-// 여러 논문 대화의 근거 칩(src/markdown.ts) 시험. 실행: cd frontend && npm test
+// 여러 논문 대화의 근거 칩(src/shared/markdown.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hidePartialMarker, renderAnswer, type MultiLookup } from '../src/markdown.ts'
+import { hidePartialMarker, renderAnswer, type MultiLookup } from '../src/shared/markdown.ts'
 
 const pages: Record<string, number> = { '1:s3': 2, '1:s4': 2, '1:s9': 5, '2:s1': 7 }
 const lookup: MultiLookup = (n, seg) => {

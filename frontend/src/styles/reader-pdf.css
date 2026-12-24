@@ -1,0 +1,353 @@
+/* ---------- PDF ---------- */
+.pane-main {
+  position: absolute;
+  inset: 0;
+}
+/* 원문 나란히 보기: 왼쪽 원문 · 오른쪽 번역 */
+.col-pdf.dual .pane-orig {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+}
+.col-pdf.dual .pane-main {
+  left: 50%;
+  border-left: 1px solid var(--line-strong);
+}
+.pane-label {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  z-index: 15;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 22px;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: var(--shadow-pop);
+}
+.pdf-pane {
+  position: absolute;
+  inset: 0;
+}
+.pdf-container {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--desk);
+  /* 두 손가락 확대는 브라우저가 아니라 PDF 배율로(pdf/pinchzoom.ts) */
+  touch-action: pan-x pan-y;
+}
+/* 영역 질문: 손가락으로 끌면 스크롤 대신 네모를 그린다 */
+.region-mode .pdf-container {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* 문서 끝 빈자리 없음: 아래 막대는 내리면 숨어서 비킨다(마지막 쪽 아래는 쪽 사이 틈만).
+   늘 보이기면 막대가 비키지 않으니 마지막 쪽 아래가 막대 위에서 끝나게. pdf.js의 pdf_viewer.css가 늦게 읽히므로 한 단계 더 구체적으로 쓴다 */
+.bar-pinned .pdf-container .pdfViewer {
+  padding-bottom: calc(var(--pill-h) + var(--pill-gap) + 8px); /* 막대 자리(40+12, 폰 44+8) + 틈 */
+}
+.bar-pinned .tp-scroll {
+  padding-bottom: 96px;
+}
+/* 두 손가락으로 확대·축소하는 동안: 다시 그리지 않고 그림처럼 늘인다(pdf/pinchzoom.ts) */
+.pdfViewer.pinching {
+  will-change: transform;
+}
+.pdfViewer .page {
+  box-shadow: var(--shadow-page);
+  border: 0 !important;
+  margin: 14px auto !important;
+  background-color: #fff;
+}
+.pl-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  mix-blend-mode: multiply;
+}
+.pl-hl {
+  position: absolute;
+  border-radius: 2px;
+}
+.pl-hl.active {
+  background: rgba(0, 103, 192, 0.06);
+  box-shadow: inset 3px 0 0 rgba(0, 103, 192, 0.8);
+}
+.pl-hl.hover {
+  background: rgba(255, 194, 61, 0.38);
+}
+.pl-hl.flash {
+  animation: flash 1.8s ease-out;
+}
+/* 대조 화면: 마우스를 올린 번역 문장과 짝인 원문 문장(문단 칠 위에 한 겹 더, 밑줄) */
+.pl-sent-mark {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 2px;
+  background: rgba(232, 120, 0, 0.26);
+  box-shadow: inset 0 -2px 0 rgba(200, 90, 0, 0.75);
+}
+::highlight(pl-ko-sent) {
+  background-color: rgba(232, 120, 0, 0.22);
+}
+@keyframes flash {
+  0% {
+    background: rgba(255, 194, 61, 0.6);
+  }
+  100% {
+    background: rgba(255, 194, 61, 0);
+  }
+}
+/* 요약 근거로 옮겨 간 문장: 잠깐 노랗게 칠했다가 서서히 사라진다(citeflash.ts) */
+.pl-quote-flash {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 2px;
+  background: rgba(255, 194, 61, 0);
+  animation: quote-flash 3s ease-out forwards;
+}
+@keyframes quote-flash {
+  0%,
+  35% {
+    background: rgba(255, 194, 61, 0.55);
+  }
+  100% {
+    background: rgba(255, 194, 61, 0);
+  }
+}
+.region-mode .pdf-container {
+  cursor: crosshair;
+}
+.region-mode .textLayer,
+.region-mode .annotationLayer {
+  pointer-events: none !important;
+}
+/* PDF 링크 층을 한 덩어리로(z-index 0) 묶는다. pdf.js는 링크마다 z-index 8, 10, …을 주어 그대로면 번역 상자(z-index 1)보다
+   위에 올라와, 겹쳐 보기에서 번역 글 위 원문 링크 자리에 마우스를 올리거나 누르면 원문 링크가 반응했다.
+   이제 링크는 번역 상자가 없는 곳(번역하지 않는 참고문헌·그림, '원문'으로 둔 문단, 잠깐 원문 보기)에서만 반응한다 */
+.pdf-pane .annotationLayer {
+  z-index: 0;
+}
+/* 링크 아래 글자 자리를 잴 때 잠깐 링크 층을 비킨다(링크마다 pointer-events가 따로 있어 층 전체에 !important로) */
+.annotationLayer.pl-no-hit,
+.annotationLayer.pl-no-hit * {
+  pointer-events: none !important;
+}
+/* 겹쳐 보기: 번역을 원문 자리에(상자 색은 그 자리의 종이 색을 따른다) */
+.pl-tr-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pl-tr {
+  position: absolute;
+  background: #fff;
+  color: #161616;
+  pointer-events: auto;
+  cursor: text;
+}
+.pl-tr-clip {
+  position: absolute;
+  inset: 0;
+}
+.pl-tr.overflow .pl-tr-clip {
+  overflow: hidden;
+}
+.pl-tr-text {
+  position: absolute;
+  /* 상자 아래쪽 빈 곳까지 덮어, 글을 끌어 고를 때 빈 곳에서 놓아도 글 끝까지 골라지게 한다 */
+  bottom: 0;
+  margin: 0;
+  padding: 0;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.01em;
+  font-kerning: normal;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pl-tr-text.f-sans {
+  font-family: var(--font-ui);
+}
+.pl-tr-text.f-serif {
+  font-family: var(--font-serif);
+}
+.pl-tr-text::selection,
+.pl-tr-text *::selection {
+  background: rgba(0, 95, 184, 0.22);
+}
+/* 글 속 수식을 원문 그림으로(크기는 글자 크기 em 단위로 정해 둔다) */
+.mxw {
+  display: inline-block;
+  position: relative;
+  line-height: 0;
+}
+/* 수식이 든 낱말(글자 + 수식 그림 + 붙은 조사): 그 안에서 줄이 갈라지지 않게 */
+.mxg {
+  white-space: nowrap;
+}
+.mxw > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 그림의 흰 바탕이 이웃 줄의 수식 그림 끝을 가리지 않게(아랫줄 [K]의 바탕이 윗줄 [M^a_{n_a}]의 아래 a를 덮었다) */
+  mix-blend-mode: multiply;
+}
+.pl-tr.dark .mxw > img {
+  mix-blend-mode: normal;
+}
+.mxt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+}
+.pl-tr-text .mx {
+  font-family: var(--font-math);
+  line-height: 0;
+}
+.pl-tr-text sup,
+.pl-tr-text sub {
+  font-size: 0.72em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+.pl-tr-text sup {
+  top: -0.42em;
+}
+/* 위아래로 쌓인 첨자(Φ_det^(i)): 위첨자 줄의 기준선을 본문 기준선보다 0.42em 위에, 아래첨자는 그 아래 줄에(줄 높이는 늘리지 않는다) */
+.ss {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: 0.42em;
+  line-height: 0.95;
+  margin: -0.5em 0;
+}
+.ss > sup,
+.ss > sub {
+  position: static;
+  top: auto;
+  font-size: 0.72em;
+  line-height: 0.95;
+  vertical-align: baseline;
+  /* (문단 첫 줄 들여쓰기·양쪽 정렬이 첨자 줄마다 물려 D와 첨자 사이가 벌어졌다) */
+  text-indent: 0;
+  text-align: left;
+}
+.pl-tr-text sub {
+  top: 0.22em;
+}
+.pl-tr.hov {
+  box-shadow: 0 0 0 1px rgba(0, 103, 192, 0.38);
+}
+.pl-tr.stale {
+  box-shadow: inset 2px 0 0 rgba(200, 140, 0, 0.75);
+}
+.pl-tr.stale.hov {
+  box-shadow:
+    inset 2px 0 0 rgba(200, 140, 0, 0.75),
+    0 0 0 1px rgba(0, 103, 192, 0.38);
+}
+.pl-tr.reveal {
+  background: transparent !important;
+  pointer-events: none;
+  outline: 1px dashed rgba(0, 103, 192, 0.55);
+  outline-offset: 1px;
+}
+.pl-tr.reveal .pl-tr-clip {
+  visibility: hidden;
+}
+.pl-tr-chip {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 3;
+  pointer-events: auto;
+  padding: 2px 8px;
+  border-radius: 5px 5px 0 0;
+  background: #0067c0;
+  color: #fff;
+  font: 600 11px/1.3 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pl-tr-chip:hover {
+  background: #005a9e;
+}
+.tr-selecting .textLayer,
+.tr-selecting .textLayer * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  pointer-events: none !important;
+}
+.overlay-peek .pl-tr-layer {
+  visibility: hidden;
+}
+.region-mode .pl-tr-layer,
+.region-mode .pl-tr {
+  pointer-events: none !important;
+}
+.pl-tr-measure {
+  position: absolute;
+  left: -100000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout style;
+}
+.pl-tr-measure .pl-tr-text {
+  position: static;
+}
+/* 재는 상자에는 어떤 전환·움직임도 걸리지 않게(걸리면 바꾼 직후의 크기를 옛 값으로 재게 된다) */
+.pl-tr-measure,
+.pl-tr-measure *,
+.pl-export,
+.pl-export * {
+  transition: none !important;
+  animation: none !important;
+}
+/* PDF로 내보낼 때 쪽을 화면 밖에 그려 자리를 잰다 */
+.pl-export {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.pl-region-draft {
+  position: fixed;
+  border: 2px dashed #0067c0;
+  background: rgba(0, 103, 192, 0.08);
+  pointer-events: none;
+  z-index: 50;
+}
+.region-mark {
+  position: fixed;
+  border: 2px solid #0067c0;
+  background: rgba(0, 103, 192, 0.05);
+  pointer-events: none;
+  z-index: 40;
+}
+

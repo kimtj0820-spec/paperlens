@@ -1,0 +1,187 @@
+/* ---------- 어두운 화면에서 ---------- */
+/* 번역 칸·답변의 수식 그림(흰 종이를 잘라 온 것)은 글자색에 맞춰 밝은 글씨로 뒤집어 보인다 */
+:root[data-theme='dark'] .translation-pane .mxw > img,
+:root[data-theme='dark'] .answer .mxw > img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: lighten;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .translation-pane .mxw > img,
+  :root:not([data-theme='light']) .answer .mxw > img {
+    filter: invert(1) hue-rotate(180deg);
+    mix-blend-mode: lighten;
+  }
+}
+
+/* ---------- 좁은 화면 ---------- */
+/* 아래 막대는 자리가 모자라면 bar/bottombar.ts가 BAR_STEPS 차례로 접는다(한 줄 그대로) */
+@media (max-width: 1200px) {
+  :root {
+    --ai-w: 360px;
+    --toc-w: 260px;
+  }
+}
+@media (max-width: 1100px) {
+  .r3-st-long {
+    display: none;
+  }
+  .r3-st-short {
+    display: inline;
+  }
+}
+@media (max-width: 900px) {
+  .col-ai {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 45;
+    box-shadow: var(--shadow-pop);
+  }
+  .tab.ai-close {
+    display: inline-flex;
+    align-items: center;
+  }
+  .toc {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 45;
+    box-shadow: var(--shadow-pop);
+  }
+  .r3 .col-ai .tab.ai-close {
+    display: inline-grid;
+  }
+}
+@media (max-width: 700px) {
+  .reader.r3 {
+    --strip-h: 48px;
+    --pill-h: 44px;
+    --pill-gap: 8px;
+    --pill-side: 8px;
+    --ob-h: 42px;
+  }
+  .r3-pill .dock-btn.sq,
+  .r3-pill.c-lab .s-ai {
+    width: 36px;
+    height: 36px;
+  }
+  .r3-pill .seg-control button {
+    height: 32px;
+  }
+  .r3-ob .dock-btn {
+    height: 36px;
+  }
+  .r3-ob.o-peeklab .o-peek,
+  .r3-ob.o-sidelab .o-side,
+  .r3-ob.o-pdflab .o-pdf {
+    width: 36px;
+  }
+  .r3-pill .page-input {
+    height: 32px;
+  }
+  .r3-head {
+    padding: 0 6px 0 2px;
+    gap: 2px;
+  }
+  /* 휴대폰: 로고 단추는 조금 작게(로고 + '서재'는 그대로) */
+  .r3-logo {
+    width: 44px;
+    height: 44px;
+    gap: 2px;
+    font-size: 10.5px;
+  }
+  .r3-logo .logo {
+    width: 20px;
+    height: 20px;
+  }
+  .r3-hsep {
+    margin: 0 6px 0 2px;
+  }
+  .r3-title {
+    font-size: 14px;
+  }
+  .r3-set > span,
+  .r3-status .r3-meter {
+    display: none;
+  }
+  .r3-set {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .r3-status {
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+  /* 읽던 곳으로가 있으면 제목 자리를 내준다(번역 상태는 숫자 대신 단추만) */
+  .r3-head:has(.xref-back) .r3-title,
+  .r3-head:has(.xref-back) .r3-status:has(.btn) > .r3-st-short {
+    display: none;
+  }
+  /* 폰: 위 띠 글자를 짧게(읽던 곳으로 → 'p.3', 전체 번역 시작 → '번역', PDF 만드는 중… 3/32 → 'PDF 3/32', 요약 중은 도는 표시만) */
+  .r3-ph-hide {
+    display: none;
+  }
+  .r3-ph-only {
+    display: inline;
+  }
+  .r3-head .xref-back {
+    margin-left: 0;
+  }
+  /* 휴대폰: 목차·AI 패널은 화면 전체 판(닫기는 판 위 ×). 너비 조절 손잡이는 없다 */
+  .r3 .col-ai,
+  .r3 .toc {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    z-index: 60;
+    border: 0;
+    box-shadow: none;
+  }
+  .r3 .col-ai .tabs {
+    margin: 8px 8px 4px;
+  }
+  .r3 .col-ai .tab.ai-close {
+    width: 34px;
+    height: 30px;
+  }
+  .ai-resizer {
+    display: none;
+  }
+  /* 휴대폰 '대조': 나란히 두면 너무 좁아 위에 원문, 아래에 번역 */
+  .reader-body.view-split {
+    flex-direction: column;
+  }
+  .view-split .col-pdf,
+  .view-split .col-text {
+    min-height: 0;
+  }
+  .view-split .col-text {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .view-split .splitter {
+    display: none;
+  }
+  .tp-scroll {
+    padding: 12px 16px 12px 16px;
+  }
+  .view-text .tp-scroll {
+    padding-left: 16px;
+  }
+  .tp-kind {
+    position: static;
+    display: block;
+    width: auto;
+    text-align: left;
+  }
+  .tp-page {
+    margin-left: 0;
+  }
+  .add {
+    width: 100%;
+  }
+}
+

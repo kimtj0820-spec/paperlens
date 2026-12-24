@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pymupdf  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from paperlens import layout_model as lm, pdf_analyze as pa, server  # noqa: E402
+from paperlens import ai, config, server  # noqa: E402
+from paperlens.analysis import analyze as pa, layout_model as lm  # noqa: E402
 
 TMP = Path(os.environ["PAPERLENS_DATA_DIR"])
 SENT = "Layout models find the regions of a printed page and their kinds. "
@@ -137,11 +138,11 @@ def missing_model():
 
 
 def add(words):
-    return server.storage.add_paper(Path(pdf(f"{words}.pdf", words=words)).read_bytes(), f"{words}.pdf")[0]["id"]
+    return server.state.storage.add_paper(Path(pdf(f"{words}.pdf", words=words)).read_bytes(), f"{words}.pdf")[0]["id"]
 
 
 async def analyze(pid, force=True, latest=False):
-    job = server.start_analysis(pid, force, latest)
+    job = server.analyze_jobs.start_analysis(pid, force, latest)
     await job.task
     assert job.status == "done", (job.status, job.error)
     return job.result
@@ -149,8 +150,8 @@ async def analyze(pid, force=True, latest=False):
 
 def per_paper_engine():
     # 서버: 논문마다 처음 쓴 엔진으로 다시 분석하고, 모델을 쓸 수 없으면 내 모델 논문은 그대로 둔다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     default = pa.DEFAULT_ENGINE
 
     async def main():
@@ -158,9 +159,9 @@ def per_paper_engine():
         a = add("alpha")
         await analyze(a, force=False)
         assert st.load_structure(a)["layout"]["engine"] == "own"
-        assert TestClient(server.app).get("/api/health", headers={"host": f"127.0.0.1:{server.config.PORT}"}).json()["layout"]["model"] == "full-v4"
+        assert TestClient(server.app).get("/api/health", headers={"host": f"127.0.0.1:{config.PORT}"}).json()["layout"]["model"] == "full-v4"
         pa.DEFAULT_ENGINE = "pymupdf"
-        assert TestClient(server.app).get("/api/health", headers={"host": f"127.0.0.1:{server.config.PORT}"}).json()["layout"] == {"engine": "pymupdf"}
+        assert TestClient(server.app).get("/api/health", headers={"host": f"127.0.0.1:{config.PORT}"}).json()["layout"] == {"engine": "pymupdf"}
         await analyze(a)
         assert st.load_structure(a)["layout"]["engine"] == "own"  # 기본값을 바꿔도 처음 쓴 내 모델 그대로
         b = add("beta")
@@ -189,8 +190,8 @@ def per_paper_engine():
 def model_versions():
     """논문마다 처음 쓴 모델 판 지키기(가짜 두 번째 판 = 같은 파일을 다른 이름으로): 새 논문은 기본 판, 다시 분석은 그 논문의 판,
     판마다 세션 하나, 그 판이 layout.json에 없거나 파일이 없으면 다시 분석하지 않고 그대로."""
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     default_engine, default_model = pa.DEFAULT_ENGINE, lm.DEFAULT
     lm.LAYOUT["models"]["fake-v5"] = dict(lm.CONF)
     lm.LAYOUT["models"]["gone-v0"] = {**lm.CONF, "file": "gone-v0.onnx"}
@@ -219,7 +220,7 @@ def model_versions():
             assert await analyze(b) == {"skipped": "layout"}, gone
             assert st.structure_path(b).read_bytes() == before and st.get_paper(b)["status"] == "ready", gone
         # 최신 모델로 옮기기(latest): 기본 판의 파일이 없으면 409(예전 모델로 분석되지 않게)
-        c, h = TestClient(server.app), {"host": f"127.0.0.1:{server.config.PORT}", "x-paperlens": "1"}
+        c, h = TestClient(server.app), {"host": f"127.0.0.1:{config.PORT}", "x-paperlens": "1"}
         lm.use("없는 모델.onnx")
         try:
             assert c.post(f"/api/papers/{a}/reanalyze?latest=1", headers=h).status_code == 409
@@ -234,7 +235,7 @@ def model_versions():
         g = next(g for g in s["segments"] if g.get("translatable"))
         g["text"] = g["plain"] = "Older wording."
         st.save_structure(a, s)
-        st.save_translations(a, [(g["id"], server.ai.src_hash(g), "예전 번역", "", "")])
+        st.save_translations(a, [(g["id"], ai.texts.src_hash(g), "예전 번역", "", "")])
         before = st.structure_path(a).read_bytes()
         assert await analyze(a, force=False, latest=True) == {"latest": True, "lost": 0, "stale": 1}
         assert st.structure_path(a).read_bytes() == before and model(a) == "full-v4"
@@ -300,10 +301,10 @@ def layout_reports():
     import json
     import subprocess
 
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
-    host = f"127.0.0.1:{server.config.PORT}"
+    host = f"127.0.0.1:{config.PORT}"
     h = {"host": host, "x-paperlens": "1"}
     pid = st.add_paper(Path(pdf("report.pdf", blank_first=True)).read_bytes(), "report.pdf")[0]["id"]
     res = pa.analyze_pdf(str(st.pdf_path(pid)), engine="own")

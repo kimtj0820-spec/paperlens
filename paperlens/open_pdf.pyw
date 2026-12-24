@@ -116,7 +116,7 @@ def ensure_server() -> bool:
                     return True
             message(
                 f"포트 {PORT}를 다른 프로그램이 쓰고 있어서 PaperLens를 켜지 못했습니다.\n"
-                "그 프로그램을 끄거나, README의 '문제 해결'을 참고해 주세요."
+                "그 프로그램을 끄거나, 설명서의 '문제 해결'(docs\\manual\\troubleshooting.md)을 참고해 주세요."
             )
             return False
         bat = ROOT / "start.bat"

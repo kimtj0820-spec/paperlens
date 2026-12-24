@@ -17,10 +17,9 @@ DATA = ROOT / "data"
 WORK = Path(os.environ.get("PAPERLENS_WORK") or ROOT.parent / "PaperLens_work")
 
 
-def build_static_zip(dest_zip: Path, env: dict | None = None) -> str:
+def build_static_zip(dest_zip: Path, env: dict | None = None, out: Path = WORK / "build" / "static") -> str:
     """지금 frontend 소스로 화면을 빌드해 dest_zip(앱이 켤 때 푸는 묶음)으로 쓴다. 새 JS 파일 이름(index-….js)을 돌려준다.
-    pdf.js는 빌드에 들어 있지 않아 지금 앱의 paperlens/static/pdfjs를 그대로 넣는다. env: 빌드에 더할 환경 변수(VITE_…)"""
-    out = WORK / "build" / "static"
+    pdf.js는 빌드에 들어 있지 않아 지금 앱의 paperlens/static/pdfjs를 그대로 넣는다. env: 빌드에 더할 환경 변수(VITE_…). out: 빌드하는 폴더"""
     shutil.rmtree(out, ignore_errors=True)
     subprocess.run(["npx", "vite", "build", "--outDir", str(out)], cwd=ROOT / "frontend", check=True, shell=True, capture_output=True, env={**os.environ, **(env or {})})
     shutil.copytree(ROOT / "paperlens" / "static" / "pdfjs", out / "pdfjs")

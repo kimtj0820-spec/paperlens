@@ -1,8 +1,8 @@
-// 요약 근거 문장 찾기(src/citeflash.ts)와 근거 칩(src/markdown.ts) 시험. 실행: cd frontend && npm test
+// 요약 근거 문장 찾기(src/reader/citeflash.ts)와 근거 칩(src/shared/markdown.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findSentence, sentenceRanges } from '../src/citeflash.ts'
-import { renderAnswer } from '../src/markdown.ts'
+import { findSentence, sentenceRanges } from '../src/reader/citeflash.ts'
+import { renderAnswer } from '../src/shared/markdown.ts'
 
 const para =
   'The wave propagation can be recovered by solving the equations in Fig. 3 of Ref. [4]. The above work on enrichment methods is developed for frequency domain problems. However, wave equations in the time domain can deal with a much wider range of applications (e.g. pulses).'

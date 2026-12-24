@@ -16,6 +16,7 @@ export const koSettings = {
   'set.tab.screen.name': '화면',
   'set.tab.screen.desc': '언어, 밝기, 링크 미리보기',
   'set.tab.screen.lede': '화면 언어·밝기와 읽는 화면의 작은 도움 기능입니다. 언어는 모든 기기에 같이 쓰이고, 나머지는 지금 쓰는 브라우저에만 저장됩니다.',
+  'set.tab.screen.ledeWeb': '화면 언어·밝기와 읽는 화면의 작은 도움 기능입니다. 모두 지금 쓰는 브라우저에만 저장됩니다.',
   'set.tab.keys.name': '단축키',
   'set.tab.keys.desc': '읽는 화면의 키 바꾸기',
   'set.tab.keys.lede': '논문 읽는 화면에서 쓰는 키입니다. 오른쪽 키를 누른 뒤 새 키를 누르면 바뀝니다.',

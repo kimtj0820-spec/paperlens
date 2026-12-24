@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildFeedbackPayload, createDraft, langLabel, summarizeAutoMeta, validateDraft } from '../src/feedback.ts'
+import { buildFeedbackPayload, createDraft, langLabel, summarizeAutoMeta, validateDraft } from '../src/feedback/feedback.ts'
 
 test('기본 드래프트: 언어 쌍 en->ko, 민감 발췌 opt-in 기본 해제', () => {
   const d = createDraft('테스터A', {

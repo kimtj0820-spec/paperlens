@@ -1,8 +1,8 @@
-// 노트의 글·그림 자리표와 저장(src/note.ts) 시험. 실행: cd frontend && npm test
+// 노트의 글·그림 자리표와 저장(src/reader/marks/note.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addFig, bothNotes, figName, moveFig, noteAsText, noteSaver, readNote, removeFig, sameFig, setText } from '../src/note.ts'
-import type { NoteFig, PaperNote } from '../src/types.ts'
+import { addFig, bothNotes, figName, moveFig, noteAsText, noteSaver, readNote, removeFig, sameFig, setText } from '../src/reader/marks/note.ts'
+import type { NoteFig, PaperNote } from '../src/shared/types.ts'
 
 const A: NoteFig = { label: 'Fig. 3', page: 5, bbox: [0.0767, 0.12, 0.9233, 0.4113] }
 const B: NoteFig = { label: 'TABLE II', page: 7, bbox: [0, 0.5, 1, 0.75] }

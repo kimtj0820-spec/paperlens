@@ -15,18 +15,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pymupdf  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from paperlens import pdf_export, server  # noqa: E402
+from paperlens import ai, app_window, config, server  # noqa: E402
+from paperlens.analysis import columns, common, figures, font_maps, formulas, line_order, migrate, outline, overlay, page_raw, paragraphs, patterns, postprocess, prose_rows, raw_lines, reanalyze, rich_text  # noqa: E402
+from paperlens.export import pdf_export  # noqa: E402
 
-LOCAL = f"127.0.0.1:{server.config.PORT}"
+LOCAL = f"127.0.0.1:{config.PORT}"
 TS = "mypc.tail1234.ts.net"
 
 
 def guard():
     c = TestClient(server.app)  # 시작 작업(startup)은 돌리지 않는다
-    server._remote.update(host="", users=set())
+    server.main._remote.update(host="", users=set())
     assert c.get("/api/health", headers={"host": LOCAL}).status_code == 200
     assert c.get("/api/health", headers={"host": TS, "tailscale-user-login": "me@example.com"}).status_code == 403  # 꺼져 있으면 막힘
-    server._remote.update(host=TS, users={"me@example.com"})
+    server.main._remote.update(host=TS, users={"me@example.com"})
     assert c.get("/api/health", headers={"host": TS, "tailscale-user-login": "Me@Example.com"}).status_code == 200
     assert c.get("/api/health", headers={"host": TS}).status_code == 403  # 로그인 이름 없음
     assert c.get("/api/health", headers={"host": TS, "tailscale-user-login": "other@example.com"}).status_code == 403
@@ -38,17 +40,17 @@ def guard():
     assert c.post("/api/health", headers={"host": LOCAL, "x-paperlens": "1", "origin": f"https://{TS}"}).status_code == 403
     assert c.post("/api/health", headers={"host": TS, "tailscale-user-login": "me@example.com", "origin": f"https://{TS}"}).status_code == 403
     # settings.json의 값이 어설프면 켜지지 않는다
-    server.config.save_settings({"remote": {"host": "192.168.0.10", "users": ["me@example.com"]}})
-    server.load_remote()
-    assert server._remote["host"] == ""
-    server.config.save_settings({"remote": {"host": TS.upper() + ".", "users": []}})
-    server.load_remote()
-    assert server._remote["host"] == ""
-    server.config.save_settings({"remote": {"host": TS.upper() + ".", "users": [" Me@Example.com "]}})
-    server.load_remote()
-    assert server._remote == {"host": TS, "users": {"me@example.com"}}
+    config.save_settings({"remote": {"host": "192.168.0.10", "users": ["me@example.com"]}})
+    server.main.load_remote()
+    assert server.main._remote["host"] == ""
+    config.save_settings({"remote": {"host": TS.upper() + ".", "users": []}})
+    server.main.load_remote()
+    assert server.main._remote["host"] == ""
+    config.save_settings({"remote": {"host": TS.upper() + ".", "users": [" Me@Example.com "]}})
+    server.main.load_remote()
+    assert server.main._remote == {"host": TS, "users": {"me@example.com"}}
     # 화면 파일: 이름에 해시가 든 assets는 오래 보관, 글은 압축(휴대폰이 Tailscale 중계로 느릴 때)
-    js = next(server.config.STATIC_DIR.glob("assets/index-*.js"), None)
+    js = next(config.STATIC_DIR.glob("assets/index-*.js"), None)
     if js:
         r = c.get(f"/assets/{js.name}", headers={"host": LOCAL, "accept-encoding": "gzip"})
         assert r.status_code == 200 and "immutable" in r.headers["cache-control"] and r.headers.get("content-encoding") == "gzip", r.headers
@@ -57,7 +59,7 @@ def guard():
 
 def languages():
     """화면 언어·출력 언어 설정: 새 설치는 비어 있고(화면이 브라우저 언어로 정함), 틀린 값은 거른다"""
-    cfg = server.config
+    cfg = config
     before = cfg.SETTINGS_PATH.read_bytes() if cfg.SETTINGS_PATH.exists() else None
     s = cfg.load_settings()
     assert s["uiLanguage"] == "" and s["outputLanguage"] == "auto", s  # 임시 data = 새 설치
@@ -66,14 +68,14 @@ def languages():
     s = cfg.save_settings({"uiLanguage": "xx", "outputLanguage": "xx"})
     assert (s["uiLanguage"], s["outputLanguage"]) == ("en", "auto"), s  # 틀린 화면 언어는 예전 값, 출력은 auto
     # 예전 설치(언어를 정한 적 없음)는 한국어
-    old, saved = server.config.EXISTING_INSTALL, server.config.SETTINGS_PATH.read_bytes()
+    old, saved = config.EXISTING_INSTALL, config.SETTINGS_PATH.read_bytes()
     try:
-        server.config.EXISTING_INSTALL = True
-        server.config.SETTINGS_PATH.write_text("{}", encoding="utf-8")
-        assert server.config.load_settings()["uiLanguage"] == "ko"
+        config.EXISTING_INSTALL = True
+        config.SETTINGS_PATH.write_text("{}", encoding="utf-8")
+        assert config.load_settings()["uiLanguage"] == "ko"
     finally:
-        server.config.EXISTING_INSTALL = old
-        server.config.SETTINGS_PATH.write_bytes(saved)
+        config.EXISTING_INSTALL = old
+        config.SETTINGS_PATH.write_bytes(saved)
     # 뒤 시험들은 서버 말이 한국어(화면 언어 '')라고 보므로 처음 설정으로 돌린다
     if before is None:
         cfg.SETTINGS_PATH.unlink()
@@ -87,7 +89,10 @@ def output_languages():
     import json
     import sqlite3
 
-    from paperlens import ai, keywords, langs, prompts, xlsx_export
+    from paperlens import ai, langs
+    from paperlens.ai import prompts
+    from paperlens.export import xlsx_export
+    from paperlens.library import keywords
 
     # 예전 DB(언어 칸 없음) → 표를 다시 만들어도 행·글이 그대로, 모두 ko
     old = Path(os.environ["PAPERLENS_DATA_DIR"]) / "old-lang.db"
@@ -98,7 +103,7 @@ def output_languages():
     con.execute("INSERT INTO summaries VALUES ('p1', 'm', ?, 5.0)", (json.dumps({"markdown": "## 한 줄 요약\n- 예전 [[s1]]"}, ensure_ascii=False),))
     con.commit()
     con.close()
-    st = server.Storage(old)
+    st = server.state.Storage(old)
     tr = st.get_translations("p1")
     assert len(tr) == 50 and tr["s7"] == {"ko": "번역 7", "hash": "h7", "model": "m", "at": 7.0}, tr["s7"]
     assert st.get_summary("p1")["markdown"].startswith("## 한 줄 요약") and st.get_summary("p1", "en") is None
@@ -118,7 +123,7 @@ def output_languages():
     st.clear_translations("p1", "en")
     assert st.translation_langs("p1") == ["ko"] and len(st.get_translations("p1")) == 49
     st.db.close()
-    st = server.Storage(old)  # 다시 켜도 다시 만들지 않는다
+    st = server.state.Storage(old)  # 다시 켜도 다시 만들지 않는다
     assert len(st.get_translations("p1")) == 49
     st.db.close()
 
@@ -133,16 +138,16 @@ def output_languages():
     assert prompts.PROMPT_VERSION == "2026-12-06.1"
     for h in langs.SUMMARY_HEADINGS["en"]:
         assert f"## {h}\n" in prompts.get("SUMMARY_SYSTEM", "en")
-    assert ai._lang_key("ko") == () and ai._lang_key("en") == ("lang", "en")
-    assert ai._tag("ko", "summarize") == "이 논문을 지시한 형식에 따라 한국어로 요약해 주세요."
-    settings = server.config.load_settings()
+    assert ai.questions._lang_key("ko") == () and ai.questions._lang_key("en") == ("lang", "en")
+    assert ai.texts._tag("ko", "summarize") == "이 논문을 지시한 형식에 따라 한국어로 요약해 주세요."
+    settings = config.load_settings()
     assert langs.output_lang({**settings, "outputLanguage": "auto", "uiLanguage": "en"}) == "en"
     assert langs.output_lang({**settings, "outputLanguage": "ko", "uiLanguage": "en"}) == "ko"
     assert langs.output_lang({**settings, "outputLanguage": "en", "_lang": "ko"}) == "ko"
-    assert ai.translate_system({**settings, "engine": "claude_code", "_lang": "ko"}) == prompts.TRANSLATE_RULES + "\n\n" + prompts.CC_TRANSLATE_OUTPUT
-    turn = ai.build_user_turn("explain", {"selection": {"text": "x", "page": 2}}, "", "1. Intro", None, "en")[1]
+    assert ai.translation.translate_system({**settings, "engine": "claude_code", "_lang": "ko"}) == prompts.TRANSLATE_RULES + "\n\n" + prompts.CC_TRANSLATE_OUTPUT
+    turn = ai.questions.build_user_turn("explain", {"selection": {"text": "x", "page": 2}}, "", "1. Intro", None, "en")[1]
     assert "[Current section] 1. Intro" in turn and prompts.get("EXPLAIN_INSTRUCTION", "en") in turn
-    assert ai.build_user_turn("explain", {"selection": {"text": "x", "page": 2}}, "", "1. Intro", None)[1].startswith("[현재 절] 1. Intro")
+    assert ai.questions.build_user_turn("explain", {"selection": {"text": "x", "page": 2}}, "", "1. Intro", None)[1].startswith("[현재 절] 1. Intro")
 
     # 원문 언어
     seg = lambda t: {"text": t, "translatable": True}  # noqa: E731
@@ -154,12 +159,12 @@ def output_languages():
     # 번역 점검: 깨끗한 영어 번역은 흠이 아니다(한국어로는 '영어가 남음'·'원문 그대로'로 걸린다)
     ko_src = {"kind": "text", "text": "질량 행렬은 행 합으로 집중된다."}
     good = "The mass matrix is lumped by row summation."
-    assert not ai.flawed(ko_src, good, "en") and not ai.rejected(ko_src, good, "en")
+    assert not ai.flaws.flawed(ko_src, good, "en") and not ai.flaws.rejected(ko_src, good, "en")
     en_src = {"kind": "caption", "text": "Fig. 1. Example 1: Sub structured clamped beam with two parts."}
-    assert ai.flawed(en_src, en_src["text"]) and not ai.flawed(en_src, en_src["text"], "en")
-    assert ai.flawed(ko_src, "The mass </seg> matrix", "en")  # 꼬리표가 남은 것은 어느 언어든 흠
-    assert ai.parse_terms("질량 행렬 => mass matrix\n강성 => stiffness", "en") == {"질량 행렬": "mass matrix", "강성": "stiffness"}
-    assert ai.parse_terms("질량 행렬 => mass matrix") == {}  # 한국어 출력은 예전처럼 왼쪽이 영어인 줄만
+    assert ai.flaws.flawed(en_src, en_src["text"]) and not ai.flaws.flawed(en_src, en_src["text"], "en")
+    assert ai.flaws.flawed(ko_src, "The mass </seg> matrix", "en")  # 꼬리표가 남은 것은 어느 언어든 흠
+    assert ai.translation.parse_terms("질량 행렬 => mass matrix\n강성 => stiffness", "en") == {"질량 행렬": "mass matrix", "강성": "stiffness"}
+    assert ai.translation.parse_terms("질량 행렬 => mass matrix") == {}  # 한국어 출력은 예전처럼 왼쪽이 영어인 줄만
 
     # 요약 제목: 영어 요약도 핵심 용어·엑셀 칸으로 읽는다
     en_md = {"markdown": "## One-line summary\n- Fast.\n## Key terms\n- **PCE**: expansion\n## Odd\n- x"}
@@ -174,7 +179,9 @@ def server_messages():
     import json
     import string
 
-    from paperlens import ai, cc_engine, chats, i18n
+    from paperlens import ai, i18n
+    from paperlens.ai import cc_engine
+    from paperlens.library import chats
 
     def holes(text):
         return {f for _, f, _, _ in string.Formatter().parse(text) if f is not None}
@@ -184,7 +191,7 @@ def server_messages():
     for k in ko:
         assert holes(ko[k]) == holes(en[k]), k
         assert en[k].strip() and not any("가" <= ch <= "힣" for ch in en[k]), k
-    cfg = server.config
+    cfg = config
     before = cfg.SETTINGS_PATH.read_bytes() if cfg.SETTINGS_PATH.exists() else None
     try:
         assert i18n.ui_lang() == "ko" and i18n.msg("paper.not_found") == "논문을 찾을 수 없습니다."  # '' = 한국어
@@ -211,24 +218,24 @@ def server_messages():
     assert i18n.ui_lang() == "ko"
     # 오류 code: err(..., code)와 AIError(code=...)가 {"error", "code"}로 나간다(Claude CLI·설정 화면 정보는 부르지 않는다)
     try:
-        server.err(400, "x", "ai_setup")
-    except server.HTTPException as e:
-        r = asyncio.run(server.http_exc(None, e))
+        server.errors.err(400, "x", "ai_setup")
+    except server.errors.HTTPException as e:
+        r = asyncio.run(server.errors.http_exc(None, e))
     assert r.status_code == 400 and json.loads(r.body) == {"error": "x", "code": "ai_setup"}
-    r = asyncio.run(server.ai_exc(None, ai.AIError("y", fatal=True, code=ai.SETUP)))
+    r = asyncio.run(server.errors.ai_exc(None, ai.client.AIError("y", fatal=True, code=ai.client.SETUP)))
     assert r.status_code == 400 and json.loads(r.body) == {"error": "y", "code": "ai_setup"}
-    r = asyncio.run(server.ai_exc(None, ai.AIError("z")))
+    r = asyncio.run(server.errors.ai_exc(None, ai.client.AIError("z")))
     assert json.loads(r.body) == {"error": "z"}
-    assert server._sse_error(ai.AIError("y", code=ai.SETUP)) == {"type": "error", "message": "y", "code": "ai_setup"}
+    assert server.errors._sse_error(ai.client.AIError("y", code=ai.client.SETUP)) == {"type": "error", "message": "y", "code": "ai_setup"}
     # Claude Code가 없거나 구독 로그인이 아니면 ai_setup(설정 화면으로 안내)
     real = cc_engine.status
     try:
         for st in ({"installed": False}, {"installed": True, "loggedIn": False, "path": "claude"}, {"installed": True, "loggedIn": True, "subscription": False, "authMethod": "api_key", "path": "claude"}):
             cc_engine.status = lambda *a, _st=st, **k: _st
             try:
-                ai.ensure_subscription({})
+                ai.client.ensure_subscription({})
                 raise AssertionError(st)
-            except ai.AIError as e:
+            except ai.client.AIError as e:
                 assert e.code == "ai_setup" and e.fatal, (st, e.code)
     finally:
         cc_engine.status = real
@@ -238,7 +245,7 @@ def server_messages():
     from paperlens.jobs import JobManager
 
     async def boom(job):
-        raise ai.AIError("no", fatal=True, code=ai.SETUP)
+        raise ai.client.AIError("no", fatal=True, code=ai.client.SETUP)
 
     async def run_job():
         job = JobManager().start("t", "t", "t", boom)
@@ -277,7 +284,7 @@ def export():
 
 def math_words():
     # 수식이 든 낱말(겹쳐 보기·번역 칸에서 원문 그림 하나로 보여 줄 것)
-    from paperlens.pdf_analyze import _math_words
+    from paperlens.analysis.rich_text import _math_words
 
     wide, keys = _math_words("In addition, n <sub>f</sub> n<sub>s</sub>(2n<m><sub>s</sub> − 1</m>) calculations to compute C<m><sup>T</sup> × Φ<sub>s</sub></m>, and")
     assert keys == ["nf", "ns(2ns−1)", "CT×Φs"], keys
@@ -287,17 +294,15 @@ def math_words():
 
 def drawn_glyph_inline_math():
     # 선 그림 기호(□)가 든 줄: 기호는 수식이고, 붙은 기울인 한 글자 변수와 '/'도 같은 수식 조각(교재 'p (x, t) = ρc u (x, t)', 'k = ω / c')
-    import paperlens.pdf_analyze as pa
-
     def line(*parts):
         spans, x = [], 50.0
         for t, font, fl in parts:
             w = 4.0 * len(t)
-            spans.append(pa.Span(text=t, font=font, size=10, flags=fl, bbox=(x, 100, x + w, 110), origin=(x, 108)))
+            spans.append(common.Span(text=t, font=font, size=10, flags=fl, bbox=(x, 100, x + w, 110), origin=(x, 108)))
             x += w + (2.5 if t.endswith(" ") else 0)
-        return pa.assemble_line(spans)[0]
+        return rich_text.assemble_line(spans)[0]
 
-    rm, it, g = ("Times-Roman", 0), ("Times-Italic", 0), ("Times-Roman", pa.DRAWN_GLYPH)
+    rm, it, g = ("Times-Roman", 0), ("Times-Italic", 0), ("Times-Roman", common.DRAWN_GLYPH)
     assert line(("where ", *rm), ("p", *it), (" ", *it), ("□", *g), ("x", *it), (",", *rm), ("t", *it), ("□", *g), (" ", *rm), ("□", *g), (" ", *rm), ("u", *it), (", and", *rm)) == "where <m>p □x,t□ □ u</m>, and"
     assert line(("and ", *rm), ("k", *it), (" ", *rm), ("□", *g), (" ", *rm), ("/", *rm), (" ", *rm), ("c", *it), (" is", *rm)) == "and <m>k □ / c</m> is"
     # 선 그림 기호가 없는 줄의 기울인 글자는 그대로 글('p is the pressure')
@@ -306,15 +311,13 @@ def drawn_glyph_inline_math():
 
 def cite_after_math():
     # 수식 바로 뒤에 띄어 쓴 참고문헌 번호는 수식 조각 밖에 둔다(링크가 되게). 연산자 뒤의 구간 '[1, 2]'는 수식 그대로
-    import paperlens.pdf_analyze as pa
-
     def line(*parts):
         spans, x = [], 50.0
         for t, font in parts:
             w = 4.0 * len(t)
-            spans.append(pa.Span(text=t, font=font, size=8, flags=0, bbox=(x, 100, x + w, 108), origin=(x, 106)))
+            spans.append(common.Span(text=t, font=font, size=8, flags=0, bbox=(x, 100, x + w, 108), origin=(x, 106)))
             x += w + (2.5 if t.endswith(" ") else 0)
-        return pa.assemble_line(spans)[0]
+        return rich_text.assemble_line(spans)[0]
 
     body, math = "Times-Roman", "STIXMath"
     assert line(("follows that ", body), ("K", math), (" ", body), ("[", body), ("7", body), ("].", body)) == "follows that <m>K</m> [7].", line(("follows that ", body), ("K", math), (" ", body), ("[", body), ("7", body), ("].", body))
@@ -343,40 +346,40 @@ def cite_after_math():
     assert line(("Soize, C. ", body), ("(", math), ("2004", body), (")", math), (". “Random", body)) == "Soize, C. (2004). “Random"
     assert "<m>= {30, 50}</m>" in line(("value d ", body), ("=", math), (" ", body), ("{30", math), (", 50", body), ("}", math), (" in studies", body))
     # 문장 속 분수의 분모('∂Ŷ / ∂p_i'): 윗줄과 덜 겹쳐도 분자 바로 밑이면 그 줄에 붙는다(다음 줄 앞으로 가지 않는다)
-    sp = lambda t, x0, y0, x1, y1, base, size=8.0, font=body: pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, base))  # noqa: E731
-    ln = lambda *spans: pa.Line(bbox=(min(s.bbox[0] for s in spans), min(s.bbox[1] for s in spans), max(s.bbox[2] for s in spans), max(s.bbox[3] for s in spans)), spans=list(spans))  # noqa: E731
-    rows = pa._order_lines([
+    sp = lambda t, x0, y0, x1, y1, base, size=8.0, font=body: common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, base))  # noqa: E731
+    ln = lambda *spans: common.Line(bbox=(min(s.bbox[0] for s in spans), min(s.bbox[1] for s in spans), max(s.bbox[2] for s in spans), max(s.bbox[3] for s in spans)), spans=list(spans))  # noqa: E731
+    rows = line_order._order_lines([
         ln(sp("it is easiest to determine ", 39, 419.1, 154, 426.5, 424.9), sp("∂Ŷ", 157.9, 416.9, 165.3, 422.1, 420.7, 6.0, math), sp(" and then", 178, 419.1, 220, 426.5, 424.9)),
         ln(sp("∂p", 159.5, 424.6, 165.5, 429.7, 428.4, 6.0, math)),
         ln(sp("parameter p, for i", 39, 430.1, 120, 437.5, 435.9)),
     ])
-    assert len(rows) == 2 and "∂p" in pa.assemble_line(rows[0].spans)[1], [pa.assemble_line(r.spans)[1] for r in rows]
+    assert len(rows) == 2 and "∂p" in rich_text.assemble_line(rows[0].spans)[1], [rich_text.assemble_line(r.spans)[1] for r in rows]
     # 위아래로 쌓인 본문 글꼴 글자(이항계수 '(d+p over p)')는 한 수식 조각이다
-    rich = pa.assemble_line([sp("Card ", 100, 70.3, 130, 83.4, 80.4), sp("(", 168.3, 62.9, 174.2, 70.1, 80.4, font=math), sp("d", 175.5, 65.5, 179.7, 78.6, 75.6),
+    rich = rich_text.assemble_line([sp("Card ", 100, 70.3, 130, 83.4, 80.4), sp("(", 168.3, 62.9, 174.2, 70.1, 80.4, font=math), sp("d", 175.5, 65.5, 179.7, 78.6, 75.6),
                              sp("+", 180.7, 69.3, 187.6, 76.5, 75.6, font=math), sp("p", 182.4, 75.1, 186.3, 88.1, 85.2), sp("p", 188.6, 65.5, 193.2, 78.6, 75.6),
                              sp(")", 194.6, 62.9, 200.5, 70.1, 80.4, font=math), sp(" [14].", 202.8, 70.3, 220.8, 83.4, 80.4)])[0]
     assert rich.count("<m>") == 1 and "d" in rich[rich.index("<m>"):rich.index("</m>")], rich
     # 큰 괄호 조각은 붙어 있는 글자의 줄로 간다(글자 상자가 위로 치우쳐 덜 겹쳐도). 그 줄 글자와 가로로 겹치는 윗줄에는 붙지 않는다
-    rows = pa._order_lines([
+    rows = line_order._order_lines([
         ln(sp("from the random orthogonal basis. Therefore", 42.5, 497.0, 293.6, 504.9, 503.3)),
         ln(sp("{", 142.3, 498.7, 147.6, 509.8, 504.9, font=math)),
         ln(sp("points ξ =", 98, 506.1, 140.1, 515.7, 513.7), sp("ξ1, ξ2", 147.6, 506.1, 175, 515.7, 513.7)),
         ln(sp("[", 37.6, 556.5, 41.3, 563.7, 559.0, font=math)),
         ln(sp("U(x, y) − 1.5σ, where", 41.3, 561.5, 156.8, 574.9, 571.0)),
     ])
-    texts = [pa.assemble_line(r.spans)[1] for r in rows]
+    texts = [rich_text.assemble_line(r.spans)[1] for r in rows]
     assert texts[0] == "from the random orthogonal basis. Therefore" and "{" in texts[1] and texts[2].startswith("["), texts
     # 근호 위 가로줄을 이어 그린 좁은 조각('ff] ff')은 뺀다(근호 안의 보통 글자는 그대로)
-    bar = lambda x: pa.Span(text="f", font="AdvP4C4E46", size=9.5, flags=0, bbox=(x, 202.2, x + 2.0, 211.7), origin=(x, 204.9), chars=((x, x + 2.0),))  # noqa: E731
-    root = pa.Span(text="√", font="AdvP4C4E74", size=9.5, flags=0, bbox=(358.4, 202.2, 366.1, 211.7), origin=(358.4, 204.9), chars=((358.4, 366.1),))
-    kept = pa._drop_radical_bars([pa.Line(bbox=root.bbox, spans=[root]), pa.Line(bbox=(366.1, 202.2, 372.1, 211.7), spans=[bar(366.1), bar(368.1), bar(370.1)]),
+    bar = lambda x: common.Span(text="f", font="AdvP4C4E46", size=9.5, flags=0, bbox=(x, 202.2, x + 2.0, 211.7), origin=(x, 204.9), chars=((x, x + 2.0),))  # noqa: E731
+    root = common.Span(text="√", font="AdvP4C4E74", size=9.5, flags=0, bbox=(358.4, 202.2, 366.1, 211.7), origin=(358.4, 204.9), chars=((358.4, 366.1),))
+    kept = raw_lines._drop_radical_bars([common.Line(bbox=root.bbox, spans=[root]), common.Line(bbox=(366.1, 202.2, 372.1, 211.7), spans=[bar(366.1), bar(368.1), bar(370.1)]),
                                   ln(sp("−1", 366.1, 210.1, 378.7, 219.7, 217.5))])
-    assert [pa._line_text(l) for l in kept] == ["√", "−1"], [pa._line_text(l) for l in kept]
+    assert [common._line_text(l) for l in kept] == ["√", "−1"], [common._line_text(l) for l in kept]
     # STIX 수식 글꼴의 필기체 대문자(사용자 영역 글자)는 제 글자로('ℒ∞-norm'의 ℒ이 번역에서 빠지지 않게)
-    assert pa._map_font_chars("", "ABCDEF+STIXMathCalligraphy-Regu") == "ℒℋ"
+    assert font_maps._map_font_chars("", "ABCDEF+STIXMathCalligraphy-Regu") == "ℒℋ"
     # 다시 분석해 번호가 수식 밖으로 나오면 이미 있는 번역도 그렇게 고쳐 쓴다. 예전 번역이 원문과 달랐던 조각(빠뜨린 ’)은 그 차이 그대로 두고,
     # 이미 새 원문처럼 나눠 쓴 번역은 그대로
-    from paperlens import migrate
+    from paperlens.analysis import migrate
 
     old = "much greater than 1 (d <m>≫ 1) [1]</m>, as <m>’</m> mentioned"
     new = "much greater than 1 (d <m>≫ 1</m>) [1], as <m>’</m> mentioned"
@@ -389,7 +392,7 @@ def cite_after_math():
 
 def font_chars():
     # Elsevier Advent 수식 글꼴의 잘못 뽑힌 글자('='→'¼', '('→'ð')와 제어 문자
-    from paperlens.pdf_analyze import _map_font_chars
+    from paperlens.analysis.font_maps import _map_font_chars
 
     assert _map_font_chars("Zð2Þ ¼ a þ b", "AGFFCH+AdvMacMthSyN") == "Z(2) = a + b"
     assert _map_font_chars("ð1Þ", "Times-Roman") == "ð1Þ"  # 다른 글꼴은 그대로(아이슬란드어 글자일 수 있다)
@@ -437,14 +440,14 @@ def mime_types():
     import mimetypes
 
     mimetypes.add_type("text/plain", ".mjs")  # 그런 PC의 레지스트리를 흉내 낸다
-    server.fix_mime_types()
+    server.main.fix_mime_types()
     assert mimetypes.guess_type("pdf.worker.min.mjs")[0] == "text/javascript"
     assert mimetypes.guess_type("index.css")[0] == "text/css"
 
 
 def claude_lookup():
     # 다른 프로그램이 HOME을 바꿔 둔 PC: 공식 설치 프로그램이 %HOME%\.local\bin 에 설치한다
-    from paperlens import cc_engine
+    from paperlens.ai import cc_engine
 
     tmp = Path(tempfile.mkdtemp(prefix="paperlens-home-"))
     name = "claude.exe" if sys.platform == "win32" else "claude"
@@ -470,58 +473,58 @@ def reanalyze_keeps_translations():
     # '다시 분석': 버려질 번역이 있으면 새 결과를 쓰지 않고 개수만 알린다(force면 바꾼다)
     import asyncio
 
-    server.config.ensure_dirs()
-    server.storage = server.Storage()  # 시작 작업(startup)이 하는 일
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()  # 시작 작업(startup)이 하는 일
     d = pymupdf.open()
     p = d.new_page()
     for i, y in enumerate((80, 200, 320)):
         p.insert_textbox(pymupdf.Rect(72, y, 520, y + 80), f"Paragraph {i}: " + "The quick brown fox jumps over the lazy dog. " * 4, fontsize=11)
-    pid = server.storage.add_paper(d.tobytes(), "t.pdf")[0]["id"]
+    pid = server.state.storage.add_paper(d.tobytes(), "t.pdf")[0]["id"]
 
     async def run(force=False):
-        job = server.start_analysis(pid, force)
+        job = server.analyze_jobs.start_analysis(pid, force)
         await job.task
         assert job.status == "done", job.error
         return job.result
 
     async def main():
         await run()  # 처음 분석(예전 결과 없음)
-        s = server.storage.load_structure(pid)
+        s = server.state.storage.load_structure(pid)
         segs = [g for g in s["segments"] if g.get("translatable")]
         assert segs, s["segments"]
         # 새 분석에는 없는 문단(빈 곳의 블록)과 그 번역을 넣어 둔다
         s["blocks"].append({"id": "b999", "page": 1, "bbox": [72, 700, 300, 712], "kind": "text"})
         ghost = {**segs[0], "id": "s999", "blocks": ["b999"], "text": "Ghost paragraph", "plain": "Ghost paragraph"}
         s["segments"].append(ghost)
-        server.storage.save_structure(pid, s)
-        server.storage.save_translations(pid, [(g["id"], server.ai.src_hash(g), "번역", "", "") for g in segs + [ghost]])
+        server.state.storage.save_structure(pid, s)
+        server.state.storage.save_translations(pid, [(g["id"], ai.texts.src_hash(g), "번역", "", "") for g in segs + [ghost]])
         assert await run() == {"lost": 1}
-        assert any(g["id"] == "s999" for g in server.storage.load_structure(pid)["segments"])  # 그대로 둠
-        assert len(server.storage.get_translations(pid)) == len(segs) + 1 and server.storage.get_paper(pid)["status"] == "ready"
+        assert any(g["id"] == "s999" for g in server.state.storage.load_structure(pid)["segments"])  # 그대로 둠
+        assert len(server.state.storage.get_translations(pid)) == len(segs) + 1 and server.state.storage.get_paper(pid)["status"] == "ready"
         r = await run(force=True)
         assert "pages" in r and r["stale"] == 0, r
-        assert not any(g["id"] == "s999" for g in server.storage.load_structure(pid)["segments"])
-        assert set(server.storage.get_translations(pid)) == {g["id"] for g in segs}
+        assert not any(g["id"] == "s999" for g in server.state.storage.load_structure(pid)["segments"])
+        assert set(server.state.storage.get_translations(pid)) == {g["id"] for g in segs}
         # 원문 글이 달라진 문단의 번역은 '이전 번역'으로 옮기고, 그 수를 화면에 알린다(stale)
-        s = server.storage.load_structure(pid)
+        s = server.state.storage.load_structure(pid)
         g0 = next(g for g in s["segments"] if g.get("translatable"))
         g0["text"] = g0["plain"] = "Older analyzer wording that no longer matches."
-        server.storage.save_structure(pid, s)
-        server.storage.save_translations(pid, [(g0["id"], server.ai.src_hash(g0), "예전 번역", "", "")])
+        server.state.storage.save_structure(pid, s)
+        server.state.storage.save_translations(pid, [(g0["id"], ai.texts.src_hash(g0), "예전 번역", "", "")])
         r = await run()
         assert r.get("stale") == 1, r
-        assert server.storage.get_translations(pid)[g0["id"]]["hash"].startswith("stale:")
+        assert server.state.storage.get_translations(pid)[g0["id"]]["hash"].startswith("stale:")
         # 앱을 켤 때의 자동 재분석: '이전 번역'도 버려지게 되면 새 결과를 쓰지 않는다
-        s = server.storage.load_structure(pid)
+        s = server.state.storage.load_structure(pid)
         s["blocks"].append({"id": "b999", "page": 1, "bbox": [72, 700, 300, 712], "kind": "text"})
         s["segments"].append(ghost)
-        server.storage.save_structure(pid, s)
-        server.storage.save_translations(pid, [("s999", "stale:" + "0" * 16, "이전 번역", "", "")])
-        job = server.start_layout_upgrade(pid)
+        server.state.storage.save_structure(pid, s)
+        server.state.storage.save_translations(pid, [("s999", "stale:" + "0" * 16, "이전 번역", "", "")])
+        job = server.analyze_jobs.start_layout_upgrade(pid)
         await job.task
         assert job.status == "done" and "adopted" not in job.result, job.result
-        assert any(g["id"] == "s999" for g in server.storage.load_structure(pid)["segments"])
-        assert "s999" in server.storage.get_translations(pid)
+        assert any(g["id"] == "s999" for g in server.state.storage.load_structure(pid)["segments"])
+        assert "s999" in server.state.storage.get_translations(pid)
 
     asyncio.run(main())
 
@@ -530,39 +533,39 @@ def paper_title():
     # 큰 글자의 'Abstract'는 제목으로 잡지 않는다. 직접 고친 제목은 AI용 structure에도 들어가고, 다시 분석해도 남는다
     import asyncio
 
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
     p = d.new_page()
     p.insert_text((72, 90), "Abstract", fontsize=16)
     p.insert_textbox(pymupdf.Rect(72, 110, 520, 400), "We study the quick brown fox and the lazy dog in detail. " * 8, fontsize=10)
-    pid = server.storage.add_paper(d.tobytes(), "Bayesian test.pdf")[0]["id"]
+    pid = server.state.storage.add_paper(d.tobytes(), "Bayesian test.pdf")[0]["id"]
 
     async def analyze():
-        job = server.start_analysis(pid, True)
+        job = server.analyze_jobs.start_analysis(pid, True)
         await job.task
         assert job.status == "done", job.error
 
     asyncio.run(analyze())
-    assert server.storage.load_structure(pid)["title"] != "Abstract"
-    assert server.storage.get_paper(pid)["title"] == "Bayesian test", server.storage.get_paper(pid)["title"]
+    assert server.state.storage.load_structure(pid)["title"] != "Abstract"
+    assert server.state.storage.get_paper(pid)["title"] == "Bayesian test", server.state.storage.get_paper(pid)["title"]
     assert c.put(f"/api/papers/{pid}/title", json={"title": "Real title"}, headers={"host": LOCAL}).status_code == 403  # 헤더 없음
     assert c.put(f"/api/papers/{pid}/title", json={"title": "   "}, headers=h).status_code == 400
     assert c.put("/api/papers/nope/title", json={"title": "x"}, headers=h).status_code == 404
     r = c.put(f"/api/papers/{pid}/title", json={"title": "  Bayesian  NVH metamodels "}, headers=h)
     assert r.status_code == 200 and r.json()["paper"]["title"] == "Bayesian NVH metamodels", r.text
-    s = server.storage.load_structure(pid)
+    s = server.state.storage.load_structure(pid)
     assert s["title"] == "Bayesian NVH metamodels" and s["titleEdited"], s.get("title")
     asyncio.run(analyze())
-    assert server.storage.get_paper(pid)["title"] == server.storage.load_structure(pid)["title"] == "Bayesian NVH metamodels"
-    server.storage.delete_paper(pid)
+    assert server.state.storage.get_paper(pid)["title"] == server.state.storage.load_structure(pid)["title"] == "Bayesian NVH metamodels"
+    server.state.storage.delete_paper(pid)
 
 
 def shown_translations():
     # 화면에 보일 번역: 제목·절 제목은 원문 그대로, 문단 앞 'Abstract'를 '초록'으로 옮긴 것은 원문 말로(저장된 번역은 그대로)
-    sk = server.ai.shown_ko
+    sk = ai.texts.shown_ko
     assert sk({"kind": "title", "text": "Deep <i>nets</i>"}, "깊은 망") == "Deep <i>nets</i>"
     assert sk({"kind": "abstract", "plain": "Abstract: We propose"}, "<b>초록</b>: 우리는") == "Abstract 우리는"
     assert sk({"kind": "text", "plain": "Abstraction layers are"}, "초록 같은") == "초록 같은"  # 'Abstract'라는 말이 아니면 그대로
@@ -571,118 +574,113 @@ def shown_translations():
     ab = {"kind": "text", "plain": "A B S T R A C T In the early stages"}
     assert sk(ab, "차량 개발 초기") == "차량 개발 초기"  # 말을 빼고 옮겼으면 그대로
     assert sk(ab, "요약하면 차량") == "요약하면 차량"
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
     c = TestClient(server.app)
     d = pymupdf.open()
     d.new_page().insert_text((72, 72), "Shown translation test", fontsize=11)
-    pid = server.storage.add_paper(d.tobytes(), "shown.pdf")[0]["id"]
+    pid = server.state.storage.add_paper(d.tobytes(), "shown.pdf")[0]["id"]
     segs = [
         {"id": "s1", "kind": "heading", "text": "1. Introduction", "plain": "1. Introduction", "translatable": True},
         {"id": "s2", "kind": "text", "text": "A B S T R A C T In the early stages", "plain": "A B S T R A C T In the early stages", "translatable": True},
     ]
-    server.storage.save_structure(pid, {"segments": segs, "stats": {"translatableSegments": 2}})
-    server.storage.save_translations(pid, [("s1", server.ai.src_hash(segs[0]), "1. 서론", "", ""), ("s2", server.ai.src_hash(segs[1]), "초록 차량 개발 초기", "", "")])
+    server.state.storage.save_structure(pid, {"segments": segs, "stats": {"translatableSegments": 2}})
+    server.state.storage.save_translations(pid, [("s1", ai.texts.src_hash(segs[0]), "1. 서론", "", ""), ("s2", ai.texts.src_hash(segs[1]), "초록 차량 개발 초기", "", "")])
     r = c.get(f"/api/papers/{pid}/translations", headers={"host": LOCAL}).json()
     assert {k: v["ko"] for k, v in r["items"].items()} == {"s1": "1. Introduction", "s2": "ABSTRACT 차량 개발 초기"} and r["translated"] == 2, r
-    assert server.storage.get_translations(pid)["s1"]["ko"] == "1. 서론"
-    server.storage.delete_paper(pid)
+    assert server.state.storage.get_translations(pid)["s1"]["ko"] == "1. 서론"
+    server.state.storage.delete_paper(pid)
 
 
 def abstract_label_split():
     # 엘스비어 'A B S T R A C T'(아래 가로줄)가 초록과 한 상자로 잡히면 머리글을 떼고, 예전 번역은 '초록'만 떼어 나눠 담는다
-    pa, mg = server.pdf_analyze, server.migrate
-    ln = lambda y, t, x0=202, x1=560: pa.Line(bbox=(x0, y, x1, y + 11), spans=[pa.Span(text=t, font="f", size=7, flags=0, bbox=(x0, y, x1, y + 11), origin=(x0, y + 7))])  # noqa: E731
-    keep = pa.Box(page=1, bbox=(202, 400, 560, 430), cls="text", lines=[ln(400, "Abstract text starts here"), ln(410, "and goes on.")])
-    pr = pa.PageRaw(1, 600, 800, 0, [pa.Box(page=1, bbox=(202, 277, 560, 340), cls="text", lines=[ln(277, "A B S T R A C T"), ln(297, "In the early"), ln(307, "stages.", x1=300), ln(317, "The second", x0=210), ln(327, "one.")]), keep], [], [], 0, 0, True, 0)
-    pa._split_lead_label([pr])
+    ln = lambda y, t, x0=202, x1=560: common.Line(bbox=(x0, y, x1, y + 11), spans=[common.Span(text=t, font="f", size=7, flags=0, bbox=(x0, y, x1, y + 11), origin=(x0, y + 7))])  # noqa: E731
+    keep = common.Box(page=1, bbox=(202, 400, 560, 430), cls="text", lines=[ln(400, "Abstract text starts here"), ln(410, "and goes on.")])
+    pr = common.PageRaw(1, 600, 800, 0, [common.Box(page=1, bbox=(202, 277, 560, 340), cls="text", lines=[ln(277, "A B S T R A C T"), ln(297, "In the early"), ln(307, "stages.", x1=300), ln(317, "The second", x0=210), ln(327, "one.")]), keep], [], [], 0, 0, True, 0)
+    paragraphs._split_lead_label([pr])
     # 초록 안의 두 문단(앞 줄이 짧게 끝나고 다음 줄이 들여 쓰임)도 나눈다. 머리글 아래가 아닌 상자는 그대로
     assert [(b.cls, len(b.lines), b.bbox[1]) for b in pr.boxes] == [("section-header", 1, 277), ("text", 2, 297), ("text", 2, 317), ("text", 2, 400)], pr.boxes
     # 나뉜 문단의 번역은 문장 수대로 나눈다(문장 수가 어긋나면 나누지 않음)
-    assert mg.split_sentences("A b. C d. E f.", ["A b. C d.", " E f."], "가. 나. 다.") == ["가. 나.", "다."]
-    assert mg.split_sentences("A b. C d. E f.", ["A b. C d.", " E f."], "가. 나다.") is None
+    assert migrate.split_sentences("A b. C d. E f.", ["A b. C d.", " E f."], "가. 나. 다.") == ["가. 나.", "다."]
+    assert migrate.split_sentences("A b. C d. E f.", ["A b. C d.", " E f."], "가. 나다.") is None
     blk = lambda i, y0, y1: {"id": i, "page": 1, "bbox": [202, y0, 560, y1]}  # noqa: E731
     o = {"id": "s1", "kind": "text", "text": "A B S T R A C T In the early stages.", "blocks": ["b1"], "translatable": True}
     old = {"segments": [o], "blocks": [blk("b1", 277, 330)]}
     h = {"id": "s1", "kind": "heading", "text": "Abstract", "blocks": ["b1"], "translatable": True}
     t = {"id": "s2", "kind": "text", "text": "In the early stages.", "blocks": ["b2"], "translatable": True}
     new = {"segments": [h, t], "blocks": [blk("b1", 277, 286), blk("b2", 297, 330)]}
-    sh = server.ai.src_hash
-    res = mg.plan(old, new, {"s1": "s1"}, {"s1": {"ko": "초록 차량 개발 초기.", "hash": sh(o)}}, sh)
+    sh = ai.texts.src_hash
+    res = migrate.plan(old, new, {"s1": "s1"}, {"s1": {"ko": "초록 차량 개발 초기.", "hash": sh(o)}}, sh)
     assert res["lost"] == res["stale"] == 0 and res["mapping"]["s1"] == "s2", res
     assert res["rows"] == {"s1": ("초록", sh(h), ""), "s2": ("차량 개발 초기.", sh(t), "")}, res["rows"]
 
 
 def title_lead_split():
     # 1쪽 제목 상자 맨 위의 작은 줄(학회 이름)은 떼고, 제목 아래 작은 줄(부제일 수 있음)은 그대로
-    pa = server.pdf_analyze
-    ln = lambda y, t, s: pa.Line(bbox=(50, y, 500, y + s), spans=[pa.Span(text=t, font="f", size=s, flags=0, bbox=(50, y, 500, y + s), origin=(50, y + s))])  # noqa: E731
+    ln = lambda y, t, s: common.Line(bbox=(50, y, 500, y + s), spans=[common.Span(text=t, font="f", size=s, flags=0, bbox=(50, y, 500, y + s), origin=(50, y + s))])  # noqa: E731
     conf, t1, t2 = ln(130, "X International Conference, EURODYN 2017", 12), ln(150, "Spectral stochastic finite element method", 17), ln(170, "of composites", 17)
-    page = lambda *boxes: pa.PageRaw(0, 600, 800, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
-    pr = page(pa.Box(page=1, bbox=(50, 130, 500, 187), cls="text", lines=[conf, t1, t2]))
-    pa._split_title_lead([pr])
+    page = lambda *boxes: common.PageRaw(0, 600, 800, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
+    pr = page(common.Box(page=1, bbox=(50, 130, 500, 187), cls="text", lines=[conf, t1, t2]))
+    paragraphs._split_title_lead([pr])
     assert [(b.cls, len(b.lines), b.bbox[1]) for b in pr.boxes] == [("text", 1, 130), ("text", 2, 150)], pr.boxes
-    sub = page(pa.Box(page=1, bbox=(50, 150, 500, 182), cls="title", lines=[t1, ln(170, "a subtitle", 12)]))
-    pa._split_title_lead([sub])
+    sub = page(common.Box(page=1, bbox=(50, 150, 500, 182), cls="title", lines=[t1, ln(170, "a subtitle", 12)]))
+    paragraphs._split_title_lead([sub])
     assert len(sub.boxes) == 1
     # 그 쪽에서 가장 큰 글자의 상자가 아니면 그대로(본문 상자의 작은 첫 줄 등)
-    body = page(pa.Box(page=1, bbox=(50, 300, 500, 330), cls="text", lines=[ln(300, "small", 9), ln(312, "Body text", 11)]), pa.Box(page=1, bbox=(50, 150, 500, 167), cls="title", lines=[t1]))
-    pa._split_title_lead([body])
+    body = page(common.Box(page=1, bbox=(50, 300, 500, 330), cls="text", lines=[ln(300, "small", 9), ln(312, "Body text", 11)]), common.Box(page=1, bbox=(50, 150, 500, 167), cls="title", lines=[t1]))
+    paragraphs._split_title_lead([body])
     assert len(body.boxes) == 2
 
 
 def korean_not_translated():
     # 한국어 논문: 이미 한국어인 문단은 번역하지 않는다(겹쳐 보기에서 일부만 AI가 다듬은 글로 덮여 섞여 보였다). 영어 캡션은 번역한다
-    pa = server.pdf_analyze
-    assert pa.is_korean("모드확장법(modal expansion method)은 해석으로 구한 모드형상을 기저로 삼는다")
-    assert not pa.is_korean("Fig. 2 Representative mode shapes of the finite element model")
-    assert not pa.is_korean("Table 1 (표 1) Material properties and comparison with measured data")
-    ln = lambda y, t: pa.Line(bbox=(50, y, 500, y + 10), spans=[pa.Span(text=t, font="f", size=10, flags=0, bbox=(50, y, 500, y + 10), origin=(50, y + 10))])  # noqa: E731
-    pr = pa.PageRaw(0, 600, 800, 0, [
-        pa.Box(page=1, bbox=(50, 100, 500, 130), cls="text", lines=[ln(100, "전동기의 방사소음은 전자기력이 유발한 구조 진동이 표면에서 음향으로 방사되어 발생한다."), ln(115, "이를 예측하기 위해 해석을 순차적으로 연계한다.")]),
-        pa.Box(page=1, bbox=(50, 300, 500, 310), cls="caption", lines=[ln(300, "Fig. 1 Sequential search strategies of the modes.")]),
+    assert patterns.is_korean("모드확장법(modal expansion method)은 해석으로 구한 모드형상을 기저로 삼는다")
+    assert not patterns.is_korean("Fig. 2 Representative mode shapes of the finite element model")
+    assert not patterns.is_korean("Table 1 (표 1) Material properties and comparison with measured data")
+    ln = lambda y, t: common.Line(bbox=(50, y, 500, y + 10), spans=[common.Span(text=t, font="f", size=10, flags=0, bbox=(50, y, 500, y + 10), origin=(50, y + 10))])  # noqa: E731
+    pr = common.PageRaw(0, 600, 800, 0, [
+        common.Box(page=1, bbox=(50, 100, 500, 130), cls="text", lines=[ln(100, "전동기의 방사소음은 전자기력이 유발한 구조 진동이 표면에서 음향으로 방사되어 발생한다."), ln(115, "이를 예측하기 위해 해석을 순차적으로 연계한다.")]),
+        common.Box(page=1, bbox=(50, 300, 500, 310), cls="caption", lines=[ln(300, "Fig. 1 Sequential search strategies of the modes.")]),
     ], [], [], 0, 0, True, 0)
-    res = pa.postprocess([pr], pa.Dehyphenator())
+    res = postprocess.postprocess([pr], rich_text.Dehyphenator())
     assert [(s["kind"], s["translatable"]) for s in res["segments"]] == [("text", False), ("caption", True)], res["segments"]
 
 
 def refs_without_heading():
     # 'References' 제목 글자가 비어 뽑힌 논문: 끝쪽에 '[3] Liu X, …'로 시작하는 상자가 셋 넘게 이어지면 참고문헌(번역하지 않음).
     # 같은 쪽 앞의 옆 단과 붙어 뽑힌 상자('Data availability [2] El Khatiri W, …')도. 본문의 '[12] Smith et al.'은 그대로 본문
-    pa = server.pdf_analyze
-    ln = lambda y, t: pa.Line(bbox=(50, y, 500, y + 10), spans=[pa.Span(text=t, font="f", size=10, flags=0, bbox=(50, y, 500, y + 10), origin=(50, y + 10))])  # noqa: E731
-    box = lambda page, y, cls, t: pa.Box(page=page, bbox=(50, y, 500, y + 10), cls=cls, lines=[ln(y, t)])  # noqa: E731
-    p1 = pa.PageRaw(0, 600, 800, 0, [box(1, 100, "text", "Earlier work [12] Smith et al. showed that the method is fast.")], [], [], 0, 0, True, 0)
-    p2 = pa.PageRaw(1, 600, 800, 0, [
+    ln = lambda y, t: common.Line(bbox=(50, y, 500, y + 10), spans=[common.Span(text=t, font="f", size=10, flags=0, bbox=(50, y, 500, y + 10), origin=(50, y + 10))])  # noqa: E731
+    box = lambda page, y, cls, t: common.Box(page=page, bbox=(50, y, 500, y + 10), cls=cls, lines=[ln(y, t)])  # noqa: E731
+    p1 = common.PageRaw(0, 600, 800, 0, [box(1, 100, "text", "Earlier work [12] Smith et al. showed that the method is fast.")], [], [], 0, 0, True, 0)
+    p2 = common.PageRaw(1, 600, 800, 0, [
         box(2, 600, "footnote", "Data availability [2] El Khatiri W, Cherif R. Experimental study."),
         box(2, 640, "text", ""),
         box(2, 680, "footnote", "[1] Liu Z, Gao D. Numerical framework."),
     ], [], [], 0, 0, True, 0)
-    p3 = pa.PageRaw(2, 600, 800, 0, [box(3, 60, "list-item", "[3] Liu X, Thompson D. Measurement."), box(3, 90, "list-item", "[4] Van der Seijs MV, De Klerk D. General framework.")], [], [], 0, 0, True, 0)
-    res = pa.postprocess([p1, p2, p3], pa.Dehyphenator())
+    p3 = common.PageRaw(2, 600, 800, 0, [box(3, 60, "list-item", "[3] Liu X, Thompson D. Measurement."), box(3, 90, "list-item", "[4] Van der Seijs MV, De Klerk D. General framework.")], [], [], 0, 0, True, 0)
+    res = postprocess.postprocess([p1, p2, p3], rich_text.Dehyphenator())
     kinds = [(s["kind"], s["translatable"]) for s in res["segments"] if s["text"]]
     assert kinds == [("text", True)] + [("reference", False)] * 4, kinds
 
 
 def front_table_split():
     # SAE 논문: 레이아웃 모델이 1쪽 머리(논문 번호, 제목 16pt, 저자, 인용 줄)를 한 '표'로 잡으면 글자 크기별 글 상자로 나눠 제목을 찾는다
-    pa = server.pdf_analyze
-    ln = lambda y, t, s, x0=146, x1=500: pa.Line(bbox=(x0, y, x1, y + s * 1.3), spans=[pa.Span(text=t, font="f", size=s, flags=0, bbox=(x0, y, x1, y + s * 1.3), origin=(x0, y + s))])  # noqa: E731
+    ln = lambda y, t, s, x0=146, x1=500: common.Line(bbox=(x0, y, x1, y + s * 1.3), spans=[common.Span(text=t, font="f", size=s, flags=0, bbox=(x0, y, x1, y + s * 1.3), origin=(x0, y + s))])  # noqa: E731
     head = [ln(51, "2020-01-1572 Published 30 Sep 2020", 8.5, 386, 536), ln(73, "Uncertainty Quantification in Vibroacoustic", 16), ln(93, "Analysis of a Vehicle Body", 16)]
     who = [ln(142, "Johannes D. Schmid Technical University of Munich", 8.5), ln(163, "Marinus Luegmair BMW AG", 8.5), ln(203, "Citation: Schmid, J.D., Luegmair, M., “Uncertainty Quantification …”", 7)]
     body = [ln(260 + 12 * i, "Body text of the abstract goes on and on here.", 10, 54, 299) for i in range(8)]
-    page = lambda *boxes: pa.PageRaw(0, 612, 792, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
-    pr = page(pa.Box(page=1, bbox=(146, 51, 536, 212), cls="table", lines=head + who), pa.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
-    pa._split_front_table([pr])
+    page = lambda *boxes: common.PageRaw(0, 612, 792, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
+    pr = page(common.Box(page=1, bbox=(146, 51, 536, 212), cls="table", lines=head + who), common.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
+    paragraphs._split_front_table([pr])
     assert [(b.cls, len(b.lines), b.bbox[1]) for b in pr.boxes] == [("text", 1, 51), ("text", 2, 73), ("text", 2, 142), ("text", 1, 203), ("text", 8, 260)], pr.boxes
-    res = pa.postprocess([pr], pa.Dehyphenator())
+    res = postprocess.postprocess([pr], rich_text.Dehyphenator())
     kinds = [(s["kind"], s["plain"][:12]) for s in res["segments"]]
     assert kinds[:4] == [("meta", "2020-01-1572"), ("title", "Uncertainty "), ("authors", "Johannes D. "), ("meta", "Citation: Sc")], kinds
     # 칸이 나란한 진짜 표, 큰 글자가 없는 표는 그대로
-    cells = page(pa.Box(page=1, bbox=(146, 73, 536, 120), cls="table", lines=[ln(73, "Mode", 16, 146, 200), ln(73, "Frequency", 16, 300, 400), ln(100, "1", 16)]), pa.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
-    small = page(pa.Box(page=1, bbox=(146, 73, 536, 120), cls="table", lines=[ln(73, "a", 10), ln(90, "b", 10)]), pa.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
+    cells = page(common.Box(page=1, bbox=(146, 73, 536, 120), cls="table", lines=[ln(73, "Mode", 16, 146, 200), ln(73, "Frequency", 16, 300, 400), ln(100, "1", 16)]), common.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
+    small = page(common.Box(page=1, bbox=(146, 73, 536, 120), cls="table", lines=[ln(73, "a", 10), ln(90, "b", 10)]), common.Box(page=1, bbox=(54, 260, 299, 360), cls="text", lines=body))
     for p in (cells, small):
-        pa._split_front_table([p])
+        paragraphs._split_front_table([p])
         assert [b.cls for b in p.boxes] == ["table", "text"], p.boxes
     # 책갈피의 절 이름이 논문 제목 안에 들어 있어도 제목 문단이 아니라 그 절 제목에 잇는다
     doc = pymupdf.open()
@@ -690,19 +688,18 @@ def front_table_split():
         doc.new_page()
     doc.set_toc([[1, "Introduction", 1], [1, "Polynomial Chaos Expansion", 2]])
     seg = lambda i, k, p, t: {"id": i, "kind": k, "page": p, "plain": t}  # noqa: E731
-    toc = pa.build_toc(doc, [seg("s1", "title", 1, "Analysis Using Generalized Polynomial Chaos Expansion"), seg("s2", "heading", 1, "Introduction"), seg("s3", "heading", 2, "Polynomial Chaos Expansion")])
+    toc = outline.build_toc(doc, [seg("s1", "title", 1, "Analysis Using Generalized Polynomial Chaos Expansion"), seg("s2", "heading", 1, "Introduction"), seg("s3", "heading", 2, "Polynomial Chaos Expansion")])
     assert [t["seg"] for t in toc] == ["s2", "s3"], toc
 
 
 def drop_cap_lines():
     # SAE 논문: 문단 첫 글자를 크게 쓴 줄(드롭 캡 'I', 42.9pt) 옆의 본문 줄들을 첨자로 붙여 낱말을 뒤섞지 않는다
-    pa = server.pdf_analyze
-    ln = lambda x0, y, t: pa.Line(bbox=(x0, y, 299, y + 13.5), spans=[pa.Span(text=t, font="f", size=10, flags=0, bbox=(x0, y, 299, y + 13.5), origin=(x0, y + 10))])  # noqa: E731
-    cap = pa.Line(bbox=(54, 268.4, 65.7, 320.3), spans=[pa.Span(text="I", font="f", size=42.9, flags=0, bbox=(54, 268.4, 65.7, 320.3), origin=(54, 310.7))])
+    ln = lambda x0, y, t: common.Line(bbox=(x0, y, 299, y + 13.5), spans=[common.Span(text=t, font="f", size=10, flags=0, bbox=(x0, y, 299, y + 13.5), origin=(x0, y + 10))])  # noqa: E731
+    cap = common.Line(bbox=(54, 268.4, 65.7, 320.3), spans=[common.Span(text="I", font="f", size=42.9, flags=0, bbox=(54, 268.4, 65.7, 320.3), origin=(54, 310.7))])
     texts = ["t is essential to include", "process in order to perform", "tions in the early design", "tainties are quantified using"]
     body = [ln(65.7, 277.8, texts[0]), ln(65.7, 289.3, texts[1]), ln(65.7, 300.8, texts[2]), ln(54, 312.3, texts[3])]
-    out = pa._order_lines(pa._merge_script_lines([cap] + body))
-    assert [pa.assemble_line(x.spans)[1] for x in out] == ["It is essential to include"] + texts[1:], [pa.assemble_line(x.spans)[1] for x in out]
+    out = line_order._order_lines(line_order._merge_script_lines([cap] + body))
+    assert [rich_text.assemble_line(x.spans)[1] for x in out] == ["It is essential to include"] + texts[1:], [rich_text.assemble_line(x.spans)[1] for x in out]
 
 
 def merge_layout_symbols_only():
@@ -710,7 +707,7 @@ def merge_layout_symbols_only():
     seg = lambda **kw: {"id": "s1", "kind": "text", "text": "Speed □ here", "page": 1, "translatable": True, **kw}  # noqa: E731
     old = {"segments": [seg(mb=[[1, 2, 3, 4]])], "blocks": []}
     new = {"segments": [seg(ub=[[5, 6, 7, 8]])], "blocks": []}
-    server.pdf_analyze.merge_layout(old, new)
+    reanalyze.merge_layout(old, new)
     assert old["segments"][0].get("ub") == [[5, 6, 7, 8]] and "mb" not in old["segments"][0], old
 
 
@@ -718,13 +715,13 @@ def folders():
     # 서재 폴더: 만들기·이름 바꾸기·넣고 빼기·지우기(지워도 논문은 남고 '폴더 없음'으로)
     import sqlite3
 
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
     d.new_page().insert_text((72, 72), "Folder test paper", fontsize=11)
-    pid = server.storage.add_paper(d.tobytes(), "folder.pdf")[0]["id"]
+    pid = server.state.storage.add_paper(d.tobytes(), "folder.pdf")[0]["id"]
 
     def listing():
         r = c.get("/api/papers", headers={"host": LOCAL}).json()
@@ -785,16 +782,16 @@ def folders():
     assert listing()[1]["folderIds"] == [other, third]  # 틀린 요청은 바꾸지 않는다
     assert put({"folders": []}, {"host": LOCAL}).status_code == 403  # 헤더 없음
     assert put({"folders": []}, paper="nope").status_code == 404
-    assert put({"folders": []}).json()["paper"]["folderIds"] == [] and pid in {p["id"] for p in server._papers_in("none")}
+    assert put({"folders": []}).json()["paper"]["folderIds"] == [] and pid in {p["id"] for p in server.state._papers_in("none")}
     # 예전 '폴더로 옮기기'는 그 폴더 하나만 남긴다
     put({"folders": [other, third]})
     assert c.put(f"/api/papers/{pid}/folder", json={"folder": third}, headers=h).json()["paper"]["folderIds"] == [third]
     # 두 폴더에 든 논문은 한 폴더를 지워도 다른 폴더에 남는다. 예전 칸(folder_id)에는 첫 폴더
     put({"folders": [third, other]})
-    assert server.storage.q("SELECT folder_id FROM papers WHERE id=?", (pid,))[0]["folder_id"] == other
+    assert server.state.storage.q("SELECT folder_id FROM papers WHERE id=?", (pid,))[0]["folder_id"] == other
     assert c.delete(f"/api/folders/{third}", headers=h).status_code == 200
-    assert listing()[1]["folderIds"] == [other] and not server.storage.q("SELECT 1 FROM paper_folders WHERE folder_id=?", (third,))
-    ids_in = lambda f: {p["id"] for p in server._papers_in(f)}  # noqa: E731
+    assert listing()[1]["folderIds"] == [other] and not server.state.storage.q("SELECT 1 FROM paper_folders WHERE folder_id=?", (third,))
+    ids_in = lambda f: {p["id"] for p in server.state._papers_in(f)}  # noqa: E731
     assert pid in ids_in(other) and pid not in ids_in("none") and pid not in ids_in("star")
     # 꼭 읽을 논문(별표): 읽음 상태와 따로. 읽으면 지우고, 안 읽음으로 돌려도 다시 생기지 않는다. 읽은 논문에 별표를 하면 안 읽음으로
     def star(body, hd=h, paper=pid):
@@ -839,7 +836,7 @@ def folders():
     assert r.status_code == 200 and [(f["id"], f["path"]) for f in r.json()["folders"] if f["parentId"] == top["id"]] == [(kid["id"], "2024 / 음향"), (grand["id"], "2024 / 2024")], r.text
     order([f["id"] for f in reversed(listing()[0])])  # 형제끼리의 차례도 차례 바꾸기로
     assert [f["id"] for f in listing()[0] if f["parentId"] == top["id"]] == [grand["id"], kid["id"]]
-    assert move(grand["id"], {"parent": kid["id"]}).json()["folders"] == listing()[0] and server.storage.get_folder(grand["id"])["path"] == "2024 / 음향 / 2024"
+    assert move(grand["id"], {"parent": kid["id"]}).json()["folders"] == listing()[0] and server.state.storage.get_folder(grand["id"])["path"] == "2024 / 음향 / 2024"
     assert move(other, {"parent": kid["id"]}).status_code == 200 and move(other, {"parent": None}).status_code == 200  # 맨 위로 꺼내기
     put({"folders": [grand["id"]]})
     assert listing()[1]["folderIds"] == [grand["id"]]  # 논문의 폴더는 실제로 넣은 폴더만
@@ -847,15 +844,15 @@ def folders():
     ch = c.post("/api/chats", json={"folder": top["id"]}, headers=h).json()["chat"]  # 이 폴더로 대화: 하위 폴더의 논문도
     assert [p["id"] for p in ch["papers"]] == [pid], ch
     three = {"folderId": kid["id"], "papers": [{"id": pid, "title": t, "removed": False, "missing": False} for t in "abc"]}
-    assert server._auto_chat_title(three) == "2024 / 음향 · 논문 3편"
+    assert server.routes.chats._auto_chat_title(three) == "2024 / 음향 · 논문 3편"
     three["folderId"] = other
-    assert server._auto_chat_title(three) == "a 외 2편"  # 논문이 그 폴더에 없으면 폴더 이름을 쓰지 않는다
-    assert "2024 / 음향 / 2024" in server._summary_file([listing()[1]], True, "md").decode()  # 내보내기의 폴더 칸
-    assert f'<folder id="{kid["id"]}" name="2024 / 음향">' in server._folders_text(server.storage.list_folders(), server.storage.list_papers(), set())
+    assert server.routes.chats._auto_chat_title(three) == "a 외 2편"  # 논문이 그 폴더에 없으면 폴더 이름을 쓰지 않는다
+    assert "2024 / 음향 / 2024" in server.routes.export._summary_file([listing()[1]], True, "md").decode()  # 내보내기의 폴더 칸
+    assert f'<folder id="{kid["id"]}" name="2024 / 음향">' in server.routes.suggestions._folders_text(server.state.storage.list_folders(), server.state.storage.list_papers(), set())
     # 지우면 하위 폴더도 지워지고 논문은 남는다
     assert c.delete(f"/api/folders/{top['id']}", headers=h).status_code == 200
     gone = {top["id"], kid["id"], grand["id"]}
-    assert not gone & {f["id"] for f in listing()[0]} and not server.storage.q(f"SELECT 1 FROM paper_folders WHERE folder_id IN ({top['id']},{kid['id']},{grand['id']})")
+    assert not gone & {f["id"] for f in listing()[0]} and not server.state.storage.q(f"SELECT 1 FROM paper_folders WHERE folder_id IN ({top['id']},{kid['id']},{grand['id']})")
     assert listing()[1]["folderIds"] == [] and pid in ids_in("none")
     c.delete(f"/api/chats/{ch['id']}", headers=h)
     # 폴더 칸이 없던 예전 DB: 칸만 더하고 자료는 그대로
@@ -866,7 +863,7 @@ def folders():
     con.execute("INSERT INTO papers VALUES ('abc123', '예전 논문', 'a.pdf', 3, 10, 'ready', NULL, 14, 1, 2, '{\"page\": 2}', '')")
     con.commit()
     con.close()
-    p = server.Storage(old).get_paper("abc123")
+    p = server.state.Storage(old).get_paper("abc123")
     assert p["title"] == "예전 논문" and p["position"] == {"page": 2} and p["folderId"] is None and p["readState"] == "unread" and p["method"] is None and p["topKeywords"] is None, p
     assert p["authors"] is None and p["year"] is None, p
     # 논문 하나에 폴더 하나이던 DB: 든 폴더를 처음 한 번만 옮기고(없는 폴더는 버림), 폴더 차례는 예전 이름 차례
@@ -880,11 +877,11 @@ def folders():
     con.executemany("INSERT INTO papers VALUES (?, 't', 'a.pdf', 1, 1, 'ready', NULL, 14, 1, 2, NULL, '', ?)", [("p1", 2), ("p2", None), ("p3", 99)])
     con.commit()
     con.close()
-    st = server.Storage(old)
+    st = server.state.Storage(old)
     assert [st.get_paper(x)["folderIds"] for x in ("p1", "p2", "p3")] == [[2], [], []]
     assert not any(p["mustRead"] for p in st.list_papers()) and [f["name"] for f in st.list_folders()] == ["A", "b"]
     st.db.close()
-    st = server.Storage(old)  # 다시 켜도 그대로(겹친 줄 없음)
+    st = server.state.Storage(old)  # 다시 켜도 그대로(겹친 줄 없음)
     assert [tuple(r) for r in st.q("SELECT paper_id, folder_id FROM paper_folders")] == [("p1", 2)]
     # 폴더 안의 폴더: 예전 폴더는 모두 맨 위, 이름 색인은 부모별로 바뀐다(다시 켜도 한 번만)
     assert [(f["parentId"], f["path"]) for f in st.list_folders()] == [(None, "A"), (None, "b")]
@@ -897,7 +894,7 @@ def folders():
         pass
     st.set_paper_folders("p1", [])
     st.db.close()
-    st = server.Storage(old)  # 뺀 폴더가 다시 켤 때 돌아오지 않는다
+    st = server.state.Storage(old)  # 뺀 폴더가 다시 켤 때 돌아오지 않는다
     assert st.get_paper("p1")["folderIds"] == [] and not st.q("SELECT 1 FROM paper_folders")
     st.db.close()
 
@@ -908,25 +905,25 @@ def summaries_xlsx():
 
     import openpyxl
 
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
 
     def add(text, title):
         d = pymupdf.open()
         d.new_page().insert_text((72, 72), text, fontsize=11)
-        pid = server.storage.add_paper(d.tobytes(), "x.pdf")[0]["id"]
-        server.storage.update_paper(pid, title=title, pages=7)
+        pid = server.state.storage.add_paper(d.tobytes(), "x.pdf")[0]["id"]
+        server.state.storage.update_paper(pid, title=title, pages=7)
         return pid
 
     done = add("xlsx paper with summary", "=HYPERLINK(\"http://evil.example\")")
     blank = add("xlsx paper without summary", "요약 없는 논문")
-    server.storage.save_structure(done, {"segments": [
+    server.state.storage.save_structure(done, {"segments": [
         {"id": "s1", "page": 3, "kind": "text"}, {"id": "s2", "page": 5, "kind": "text"},
         {"id": "s0", "page": 1, "kind": "authors", "text": "Kim Lee<sup>a,*</sup>, Park Choi<sup>b</sup>"},
     ]})
-    server.storage.save_summary(done, "m", {"citations": [{"n": 1, "seg": "s2", "page": 9, "quote": "q"}], "markdown": "\n".join([
+    server.state.storage.save_summary(done, "m", {"citations": [{"n": 1, "seg": "s2", "page": 9, "quote": "q"}], "markdown": "\n".join([
         "# 논문 제목 요약", "", "## 한 줄 요약", "- 핵심 **문장**이다 [[s2,s1]].\x07", "", "## 방법론", "- 위 항목 [[c:1]]", "  - 아래 항목 [[s99]]",
         "## 한계점", "### 저자가 밝힌 한계", "- 표본이 적다 [[s1]]", "### AI 관찰 (논문 외 판단)", "- 없음", "## 새 항목", "- 처음 보는 제목",
     ])})
@@ -970,7 +967,7 @@ def summaries_xlsx():
     c.put(f"/api/papers/{blank}/folders", json={"folders": []}, headers=h)
     _ws, _head, rows, _o = sheet([blank])
     assert [x["제목"] for x in rows] == ["요약 없는 논문"]
-    assert len(server.storage.list_papers()) > 2  # 서재의 나머지 논문은 들어가지 않았다
+    assert len(server.state.storage.list_papers()) > 2  # 서재의 나머지 논문은 들어가지 않았다
     sheet([], 400)
     sheet("all", 400)
     sheet([1, None], 400)
@@ -986,16 +983,16 @@ def summaries_md():
     def add(title, name):
         d = pymupdf.open()
         d.new_page().insert_text((72, 72), "md paper", fontsize=11)
-        pid = server.storage.add_paper(d.tobytes(), name)[0]["id"]
-        server.storage.update_paper(pid, title=title, pages=4)
+        pid = server.state.storage.add_paper(d.tobytes(), name)[0]["id"]
+        server.state.storage.update_paper(pid, title=title, pages=4)
         return pid
 
     pid = add("Deep *Nets* 한글 제목", "a_b.pdf")
     blank = add("요약 없는 md 논문", "b.pdf")
-    server.storage.save_structure(pid, {"segments": [
+    server.state.storage.save_structure(pid, {"segments": [
         {"id": "s1", "page": 2, "kind": "text"}, {"id": "s0", "page": 1, "kind": "authors", "text": "Kim<sup>a</sup>, Lee"},
     ]})
-    server.storage.save_summary(pid, "m", {"citations": [], "markdown": "\n".join([
+    server.state.storage.save_summary(pid, "m", {"citations": [], "markdown": "\n".join([
         "# 제목", "## 방법론", "첫 **문단** [[s1]].", "둘째 문단.", "- 항목 하나", "  - 아래 항목", "- 항목 둘",
         "## 한 줄 요약", "- 요약이다.\x07", "## 한계점", "### AI 관찰 (논문 외 판단)", "- 없음",
     ])})
@@ -1035,19 +1032,19 @@ def export_headers_en():
 
     import openpyxl
 
-    cfg = server.config
+    cfg = config
     before = cfg.SETTINGS_PATH.read_bytes() if cfg.SETTINGS_PATH.exists() else None
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     def add(text, name):
         d = pymupdf.open()
         d.new_page().insert_text((72, 72), text, fontsize=11)
-        return server.storage.add_paper(d.tobytes(), name)[0]["id"]
+        return server.state.storage.add_paper(d.tobytes(), name)[0]["id"]
 
     pid, blank = add("english export paper", "en.pdf"), add("english export blank", "blank.pdf")
-    server.storage.update_paper(pid, title="English export", pages=3)
-    server.storage.save_structure(pid, {"segments": [{"id": "s1", "page": 2, "kind": "text"}]})
-    server.storage.save_summary(pid, "m", {"citations": [], "markdown": "## 한 줄 요약\n- 요약 [[s1]].\n## 방법론\n- 방법"})
+    server.state.storage.update_paper(pid, title="English export", pages=3)
+    server.state.storage.save_structure(pid, {"segments": [{"id": "s1", "page": 2, "kind": "text"}]})
+    server.state.storage.save_summary(pid, "m", {"citations": [], "markdown": "## 한 줄 요약\n- 요약 [[s1]].\n## 방법론\n- 방법"})
     try:
         cfg.save_settings({"uiLanguage": "en"})
         r = c.post("/api/export/summaries", json={"ids": [pid, blank]}, headers=h)
@@ -1059,7 +1056,7 @@ def export_headers_en():
         assert head[:3] == ("Title", "Authors", "Pages") and "Method" in head and "File / source" in head, head
         got = {x[0]: dict(zip(head, x)) for x in rows[1:]}
         assert got["English export"]["One-line summary"] == "• 요약 (p.2).", got
-        assert "(no summary)" in got[server.storage.get_paper(blank)["title"]].values(), got
+        assert "(no summary)" in got[server.state.storage.get_paper(blank)["title"]].values(), got
         t = c.post("/api/export/summaries", json={"ids": [pid], "format": "md"}, headers=h).content.decode("utf-8")
         assert t.startswith("# PaperLens paper summaries\n\n1 paper(s) · ") and "- Pages: 3\n- File / source: `en.pdf`" in t, t
         assert "### One-line summary\n\n- 요약 (p.2).\n" in t and "### Method\n" in t, t
@@ -1074,10 +1071,10 @@ def summaries_batch():
     # 요약 한꺼번에 만들기: 차례로 BATCH_PARALLEL편씩 동시에, 없는 논문만. 일반 오류는 건너뛰고, 한도 오류면 멈춘다. 만든 요약은 남는다
     import asyncio
 
-    old_par, server.BATCH_PARALLEL = server.BATCH_PARALLEL, 2  # 시험에서는 두 편씩(차례와 멈춤을 보기 쉽게)
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
-    st = server.storage
+    old_par, server.routes.summaries.BATCH_PARALLEL = server.routes.summaries.BATCH_PARALLEL, 2  # 시험에서는 두 편씩(차례와 멈춤을 보기 쉽게)
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
+    st = server.state.storage
     fid = st.add_folder("묶음 시험")
 
     def add(title, ready=True, summary=False):
@@ -1110,27 +1107,27 @@ def summaries_batch():
         calls.append(paper["title"])
         try:
             if paper["title"] == "한도" and fail_limit:  # 함께 도는 '둘째'가 끝나기 전에
-                raise server.ai.AIError("사용 한도에 도달했습니다", fatal=True)
+                raise ai.client.AIError("사용 한도에 도달했습니다", fatal=True)
             await asyncio.sleep(0.01)
             if paper["title"] == "일반 오류":
-                raise server.ai.AIError("요약할 텍스트가 없습니다")
+                raise ai.client.AIError("요약할 텍스트가 없습니다")
             if paper["title"] == "오래 걸림":
                 await asyncio.sleep(30)
             storage.save_summary(paper["id"], "m", {"markdown": "## 한 줄 요약\n- 만듦", "citations": []})
         finally:
             running -= 1
 
-    old = server.ai.run_summary, server.ai.ensure_ready
-    server.ai.run_summary, server.ai.ensure_ready = fake, lambda s: None
+    old = ai.summary.run_summary, ai.client.ensure_ready
+    ai.summary.run_summary, ai.client.ensure_ready = fake, lambda s: None
 
     def titles_without():
         return {p["title"] for p in st.list_papers() if p["folderId"] == fid and not p["hasSummary"]}
 
     async def main():
         nonlocal fail_limit
-        r = await server.make_summaries({"folder": fid})
-        job = server.jobs.jobs[r["job"]["id"]]
-        assert (await server.list_papers())["batch"]["id"] == job.id and job.kind == "summary-batch"
+        r = await server.routes.summaries.make_summaries({"folder": fid})
+        job = server.state.jobs.jobs[r["job"]["id"]]
+        assert (await server.routes.papers.list_papers())["batch"]["id"] == job.id and job.kind == "summary-batch"
         await job.task
         # 처음부터 차례로 두 편씩 돌아, '한도'에서 멈춘다(함께 돌던 '둘째'도 멈추고, 그 뒤 논문은 부르지 않음)
         assert calls == ["일반 오류", "첫째", "둘째", "한도"] and peak == 2, (calls, peak)
@@ -1139,7 +1136,7 @@ def summaries_batch():
         # 다시 누르면 없는 논문만 이어서: 일반 오류는 건너뛰고 끝까지
         fail_limit = False
         calls.clear()
-        job = server.jobs.jobs[(await server.make_summaries({"folder": fid}))["job"]["id"]]
+        job = server.state.jobs.jobs[(await server.routes.summaries.make_summaries({"folder": fid}))["job"]["id"]]
         await job.task
         assert job.status == "done" and job.result["made"] == 3, (job.status, job.result)
         assert [f["title"] for f in job.result["failed"]] == ["일반 오류"], job.result
@@ -1148,20 +1145,20 @@ def summaries_batch():
         add("그 뒤")
         add("오래 걸림")
         calls.clear()
-        job = server.jobs.jobs[(await server.make_summaries({"folder": fid}))["job"]["id"]]
+        job = server.state.jobs.jobs[(await server.routes.summaries.make_summaries({"folder": fid}))["job"]["id"]]
         while "오래 걸림" not in calls:
             await asyncio.sleep(0.01)
-        server.jobs.cancel(job.id)
+        server.state.jobs.cancel(job.id)
         await job.task
         n = len(calls)
         await asyncio.sleep(0.05)
         assert job.status == "cancelled" and len(calls) == n and "오래 걸림" in titles_without(), (job.status, calls)
-        assert not [j for j in server.jobs.jobs.values() if j.kind == "summary" and j.status == "running"], "그만둔 뒤에도 요약이 돈다"
+        assert not [j for j in server.state.jobs.jobs.values() if j.kind == "summary" and j.status == "running"], "그만둔 뒤에도 요약이 돈다"
         # 더 만들 논문이 없으면 알린다
         none = st.add_folder("요약 없는 논문 없음")
         try:
-            await server.make_summaries({"folder": none})
-        except server.HTTPException as e:
+            await server.routes.summaries.make_summaries({"folder": none})
+        except server.errors.HTTPException as e:
             assert e.status_code == 400
         else:
             raise AssertionError("만들 논문이 없는데 시작함")
@@ -1169,8 +1166,8 @@ def summaries_batch():
     try:
         asyncio.run(main())
     finally:
-        server.ai.run_summary, server.ai.ensure_ready = old
-        server.BATCH_PARALLEL = old_par
+        ai.summary.run_summary, ai.client.ensure_ready = old
+        server.routes.summaries.BATCH_PARALLEL = old_par
     assert st.get_summary(limit)
 
 
@@ -1178,9 +1175,9 @@ def upload_batch():
     # 여러 편을 올린 직후 '요약·번역 하기': 분석 중인 논문은 끝나기를 기다려 요약·번역하고, 분석이 끝난 논문은 기다리지 않고 함께 돈다. 분석 실패는 한 번만 알린다
     import asyncio
 
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
-    st = server.storage
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
+    st = server.state.storage
 
     def add(title, status):
         d = pymupdf.open()
@@ -1203,12 +1200,12 @@ def upload_batch():
         calls.append(("번역", paper["title"]))
         await asyncio.sleep(0.05)
 
-    old = server.ai.run_summary, server.ai.run_translation, server.ai.ensure_ready
-    server.ai.run_summary, server.ai.run_translation, server.ai.ensure_ready = fake_sum, fake_tr, lambda s: None
+    old = ai.summary.run_summary, ai.translation.run_translation, ai.client.ensure_ready
+    ai.summary.run_summary, ai.translation.run_translation, ai.client.ensure_ready = fake_sum, fake_tr, lambda s: None
 
     async def main():
-        r = await server.make_summaries({"ids": [a, b, bad], "translate": True})
-        job = server.jobs.jobs[r["job"]["id"]]
+        r = await server.routes.summaries.make_summaries({"ids": [a, b, bad], "translate": True})
+        job = server.state.jobs.jobs[r["job"]["id"]]
         await asyncio.sleep(0.2)
         assert calls == [("요약", "A"), ("번역", "A")], calls  # A는 요약·번역이 함께 돌고, B는 분석이 끝나기를 기다린다
         st.save_structure(b, {"segments": []})
@@ -1216,8 +1213,8 @@ def upload_batch():
         st.update_paper(bad, status="error", error="분석 실패함")
         # 도는 동안 같은 요청은 받지 않는다
         try:
-            await server.make_summaries({"ids": [a], "translate": True})
-        except server.HTTPException as e:
+            await server.routes.summaries.make_summaries({"ids": [a], "translate": True})
+        except server.errors.HTTPException as e:
             assert e.status_code == 409
         else:
             raise AssertionError("요약·번역 묶음이 겹쳐 시작됨")
@@ -1227,29 +1224,29 @@ def upload_batch():
         assert job.result["made"] == 2 and job.result["translated"] == 2, job.result
         assert job.result["failed"] == [{"title": "C", "error": "분석 실패함"}], job.result
         assert job.title == "요약·번역 차례로 하기"
-        assert job.kind == "summary-translate-batch" and job.paper_id == server.SUMMARY_BATCH  # 화면은 제목 대신 kind로 가린다
+        assert job.kind == "summary-translate-batch" and job.paper_id == server.state.SUMMARY_BATCH  # 화면은 제목 대신 kind로 가린다
 
     try:
         asyncio.run(main())
     finally:
-        server.ai.run_summary, server.ai.run_translation, server.ai.ensure_ready = old
+        ai.summary.run_summary, ai.translation.run_translation, ai.client.ensure_ready = old
     for pid in (a, b, bad):
         st.delete_paper(pid)
 
 
 def extension_upload():
     # 크롬 확장 'PaperLens로 열기': chrome-extension:// 에서 온 요청은 PDF 올리기만 받고, 같은 PDF는 새로 만들지 않고 그 논문을 돌려준다
-    server.config.ensure_dirs()
-    server.storage = server.Storage()
-    server._remote.update(host="", users=set())
+    config.ensure_dirs()
+    server.state.storage = server.state.Storage()
+    server.main._remote.update(host="", users=set())
     c = TestClient(server.app)
     ext = {"host": LOCAL, "x-paperlens": "1", "origin": "chrome-extension://abcdefghijklmnop"}
     d = pymupdf.open()
     d.new_page().insert_text((72, 72), "Extension upload paper", fontsize=11)
     pdf = d.tobytes()
     started = []
-    old = server.start_analysis
-    server.start_analysis = lambda pid, force=False: started.append(pid) or types.SimpleNamespace(to_dict=lambda: {"id": "j"})
+    old = server.analyze_jobs.start_analysis
+    server.analyze_jobs.start_analysis = lambda pid, force=False: started.append(pid) or types.SimpleNamespace(to_dict=lambda: {"id": "j"})
     try:
         up = lambda h: c.post("/api/papers", headers=h, files={"file": ("x.pdf", pdf, "application/pdf")}, data={"source_url": "https://pub.example/x.pdf"})  # noqa: E731
         r = up(ext)
@@ -1263,25 +1260,25 @@ def extension_upload():
         assert c.put(f"/api/papers/{pid}/read", headers=ext, json={"state": "read"}).status_code == 403  # 다른 API는 막힘
         assert c.delete(f"/api/papers/{pid}", headers=ext).status_code == 403
         # open_in_app=1이면 설치한 앱 창에서 연다. 앱이 없으면 opened=False(확장이 탭으로 연다). 보통 올리기는 앱을 열지 않는다
-        opened, app_ok, old_open = [], [True], server.app_window.open_url
-        server.app_window.open_url = lambda u, browser_fallback=True: app_ok[0] and not browser_fallback and not opened.append(u)
+        opened, app_ok, old_open = [], [True], app_window.open_url
+        app_window.open_url = lambda u, browser_fallback=True: app_ok[0] and not browser_fallback and not opened.append(u)
         app = lambda: c.post("/api/papers", headers=ext, files={"file": ("x.pdf", pdf, "application/pdf")}, data={"open_in_app": "1"})  # noqa: E731
-        assert app().json()["opened"] is True and opened == [f"http://{server.config.HOST}:{server.config.PORT}/#/paper/{pid}"]
+        assert app().json()["opened"] is True and opened == [f"http://{config.HOST}:{config.PORT}/#/paper/{pid}"]
         assert up(ext).json()["opened"] is False and len(opened) == 1
         app_ok[0] = False  # 앱이 없으면
         assert app().json()["opened"] is False and len(opened) == 1
-        server.app_window.open_url = old_open
+        app_window.open_url = old_open
     finally:
-        server.start_analysis = old
-    server.storage.delete_paper(pid)
+        server.analyze_jobs.start_analysis = old
+    server.state.storage.delete_paper(pid)
 
 
 def paper_keywords():
     # 서재 목록의 키워드: 논문에 적힌 것 → PDF 문서 정보 → 요약의 '핵심 용어'. AI는 부르지 않는다
     import json
 
-    server.config.ensure_dirs()
-    st = server.Storage()
+    config.ensure_dirs()
+    st = server.state.Storage()
 
     def add(lines=(), meta=None):
         d = pymupdf.open()
@@ -1336,7 +1333,7 @@ def paper_keywords():
 
 def journal_names():
     # 서재 검색의 학술지 이름: PDF에서 AI 없이(XMP → ScienceDirect 머리 → 서지 줄 → SAE 번호 → subject 약어), 확실하지 않으면 ""
-    from paperlens import journal
+    from paperlens.library import journal
 
     def pdf(*pages, subject="", xmp=""):
         d = pymupdf.open()
@@ -1371,8 +1368,8 @@ def journal_names():
     assert journal.from_pdf(pdf(["Title", "Paper of the Journal of Engineering Mechanics."], subject="J. Eng. Mech..2015.141:04014145")) == ("Journal of Engineering Mechanics", "J. Eng. Mech.")
     assert journal.from_pdf(pdf(["Contents lists available at ScienceDirect", "Applied Acoustics", "journal homepage: x", "A. A. Kim"])) == ("Applied Acoustics", "")  # 저자 머리글자는 약어가 아님
     # 서재 목록이 처음 열 때 찾아 적어 둔다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     pid = st.add_paper(pdf(["2020-01-1571", "Published 30 Sep 2020"]).tobytes(), "sae.pdf")[0]["id"]
     st.update_paper(pid, status="ready")
     c = TestClient(server.app)
@@ -1383,8 +1380,8 @@ def journal_names():
 
 def folder_suggestion():
     # 'PaperLens 제안': 논문·폴더(든 논문 제목과 키워드)를 AI에 보내 폴더 하나를 고른다. 옮기지는 않는다. 진짜 AI 대신 가짜
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     for f in st.list_folders():
@@ -1414,12 +1411,12 @@ def folder_suggestion():
     async def fake_run(exe, model, effort, system, user_text, images=None, timeout=900, tag=""):
         sent.append((model, system, user_text))
         if answer["text"] == "LOGIN":
-            raise server.ai.cc.CCError("Claude Code에 로그인되어 있지 않습니다.", fatal=True)
+            raise ai.cc_engine.CCError("Claude Code에 로그인되어 있지 않습니다.", fatal=True)
         text = answer["text"](user_text) if callable(answer["text"]) else answer["text"]
         return text, {"input": 10, "output": 5, "cacheWrite": 0, "cacheRead": 0, "costUsd": 0}, "claude-haiku"
 
-    old = server.ai.cc.run, server.ai.cc.require_ready
-    server.ai.cc.run, server.ai.cc.require_ready = fake_run, lambda path="": "claude"
+    old = ai.cc_engine.run, ai.cc_engine.require_ready
+    ai.cc_engine.run, ai.cc_engine.require_ready = fake_run, lambda path="": "claude"
     try:
         def ask(text, status=200):
             answer["text"] = text
@@ -1450,7 +1447,7 @@ def folder_suggestion():
 
         third = add("Learning paper", "Reinforcement learning")
         lost = add("Lost paper")
-        server.FOLDER_BATCH = 2
+        server.routes.suggestions.FOLDER_BATCH = 2
         calls = {"n": 0, "fail_at": 0}
 
         def batch_answer(text):
@@ -1495,7 +1492,7 @@ def folder_suggestion():
         for x in (me, third, lost):
             st.update_paper(x, status="ready")
         st.update_paper(other, status="analyzing")
-        server.METHOD_BATCH = 2
+        server.routes.suggestions.METHOD_BATCH = 2
 
         def method_answer(text):
             items = [
@@ -1546,81 +1543,78 @@ def folder_suggestion():
         for x, s in was.items():
             st.update_paper(x, status=s, method=None, top_keywords=None, authors=None, pub_year=None)
     finally:
-        server.ai.cc.run, server.ai.cc.require_ready = old
-        server.FOLDER_BATCH = 30
-        server.METHOD_BATCH = 30
+        ai.cc_engine.run, ai.cc_engine.require_ready = old
+        server.routes.suggestions.FOLDER_BATCH = 30
+        server.routes.suggestions.METHOD_BATCH = 30
 
 
 def split_paragraph_rejoined():
     # 레이아웃 모델이 한 문단을 줄 간격이 바뀌는 곳에서 위아래 두 상자로 자르면 다시 잇는다(0603 27쪽). 새 문단(들여쓰기)·한 줄 상자 둘·내어 쓴 참고문헌 항목은 그대로
-    pa = server.pdf_analyze
-    ln = lambda y, t, x0=37, x1=504: pa.Line(bbox=(x0, y, x1, y + 9), spans=[pa.Span(text=t, font="f", size=8, flags=0, bbox=(x0, y, x1, y + 9), origin=(x0, y + 7))])  # noqa: E731
-    box = lambda *ls: pa.Box(page=1, bbox=pa._union([l.bbox for l in ls]), cls="text", lines=list(ls))  # noqa: E731
-    pr = pa.PageRaw(1, 600, 800, 0, [
+    ln = lambda y, t, x0=37, x1=504: common.Line(bbox=(x0, y, x1, y + 9), spans=[common.Span(text=t, font="f", size=8, flags=0, bbox=(x0, y, x1, y + 9), origin=(x0, y + 7))])  # noqa: E731
+    box = lambda *ls: common.Box(page=1, bbox=common._union([l.bbox for l in ls]), cls="text", lines=list(ls))  # noqa: E731
+    pr = common.PageRaw(1, 600, 800, 0, [
         box(ln(371, "Shown in Fig. 21 are the", x0=49), ln(382, "interface and remote receiver DoFs")),
         box(ln(389, "bian in equation (35) is used"), ln(402, "RelVar and RelCov"), ln(415, "characterisation.", x1=200)),
         box(ln(430, "Figs. 20 and 21 show", x0=49), ln(441, "the result.", x1=200)),
         box(ln(500, "Plate 2: dimensions", x1=237)), box(ln(510, "Plate 3: dimensions", x1=237)),
         box(ln(600, "Abe, K. (2001). A long reference"), ln(611, "that wraps to here.")), box(ln(622, "Baker, L. (2003). Next entry"), ln(633, "continued", x0=49, x1=300)),
     ], [], [], 0, 0, True, 0)
-    pa._join_split_paragraphs([pr])
+    paragraphs._join_split_paragraphs([pr])
     assert [len(b.lines) for b in pr.boxes] == [5, 2, 1, 1, 2, 2], pr.boxes
 
 
 def drop_cap_layout():
     # 문단 첫 글자를 크게 쓴 드롭캡(SAE 'U', 3줄 높이): 번역 첫 줄은 본문 첫 줄 기준선에, 줄 수·간격은 본문 줄로, 드롭캡 옆 들여쓰기는 없음.
     # 같은 번호의 캡션 둘 중 본문 글꼴인 것은 본문, 기호 정의 줄은 줄마다 나눔, 글머리 기호 두 번은 하나
-    pa = server.pdf_analyze
-    sp = lambda x0, y, t, size=10, font="Body": pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y - 0.8 * size, x0 + 6 * len(t), y + 0.2 * size), origin=(x0, y))  # noqa: E731
-    ln = lambda *s: pa.Line(bbox=pa._union([x.bbox for x in s]), spans=list(s))  # noqa: E731
-    cap = pa.Span(text="U", font="Body", size=40, flags=0, bbox=(54, 280.7, 88, 314), origin=(54, 312.7))
-    bx = pa.Box(page=1, bbox=(54, 280, 300, 330), cls="text", lines=[ln(cap), ln(sp(90, 289.7, "ncertainties play a major role")), ln(sp(90, 301.2, "cially in car body design in the")), ln(sp(90, 312.7, "ment because of the overall")), ln(sp(54, 324.2, "that should be covered."))])
-    lay = pa._block_layout(bx, [cap.bbox])
+    sp = lambda x0, y, t, size=10, font="Body": common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y - 0.8 * size, x0 + 6 * len(t), y + 0.2 * size), origin=(x0, y))  # noqa: E731
+    ln = lambda *s: common.Line(bbox=common._union([x.bbox for x in s]), spans=list(s))  # noqa: E731
+    cap = common.Span(text="U", font="Body", size=40, flags=0, bbox=(54, 280.7, 88, 314), origin=(54, 312.7))
+    bx = common.Box(page=1, bbox=(54, 280, 300, 330), cls="text", lines=[ln(cap), ln(sp(90, 289.7, "ncertainties play a major role")), ln(sp(90, 301.2, "cially in car body design in the")), ln(sp(90, 312.7, "ment because of the overall")), ln(sp(54, 324.2, "that should be covered."))])
+    lay = overlay._block_layout(bx, [cap.bbox])
     assert lay["bl"] == 289.7 and lay["nl"] == 4 and lay["lp"] == 11.5 and "ind" not in lay and lay["tb"][1] <= cap.bbox[1], lay
-    nxt = pa.Box(page=1, bbox=(54, 300, 300, 330), cls="text", lines=[ln(sp(104, 312.7, "In 1993, Kompella et al.")), ln(sp(54, 324.2, "measure two airborne paths"))])
-    assert "ind" not in pa._block_layout(nxt, [cap.bbox]) and pa._block_layout(nxt).get("ind"), "드롭캡 옆으로 들어간 아래 문단 첫 줄"
+    nxt = common.Box(page=1, bbox=(54, 300, 300, 330), cls="text", lines=[ln(sp(104, 312.7, "In 1993, Kompella et al.")), ln(sp(54, 324.2, "measure two airborne paths"))])
+    assert "ind" not in overlay._block_layout(nxt, [cap.bbox]) and overlay._block_layout(nxt).get("ind"), "드롭캡 옆으로 들어간 아래 문단 첫 줄"
     # 기호 정의 줄은 줄마다(마지막 줄 뒤 'we get …'은 다음 상자에서 이어짐), 글머리 기호 두 번은 하나로
-    defs = pa.Box(page=1, bbox=(72, 400, 300, 440), cls="text", lines=[ln(sp(72, 410, "N = number of possible realizations")), ln(sp(72, 421, "l = number of values for each feature")), ln(sp(72, 432, "n = number of features"))])
-    pr = pa.PageRaw(1, 600, 800, 0, [defs], [], [], 0, 0, True, 0)
-    pa._split_step_labels([pr])
-    assert [pa._line_text(b.lines[0]) for b in pr.boxes] == ["N = number of possible realizations", "l = number of values for each feature", "n = number of features"], pr.boxes
+    defs = common.Box(page=1, bbox=(72, 400, 300, 440), cls="text", lines=[ln(sp(72, 410, "N = number of possible realizations")), ln(sp(72, 421, "l = number of values for each feature")), ln(sp(72, 432, "n = number of features"))])
+    pr = common.PageRaw(1, 600, 800, 0, [defs], [], [], 0, 0, True, 0)
+    paragraphs._split_step_labels([pr])
+    assert [common._line_text(b.lines[0]) for b in pr.boxes] == ["N = number of possible realizations", "l = number of values for each feature", "n = number of features"], pr.boxes
 
 
 def tall_math_rows():
     # 큰 기호로 위로 늘어난 줄 끝 수식 조각은 윗줄과 반쯤 겹쳐도 기준선이 같은 아랫줄의 것이고(⟨Ψᵢ²(ξ)⟩),
     # 위첨자가 행의 기준이 되어도 따로 뽑힌 '+'는 그 행의 제자리에 들어가며, 굵은 선으로 그린 캡션 이름표 상자는 덮개가 다 덮는다
-    pa = server.pdf_analyze
-    S = lambda x0, y0, x1, y1, t, base, size=10.0: pa.Span(text=t, font="Body", size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, base))  # noqa: E731
-    ln = lambda *s: pa.Line(bbox=pa._union([x.bbox for x in s]), spans=list(s))  # noqa: E731
-    out = pa._order_lines([
+    S = lambda x0, y0, x1, y1, t, base, size=10.0: common.Span(text=t, font="Body", size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, base))  # noqa: E731
+    ln = lambda *s: common.Line(bbox=common._union([x.bbox for x in s]), spans=list(s))  # noqa: E731
+    out = line_order._order_lines([
         ln(S(333, 111, 515, 121, "Thereby, these are the squared ones which are", 119)),
         ln(S(519, 115.7, 543, 134.4, "(Ψ)", 130.1)),
         ln(S(315, 122.5, 515, 132.5, "weighted with the norms of", 130.5)),
         ln(S(333, 134, 450, 144, "In this contribution", 142)),
     ])
-    assert [pa._line_text(x) for x in out] == ["Thereby, these are the squared ones which are", "weighted with the norms of(Ψ)", "In this contribution"], [pa._line_text(x) for x in out]
-    out = pa._order_lines([
+    assert [common._line_text(x) for x in out] == ["Thereby, these are the squared ones which are", "weighted with the norms of(Ψ)", "In this contribution"], [common._line_text(x) for x in out]
+    out = line_order._order_lines([
         ln(S(430, 371.1, 433, 379.5, "1", 377.8, 6.2)),
         ln(S(399.9, 377.2, 406.1, 390.7, "Y", 388.0), S(406.6, 373.1, 414.8, 392.0, "(2)", 382.2, 6.2)),
         ln(S(366, 377.4, 396, 390.3, "Where", 388.0)),
         ln(S(438, 378, 443.5, 390.2, "+", 388.0)),
         ln(S(446.1, 377.4, 520, 390.3, "Y is the", 388.0)),
     ])
-    texts = [pa._line_text(x) for x in out]
+    texts = [common._line_text(x) for x in out]
     assert len(texts) == 1 and texts[0].index("+") < texts[0].index("is the"), texts
-    box = pa._drawing_rect({"rect": (54.0, 569.24, 98.42, 569.24), "width": 12.0, "type": "s"})
+    box = page_raw._drawing_rect({"rect": (54.0, 569.24, 98.42, 569.24), "width": 12.0, "type": "s"})
     assert box == (54.0, 563.24, 98.42, 575.24), box
-    assert pa._label_box({"fs": 9.0, "tb": [54.0, 562.67, 286.11, 600.33], "bl": 572.24}, [box]) == [53.7, 562.94, 98.72, 575.54]
+    assert overlay._label_box({"fs": 9.0, "tb": [54.0, 562.67, 286.11, 600.33], "bl": 572.24}, [box]) == [53.7, 562.94, 98.72, 575.54]
     # 끝줄 꼬리에 붙은 캡션 구분선: 덮개가 그 줄 끝까지 덮고, 줄 위 수식 그림에는 줄 토막이 들어가지 않는다
     lay = {"fs": 9.0, "tb": [54.0, 562.67, 286.11, 600.33], "bl": 572.24}
-    pa._clear_rules(lay, [(54.0, 599.5, 297.0, 599.5)])
+    overlay._clear_rules(lay, [(54.0, 599.5, 297.0, 599.5)])
     assert lay["tb"][3] == 600.33 and lay["ex"] == [[53.5, 598.5, 297.5, 600.5]], lay
-    assert pa._clip_under_rules([[1, 200.0, 590.0, 230.0, 600.4, 597.6, 9.0, 0], None], {1: [(54.0, 599.5, 297.0, 599.5)]}) == [[1, 200.0, 590.0, 230.0, 598.6, 597.6, 9.0, 0], None]
-    assert pa._label_box({"fs": 9.0, "tb": [54.0, 562.67, 286.11, 600.33], "bl": 590.0}, [box]) is None
+    assert overlay._clip_under_rules([[1, 200.0, 590.0, 230.0, 600.4, 597.6, 9.0, 0], None], {1: [(54.0, 599.5, 297.0, 599.5)]}) == [[1, 200.0, 590.0, 230.0, 598.6, 597.6, 9.0, 0], None]
+    assert overlay._label_box({"fs": 9.0, "tb": [54.0, 562.67, 286.11, 600.33], "bl": 590.0}, [box]) is None
 
 
 def remap_marks_text():
-    # 형광펜 옮기기 도구: 화면에 글자로 보이는 번역(수식 그림 빼고)에서 칠한 글을 찾는 자리가 frontend/src/marks.ts와 같아야 한다
+    # 형광펜 옮기기 도구: 화면에 글자로 보이는 번역(수식 그림 빼고)에서 칠한 글을 찾는 자리가 frontend/src/reader/marks/marks.ts와 같아야 한다
     import importlib.util
     spec = importlib.util.spec_from_file_location('remap_marks', str(Path(__file__).resolve().parents[1] / 'tools' / 'dev' / 'remap_marks.py'))
     rm = importlib.util.module_from_spec(spec)
@@ -1636,8 +1630,8 @@ def remap_marks_text():
 
 def mark_ko_pair():
     # 원문에서 글을 골라 붙인 메모·질문: 그 문단을 번역으로 덮으면 밑줄을 옮길 짝인 번역 글을 가장 빠른 모델로 찾아 저장한다(진짜 AI 대신 가짜)
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
@@ -1655,9 +1649,9 @@ def mark_ko_pair():
     ]
     s = {"pages": [{"w": 600, "h": 800}], "blocks": blocks, "segments": segs}
     st.save_structure(pid, s)
-    st.save_translations(pid, [("s1", server.ai.src_hash(segs[0]), "빠른 방법이 돕는다.", "", ""), ("s2", server.ai.src_hash(segs[1]), "여기서는 <m>K</m> 행렬을 쓴다.", "", "")])
+    st.save_translations(pid, [("s1", ai.texts.src_hash(segs[0]), "빠른 방법이 돕는다.", "", ""), ("s2", ai.texts.src_hash(segs[1]), "여기서는 <m>K</m> 행렬을 쓴다.", "", "")])
     # 고른 글 네모의 가운데가 든 본문 블록의 문단(머리말은 뺀다), 문단 차례대로
-    assert [g["id"] for g in server._segs_under(s, [[1, 0.2, 0.26, 0.5, 0.28], [1, 0.2, 0.13, 0.5, 0.15], [1, 0.1, 0.01, 0.9, 0.03]])] == ["s1", "s2"]
+    assert [g["id"] for g in server.routes.marks._segs_under(s, [[1, 0.2, 0.26, 0.5, 0.28], [1, 0.2, 0.13, 0.5, 0.15], [1, 0.1, 0.01, 0.9, 0.03]])] == ["s1", "s2"]
     url = f"/api/papers/{pid}/marks"
     memo = c.post(url, json={"kind": "memo", "page": 1, "x": 0.9, "y": 0.27, "rects": [[1, 0.2, 0.26, 0.5, 0.28]], "quote": "the K matrix"}, headers=h).json()["mark"]
     bare = c.post(url, json={"kind": "memo", "page": 1, "x": 0.9, "y": 0.5, "note": "x"}, headers=h).json()["mark"]
@@ -1667,8 +1661,8 @@ def mark_ko_pair():
         sent.append((model, user_text))
         return answer["text"], {"input": 10, "output": 5, "cacheWrite": 0, "cacheRead": 0, "costUsd": 0}, "claude-haiku"
 
-    old = server.ai.cc.run, server.ai.cc.require_ready
-    server.ai.cc.run, server.ai.cc.require_ready = fake_run, lambda path="": "claude"
+    old = ai.cc_engine.run, ai.cc_engine.require_ready
+    ai.cc_engine.run, ai.cc_engine.require_ready = fake_run, lambda path="": "claude"
     try:
         def pair(mid):
             return c.post(f"{url}/{mid}/ko-pair", headers=h)
@@ -1694,13 +1688,13 @@ def mark_ko_pair():
         n = len(sent)
         assert pair(ko_hl["id"]).status_code == 400 and len(sent) == n
     finally:
-        server.ai.cc.run, server.ai.cc.require_ready = old
+        ai.cc_engine.run, ai.cc_engine.require_ready = old
 
 
 def mark_en_pair():
     # 번역 글에서 고른 표시: 원문으로 볼 때 칠할 영어 자리를 AI(가짜)가 PDF 글에서 고른 구절로 찾아 줄마다 네모로 저장한다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
@@ -1711,7 +1705,7 @@ def mark_en_pair():
     st.update_paper(pid, pages=1, status="ready")
     seg = {"id": "s1", "kind": "text", "page": 1, "text": "Fast methods help a lot. The second line is here.", "plain": "Fast methods help a lot. The second line is here."}
     st.save_structure(pid, {"pages": [{"w": 600, "h": 800}], "blocks": [{"page": 1, "bbox": [60, 100, 540, 145], "seg": "s1", "kind": "text"}], "segments": [seg]})
-    st.save_translations(pid, [("s1", server.ai.src_hash(seg), "빠른 방법이 많이 돕는다. 둘째 줄이 여기 있다.", "", "")])
+    st.save_translations(pid, [("s1", ai.texts.src_hash(seg), "빠른 방법이 많이 돕는다. 둘째 줄이 여기 있다.", "", "")])
     url = f"/api/papers/{pid}/marks"
     hl = c.post(url, json={"kind": "hl", "color": "green", "page": 1, "x": 0.1, "y": 0.1, "ko": [{"seg": "s1", "q": "빠른방법이"}], "quote": "빠른 방법이"}, headers=h).json()["mark"]
     src = c.post(url, json={"kind": "hl", "page": 1, "x": 0.1, "y": 0.1, "rects": [[1, 0.1, 0.13, 0.4, 0.16]], "quote": "Fast"}, headers=h).json()["mark"]
@@ -1721,8 +1715,8 @@ def mark_en_pair():
         sent.append((model, system, user_text))
         return answer["text"], {"input": 10, "output": 5, "cacheWrite": 0, "cacheRead": 0, "costUsd": 0}, "claude-haiku"
 
-    old = server.ai.cc.run, server.ai.cc.require_ready
-    server.ai.cc.run, server.ai.cc.require_ready = fake_run, lambda path="": "claude"
+    old = ai.cc_engine.run, ai.cc_engine.require_ready
+    ai.cc_engine.run, ai.cc_engine.require_ready = fake_run, lambda path="": "claude"
     try:
         def pair(mid, text):
             answer["text"] = text
@@ -1734,7 +1728,7 @@ def mark_en_pair():
         (r,) = m["enPair"]
         assert r[0] == 1 and 0.11 < r[1] < 0.13 and r[3] < 0.3 and 0.13 < r[2] < r[4] < 0.155 and m["updatedAt"] == hl["updatedAt"], m
         model, system, text = sent[-1]
-        assert model == "sonnet" and system == server.ai.prompts.EN_PAIR_SYSTEM and "EN:\nFast methods help a lot. The second line is here." in text and "EXCERPT:\n빠른 방법이" in text, sent
+        assert model == "sonnet" and system == ai.prompts.EN_PAIR_SYSTEM and "EN:\nFast methods help a lot. The second line is here." in text and "EXCERPT:\n빠른 방법이" in text, sent
         # 두 줄에 걸치면 줄마다
         assert [round(x[2], 2) for x in pair(hl["id"], '"help a lot. The second"').json()["mark"]["enPair"]] == [0.14, 0.16]
         # AI가 조금 고쳐 적었거나 가운데 글자가 다르게 읽혀도(75% 넘게 맞으면) 그 자리로
@@ -1743,7 +1737,7 @@ def mark_en_pair():
         # PDF 글에 없으면 빈 목록(화면은 다시 묻지 않는다)
         assert pair(hl["id"], "nothing like this").json()["mark"]["enPair"] == []
     finally:
-        server.ai.cc.run, server.ai.cc.require_ready = old
+        ai.cc_engine.run, ai.cc_engine.require_ready = old
 
 
 def multi_chats():
@@ -1752,7 +1746,7 @@ def multi_chats():
     import json
     import urllib.error
 
-    from paperlens import chats
+    from paperlens.library import chats
 
     # 대화 이름: 논문 두 편이면 'A와 B 비교'(받침에 따라 와/과)
     assert chats.short_title("BERT: Pre-training of Deep Bidirectional Transformers") == "BERT"
@@ -1827,8 +1821,8 @@ def multi_chats():
     assert text.startswith("<papers>\n<reference_links>\nP1 reference [28] = P2 ") and text.index("</reference_links>") < text.index("<paper n="), text
     assert "<reference_links>" not in chats.build_context(links("[1] X. Other, Else."))[0]
 
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
 
@@ -1884,8 +1878,8 @@ def multi_chats():
         assert r.status_code == status, r.text
         return [json.loads(x[6:]) for x in r.text.split("\n\n") if x.startswith("data: ")] if status == 200 else r.json()
 
-    old = server.ai.cc.stream, server.ai.cc.require_ready
-    server.ai.cc.stream, server.ai.cc.require_ready = fake_stream, lambda path="": "claude"
+    old = ai.cc_engine.stream, ai.cc_engine.require_ready
+    ai.cc_engine.stream, ai.cc_engine.require_ready = fake_stream, lambda path="": "claude"
     try:
         assert "질문" in ask("  ", 400)["error"]
         answer["text"] = "첫째 [[P1:s2]] 둘째 [[ P1:s4 , P2:s99 ]] [[P9:s2]] 셋째 [P2:s2] 끝 [[s2]]"
@@ -1981,17 +1975,17 @@ def multi_chats():
             made.append(paper["id"])
             storage.save_summary(paper["id"], "m", {"markdown": "## 한 줄 요약\n- 만듦", "citations": []})
 
-        olds = server.ai.run_summary, server.ai.ensure_ready
-        server.ai.run_summary, server.ai.ensure_ready = fake_summary, lambda s: None
+        olds = ai.summary.run_summary, ai.client.ensure_ready
+        ai.summary.run_summary, ai.client.ensure_ready = fake_summary, lambda s: None
 
         async def batch():
-            job = server.jobs.jobs[(await server.make_summaries({"ids": [wave, beam]}))["job"]["id"]]
+            job = server.state.jobs.jobs[(await server.routes.summaries.make_summaries({"ids": [wave, beam]}))["job"]["id"]]
             await job.task
 
         try:
             asyncio.run(batch())
         finally:
-            server.ai.run_summary, server.ai.ensure_ready = olds
+            ai.summary.run_summary, ai.client.ensure_ready = olds
         assert made == [beam], made  # 요약이 이미 있는 논문은 건너뛴다
 
         # 지우기
@@ -1999,13 +1993,13 @@ def multi_chats():
         assert c.get(f"/api/chats/{cid}", headers={"host": LOCAL}).status_code == 404
         assert st.q("SELECT COUNT(*) n FROM chat_messages WHERE chat_id=?", (cid,))[0]["n"] == 0
     finally:
-        server.ai.cc.stream, server.ai.cc.require_ready = old
+        ai.cc_engine.stream, ai.cc_engine.require_ready = old
 
 
 def chat_retry():
     # 여러 논문 대화의 '다시 보내기'(retry): 마지막 둘이 같은 질문과 실패한 답이면 그 둘을 지우고 다시 묻는다. 아니면 아무것도 지우지 않는다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
@@ -2026,8 +2020,8 @@ def chat_retry():
         assert r.status_code == 200, r.text
         return [(m["role"], m["content"], bool(m["payload"].get("error"))) for m in c.get(f"/api/chats/{cid}", headers={"host": LOCAL}).json()["messages"]]
 
-    old = server.ai.cc.stream, server.ai.cc.require_ready
-    server.ai.cc.stream, server.ai.cc.require_ready = fake_stream, lambda path="": "claude"
+    old = ai.cc_engine.stream, ai.cc_engine.require_ready
+    ai.cc_engine.stream, ai.cc_engine.require_ready = fake_stream, lambda path="": "claude"
     try:
         m = ask("첫 질문")
         assert [(r, e) for r, _, e in m] == [("user", False), ("assistant", True)], m
@@ -2041,7 +2035,7 @@ def chat_retry():
         assert len(ask("다른 질문", retry=True)) == 8  # 마지막 답이 실패가 아니면 지우지 않는다
         assert c.get("/api/chats", headers={"host": LOCAL}).json()["chats"][0]["questions"] == 4
     finally:
-        server.ai.cc.stream, server.ai.cc.require_ready = old
+        ai.cc_engine.stream, ai.cc_engine.require_ready = old
         c.delete(f"/api/chats/{cid}", headers=h)
 
 
@@ -2052,19 +2046,19 @@ def card_history():
 
     msgs = [msg(1, "user", "Q1"), msg(2, "assistant"), msg(3, "user", "Q3"), msg(4, "assistant"), msg(5, "user", "Q5"), msg(6, "assistant")]
     fake = types.SimpleNamespace(get_messages=lambda pid, limit=24: msgs[-limit:])
-    ai = server.ai
-    assert ai._history_ids({}) is None and ai._history_ids({"historyIds": [1, "x", 3]}) == {1, 3}
-    both = ai._cc_history_text(fake, "p")
+    from paperlens import ai
+    assert ai.questions._history_ids({}) is None and ai.questions._history_ids({"historyIds": [1, "x", 3]}) == {1, 3}
+    both = ai.questions._cc_history_text(fake, "p")
     assert "Q1" in both and "Q3" in both and "Q5" in both, both
-    only = ai._cc_history_text(fake, "p", only={1, 5})
+    only = ai.questions._cc_history_text(fake, "p", only={1, 5})
     assert "Q1" in only and "Q5" in only and "Q3" not in only and "답4" not in only, only
-    assert ai._cc_history_text(fake, "p", only=set()) == ""
+    assert ai.questions._cc_history_text(fake, "p", only=set()) == ""
 
 
 def answer_quote():
     # AI 답에서 고른 글을 인용해 다시 묻기: 서버가 다듬고(어떤 질문의 답인지 붙임) 질문 글·앞 대화에 들어간다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     d = pymupdf.open()
     d.new_page().insert_text((72, 72), "Quote test paper", fontsize=11)
     pid = st.add_paper(d.tobytes(), "q.pdf")[0]["id"]
@@ -2076,7 +2070,7 @@ def answer_quote():
     u2 = st.add_message(pid, "user", "explain", "sel", {"question": "", "selection": {"text": "the modal density"}})
     a2 = st.add_message(pid, "assistant", "explain", "설명", {})
     oa = st.add_message(other, "assistant", "ask", "다른 논문 답", {})
-    aq = server._answer_quote
+    aq = server.routes.ask._answer_quote
     assert aq(pid, None) is None and aq(pid, {"text": "  "}) is None and aq(pid, "x") is None
     q = aq(pid, {"text": " 답은 12개 ", "msg": a1})
     assert q == {"text": "답은 12개", "msg": a1, "asked": "모드 수는 몇 개?"}, q
@@ -2086,35 +2080,35 @@ def answer_quote():
     assert aq(pid, {"text": "x", "msg": oa}) == {"text": "x", "msg": None, "asked": ""}  # 다른 논문의 답
     assert aq(pid, {"text": "x", "msg": True})["msg"] is None and len(aq(pid, {"text": "가" * 5000})["text"]) == 4000
     # 질문 글: 인용 블록이 [질문] 앞에
-    ai = server.ai
-    _c, text = ai.build_user_turn("ask", {"question": "왜?", "answerQuote": aq(pid, {"text": "답은 12개", "msg": a1})}, "", "", None)
+    from paperlens import ai
+    _c, text = ai.questions.build_user_turn("ask", {"question": "왜?", "answerQuote": aq(pid, {"text": "답은 12개", "msg": a1})}, "", "", None)
     assert "[인용한 앞 답변 부분] (앞 질문 '모드 수는 몇 개?'에 대한 답에서)" in text and text.index("답은 12개") < text.index("[질문] 왜?"), text
-    assert "[인용한" not in ai.build_user_turn("ask", {"question": "왜?", "answerQuote": None}, "", "", None)[1]
+    assert "[인용한" not in ai.questions.build_user_turn("ask", {"question": "왜?", "answerQuote": None}, "", "", None)[1]
     # 앞 대화(구독 방식): 인용한 질문은 인용한 글과 함께
     msgs = [
         {"id": 1, "role": "user", "action": "ask", "content": "왜?", "payload": {"question": "왜?", "answerQuote": {"text": "답은 12개", "msg": 9}}},
         {"id": 2, "role": "assistant", "action": "ask", "content": "그 까닭은…", "payload": {}},
     ]
-    h = ai._cc_history_text(types.SimpleNamespace(get_messages=lambda pid, limit=24: msgs), "p")
+    h = ai.questions._cc_history_text(types.SimpleNamespace(get_messages=lambda pid, limit=24: msgs), "p")
     assert "앞 답변 중 '답은 12개' 부분을 인용) 왜?" in h, h
-    assert "[인용한 앞 답변 부분]" in server.ai.prompts.QA_CC_SYSTEM
+    assert "[인용한 앞 답변 부분]" in ai.prompts.QA_CC_SYSTEM
 
 
 def note_figures():
     # 노트의 그림(crop fit): 변에 걸친 그림은 넓히고, 조금 걸친 남의 글 줄은 빼고, 깨끗한 영역은 그대로. 돌린 쪽은 보이는 방향으로
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     d = pymupdf.open()
     p = d.new_page(width=400, height=400)
     p.draw_rect(pymupdf.Rect(100, 100, 300, 200), color=(0, 0, 0), width=2)  # 그림: 100~300
     p.draw_line((110, 150), (290, 150), color=(0, 0, 0), width=2)
     p.insert_text((100, 84), "a line of body text above", fontsize=10)  # 글 줄: 약 76~86
     p.draw_rect(pymupdf.Rect(120, 240, 180, 270), color=(1, 0, 0), fill=(1, 0, 0))
-    r = server._uncut(p, pymupdf.Rect(96, 96, 250, 204))
+    r = server.crops._uncut(p, pymupdf.Rect(96, 96, 250, 204))
     assert r.x1 > 300 and r.x1 < 310 and (r.x0, r.y0, r.y1) == (96, 96, 204), r  # 오른쪽이 잘린 그림
-    r = server._uncut(p, pymupdf.Rect(96, 80, 304, 204))
+    r = server.crops._uncut(p, pymupdf.Rect(96, 80, 304, 204))
     assert 83 < r.y0 < 100 and (r.x0, r.x1, r.y1) == (96, 304, 204), r  # 걸친 윗글은 뺌
-    assert tuple(server._uncut(p, pymupdf.Rect(96, 96, 304, 204))) == (96, 96, 304, 204)
+    assert tuple(server.crops._uncut(p, pymupdf.Rect(96, 96, 304, 204))) == (96, 96, 304, 204)
     c = TestClient(server.app)
     for rot in (0, 90, 180, 270):
         p.set_rotation(rot)
@@ -2129,7 +2123,7 @@ def note_figures():
             pix = pymupdf.Pixmap(res.content)
             assert pix.pixel(pix.width // 2, pix.height // 2)[:3] == (255, 0, 0), (rot, fit)
             assert want[0] - 2 <= pix.width <= want[0] + 12 and want[1] - 2 <= pix.height <= want[1] + 12, (rot, fit, pix.width, pix.height)
-        server._docs.drop(pid)
+        server.crops._docs.drop(pid)
 
 
 def sample_crop():
@@ -2138,7 +2132,7 @@ def sample_crop():
     d.new_page(width=400, height=400).draw_rect(pymupdf.Rect(100, 100, 300, 200), color=(1, 0, 0), fill=(1, 0, 0))
     fake = Path(tempfile.mkdtemp()) / "kan.pdf"
     d.save(fake)
-    old, server.SAMPLE_PDF = server.SAMPLE_PDF, fake
+    old, server.crops.SAMPLE_PDF = server.crops.SAMPLE_PDF, fake
     try:
         c = TestClient(server.app)
         q = {"page": 1, "x0": 0.3, "y0": 0.3, "x1": 0.7, "y1": 0.45, "dpi": 72}
@@ -2146,29 +2140,28 @@ def sample_crop():
         assert res.status_code == 200, res.text
         pix = pymupdf.Pixmap(res.content)
         assert pix.pixel(pix.width // 2, pix.height // 2)[:3] == (255, 0, 0)
-        assert not (server.config.DATA_DIR / "papers" / "sample").exists()
+        assert not (config.DATA_DIR / "papers" / "sample").exists()
         assert c.get("/api/papers/samples/crop", params=q, headers={"host": LOCAL}).status_code == 404
         assert c.get("/api/papers/sample/pdf", headers={"host": LOCAL}).status_code == 404
     finally:
-        server.SAMPLE_PDF = old
-        server._docs.drop("sample")
+        server.crops.SAMPLE_PDF = old
+        server.crops._docs.drop("sample")
 
 
 def table_over_figure():
     # 표 영역이 밑의 그림까지 덮음(Bayesian NVH metamodels … 13쪽: Table 2 + Figure 10): 표 줄 아래 넓은 틈의 선·점부터는 그림
-    pa = server.pdf_analyze
-    ln = lambda y, t, x0, x1, size=10: pa.Line(bbox=(x0, y, x1, y + size), spans=[pa.Span(text=t, font="f", size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
+    ln = lambda y, t, x0, x1, size=10: common.Line(bbox=(x0, y, x1, y + size), spans=[common.Span(text=t, font="f", size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
     cells = lambda y, a, b: [ln(y, a, 153, 200), ln(y, b, 250, 283)]  # noqa: E731
     table = cells(357, "Model", "LOO") + cells(376, "Gaussians", "-1259.2") + cells(390, "Polynomials", "-1367.6")
     plot = [ln(460, "0.7", 330, 339, 6), ln(570, "(a) BM1", 163, 199), ln(570, "(b) BM2", 398, 434)]
-    cap = pa.Box(page=1, bbox=(197, 591, 400, 603), cls="caption", lines=[ln(591, "Figure 10: The diagnostics from PSIS-LOO-CV", 197, 400)])
+    cap = common.Box(page=1, bbox=(197, 591, 400, 603), cls="caption", lines=[ln(591, "Figure 10: The diagnostics from PSIS-LOO-CV", 197, 400)])
     rules = [(148, 354, 449, 354.4), (148, 405, 449, 405.4)]  # 표의 가로줄
     axes = [(96, 428, 266, 563), (341, 428, 505, 563), (120, 500, 123, 503)]
 
     def run(lines, drawings, caption=cap):
-        box = pa.Box(page=1, bbox=(148.0, 357.0, 449.0, 579.0), cls="table", lines=list(lines), raw=list(lines))
-        pr = pa.PageRaw(0, 595, 842, 0, [box, caption], [], [], 0, 0, True, 0, drawings=drawings)
-        pa._split_table_over_figure([pr])
+        box = common.Box(page=1, bbox=(148.0, 357.0, 449.0, 579.0), cls="table", lines=list(lines), raw=list(lines))
+        pr = common.PageRaw(0, 595, 842, 0, [box, caption], [], [], 0, 0, True, 0, drawings=drawings)
+        figures._split_table_over_figure([pr])
         return pr.boxes
 
     got = run(table + plot, rules + axes)
@@ -2176,26 +2169,25 @@ def table_over_figure():
     assert got[0].bbox[3] < 407 and len(got[0].raw) == 6 and [round(v) for v in got[1].bbox] == [96, 428, 505, 580], got
     # 줄 사이에 선 그림이 없는 표(주석이 떨어져 있음), 밑이 그림 캡션이 아닌 표는 그대로
     assert [b.cls for b in run(table + plot, rules)] == ["table", "caption"]
-    other = pa.Box(page=1, bbox=(197, 591, 400, 603), cls="caption", lines=[ln(591, "Table 3: Results of the second study", 197, 400)])
+    other = common.Box(page=1, bbox=(197, 591, 400, 603), cls="caption", lines=[ln(591, "Table 3: Results of the second study", 197, 400)])
     assert [b.cls for b in run(table + plot, rules + axes, other)] == ["table", "caption"]
 
 
 def figure_labels():
     # 그림 속 이름표·범례가 글·제목으로 잡힌 쪽(Uncertainty optimization … Fig. 9·11): 그림 캡션 위로 이어지는 '본문과 크기가 다른 짧은 글'은
     # 그 너머에 그림 블록이 있거나 쪽 맨 위까지 그림뿐이면 그림이다. 그림 블록은 그 글과 닿은 선 그림까지 넓힌다. 본문 크기 글은 그대로
-    pa = server.pdf_analyze
 
     def bx(kind, bbox, size=0.0, text="", rows=1):
         x0, y0, x1, y1 = bbox
         h = (y1 - y0) / rows
-        lines = [pa.Line(bbox=(x0, y0 + i * h, x1, y0 + (i + 1) * h), spans=[pa.Span(text=text, font="f", size=size, flags=0, bbox=(x0, y0 + i * h, x1, y0 + (i + 1) * h), origin=(x0, y0 + (i + 1) * h))]) for i in range(rows)]
-        b = pa.Box(page=2, bbox=bbox, cls="text", lines=lines if text else [])
+        lines = [common.Line(bbox=(x0, y0 + i * h, x1, y0 + (i + 1) * h), spans=[common.Span(text=text, font="f", size=size, flags=0, bbox=(x0, y0 + i * h, x1, y0 + (i + 1) * h), origin=(x0, y0 + (i + 1) * h))]) for i in range(rows)]
+        b = common.Box(page=2, bbox=bbox, cls="text", lines=lines if text else [])
         b.kind, b._plain, b._fs = kind, text, {"size": size}
         return b
 
     def run(boxes, drawings=()):
-        pr = pa.PageRaw(1, 544, 743, 0, list(boxes), [], [], 0, 0, True, 0, drawings=list(drawings))
-        pa._figure_labels([pr], 8.0)
+        pr = common.PageRaw(1, 544, 743, 0, list(boxes), [], [], 0, 0, True, 0, drawings=list(drawings))
+        figures._figure_labels([pr], 8.0)
         return [b.kind for b in pr.boxes]  # 그림 글이 된 블록은 그림 블록에 합쳐져 따로 남지 않는다
 
     head = bx("header", (39, 35, 507, 41), 7, "Mechanical Systems and Signal Processing")
@@ -2223,8 +2215,8 @@ def figure_labels():
 
 def marks_and_notes():
     # 형광펜(원문 PDF의 네모·번역 글의 조각)·포스트잇 메모·노트: 저장·고치기·지우기, 다시 분석하면 문단 번호를 고치고, 논문을 지우면 함께 지운다
-    server.config.ensure_dirs()
-    server.storage = st = server.Storage()
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
     c = TestClient(server.app)
     h = {"host": LOCAL, "x-paperlens": "1"}
     d = pymupdf.open()
@@ -2386,12 +2378,14 @@ def quiet_disconnect():
 
 def quoted_citations():
     """요약의 근거 표시 [[s12:"옮긴 글"]]: 서버 정리·여러 논문 대화 자료·엑셀 쪽 번호가 옮긴 글을 견딘다"""
-    from paperlens import ai, chats, xlsx_export
+    from paperlens import ai
+    from paperlens.export import xlsx_export
+    from paperlens.library import chats
 
     t = '맞다 [[s12:"the mass matrix, lumped", s99:"x y", s3]] 그리고 [[s4]] 끝 [[s7：“curly quote”]]'
-    md = ai.normalize_markers(t, {"s12", "s3", "s4", "s7"})
+    md = ai.texts.normalize_markers(t, {"s12", "s3", "s4", "s7"})
     assert md == '맞다 [[s12:"the mass matrix, lumped",s3]] 그리고 [[s4]] 끝 [[s7:"curly quote"]]', md
-    assert ai.strip_seg_markers(md) == "맞다  그리고  끝 ", ai.strip_seg_markers(md)
+    assert ai.texts.strip_seg_markers(md) == "맞다  그리고  끝 ", ai.texts.strip_seg_markers(md)
     assert chats.summary_for_prompt({"markdown": md}) == "맞다 [s12, s3] 그리고 [s4] 끝 [s7]"
     pages = {"s12": 2, "s3": 5, "s4": 7, "s7": 9}
     assert xlsx_export._MARK_RE.sub(lambda m: xlsx_export._pages_text(m.group(1), pages, []), md) == "맞다 (p.2, p.5) 그리고 (p.7) 끝 (p.9)"
@@ -2399,12 +2393,11 @@ def quoted_citations():
 
 def layout_repairs():
     """레이아웃 모델이 어긋나게 잡은 영역을 분석기가 바로잡는 규칙들(19판). 수치는 'Prediction of road noise …' 4~5·11쪽에서 딴 것"""
-    pa = server.pdf_analyze
-    sp = lambda t, x0, y0, x1, y1, size=8.0, font="CharisSIL": pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, y1 - 3))  # noqa: E731
-    ln = lambda t, x0, y0, x1, y1, **k: pa.Line(bbox=(x0, y0, x1, y1), spans=[sp(t, x0, y0, x1, y1, **k)])  # noqa: E731
-    box = lambda cls, x0, y0, x1, y1, *lines: pa.Box(page=1, bbox=(x0, y0, x1, y1), cls=cls, lines=list(lines))  # noqa: E731
-    page = lambda *boxes: pa.PageRaw(0, 595, 794, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
-    texts = lambda b: [pa._line_text(l) for l in b.lines]  # noqa: E731
+    sp = lambda t, x0, y0, x1, y1, size=8.0, font="CharisSIL": common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, y1 - 3))  # noqa: E731
+    ln = lambda t, x0, y0, x1, y1, **k: common.Line(bbox=(x0, y0, x1, y1), spans=[sp(t, x0, y0, x1, y1, **k)])  # noqa: E731
+    box = lambda cls, x0, y0, x1, y1, *lines: common.Box(page=1, bbox=(x0, y0, x1, y1), cls=cls, lines=list(lines))  # noqa: E731
+    page = lambda *boxes: common.PageRaw(0, 595, 794, 0, list(boxes), [], [], 0, 0, True, 0)  # noqa: E731
+    texts = lambda b: [common._line_text(l) for l in b.lines]  # noqa: E731
 
     # 1) 어느 영역에도 반 넘게 들지 못한 조각: 큰 괄호 '('는 걸친 수식 영역에, 식 번호 '(4)'는 같은 높이의 수식에. 낱말은 그대로 남는다
     para = box("text", 37.6, 569.3, 288.7, 598.4, ln("The blocked force of the in situ cases can be derived as", 37.6, 588.8, 235, 601.8))
@@ -2412,132 +2405,132 @@ def layout_repairs():
     eq4 = box("formula", 37, 547.7, 80, 557.8, ln("u = H f,", 37.6, 545.4, 80, 561.2))
     paren, num, word = ln("(", 56.2, 603.9, 58.2, 611.1, font="TeX_CM_Maths_Extension"), ln("(4) ", 278.2, 545.9, 291, 559), ln("as", 315, 300, 323, 313)
     boxes = [para, eq5, eq4]
-    assert pa._place_fragments([paren, num, word], boxes, 595) == [word]
+    assert columns._place_fragments([paren, num, word], boxes, 595) == [word]
     assert "(" in texts(eq5) and "(4)" in texts(eq4) and len(para.lines) == 1, (texts(eq5), texts(eq4))
     # 2) 번호만 든 영역(머리말로 잡힌 것도)은 같은 높이 왼쪽 식에 합친다. 사이에 다른 글 영역이 있으면(옆 단) 합치지 않는다
     f, n = box("formula", 62, 53, 181, 68, ln("θ = argmin L", 62.9, 48, 180, 63.7)), box("page-header", 490.3, 54.5, 505.2, 61.3, ln("(15)", 490.3, 50.7, 505.2, 63.7))
     boxes = [f, n]
-    pa._join_formula_numbers(boxes, 544)
+    columns._join_formula_numbers(boxes, 544)
     assert boxes == [f] and texts(f) == ["θ = argmin L", "(15)"] and f.bbox[2] == 505.2
     f, mid, n = box("formula", 38, 100, 200, 112, ln("a = b", 38, 100, 200, 112)), box("text", 307, 95, 480, 115, ln("some text of the other column", 307, 100, 480, 112)), box("formula", 540, 100, 560, 112, ln("(7)", 540, 100, 560, 112))
     boxes = [f, mid, n]
-    pa._join_formula_numbers(boxes, 595)
+    columns._join_formula_numbers(boxes, 595)
     assert len(boxes) == 3
     # 식이 글 영역의 한 줄로 잡혔으면 그 글 영역에 번호를 넣는다 → 그 행이 번호 붙은 식으로 떼어진다(본문 글꼴로 짠 식도)
     t = box("text", 37.6, 466, 364, 509, ln("the accelerance of each part and the force of the source as", 37.6, 478.6, 291, 493.2), ln("f = (H + H) H f.", 37.6, 493.6, 128.6, 510.3))
     n = box("formula", 539.6, 500, 560, 506.9, ln("(A.6) ", 539.6, 496.2, 560, 509.3))
     pr = page(t, n)
-    pa._join_formula_numbers(pr.boxes, 595)
+    columns._join_formula_numbers(pr.boxes, 595)
     assert pr.boxes == [t] and "(A.6)" in texts(t)
-    pa._split_text_display_math([pr])
+    formulas._split_text_display_math([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("text", 1), ("formula", 2)], pr.boxes
     # 3) 두 단 읽기 순서: 왼쪽 단 맨 아래 문단이 오른쪽 단 뒤로 밀린 것을 앞으로
     para = lambda x0, y, first, last: box("text", x0, y, x0 + 253, y + 34, ln(first, x0, y, x0 + 253, y + 10), ln("middle line of the paragraph", x0, y + 12, x0 + 253, y + 22), ln(last, x0, y + 24, x0 + 200, y + 34))  # noqa: E731
     l1, r1, l2 = para(38, 100, "The first paragraph", "ends here."), para(307, 100, "the system is modified", "is essential."), para(38, 715, "Predicting the response when", "the stiffness of")
     boxes = [l1, r1, l2]
-    pa._fix_column_order(boxes, 595)
+    columns._fix_column_order(boxes, 595)
     assert boxes == [l1, l2, r1]
     # 두 단에 걸친 그림은 글의 흐름을 가르지 않는다(왼쪽 단을 그림 위아래로 다 읽고 오른쪽 단으로). 두 단에 걸친 '글'은 띠를 가른다
     a, b_, c, d = para(38, 100, "Left top", "ends here."), para(307, 100, "Right top", "ends here."), para(38, 520, "Left bottom", "ends here."), para(307, 520, "Right bottom", "ends here.")
     boxes = [a, b_, box("picture", 60, 300, 540, 500), c, d]
-    pa._fix_column_order(boxes, 595)
+    columns._fix_column_order(boxes, 595)
     assert [x.cls == "picture" or x for x in boxes] == [a, c, True, b_, d]
     wide_text = box("text", 38, 300, 560, 340, ln("A full-width paragraph between the two bands.", 38, 300, 560, 310))
     boxes = [a, b_, wide_text, c, d]
-    pa._fix_column_order(boxes, 595)
+    columns._fix_column_order(boxes, 595)
     assert boxes == [a, b_, wide_text, c, d]
     # 넓은 영역 없이 위아래 두 덩어리로 짜인 쪽(위: 두 단 초록, 아래: 두 단 본문)은 모델의 '왼·오·왼·오'가 맞다: 문장이 그렇게 이어진다
     absl, absr = para(38, 250, "It is essential to include", "based on Latin Hypercube"), para(307, 250, "sampling and it is shown", "of uncertain parameters.")
     head = box("section-header", 38, 469, 120, 482, ln("Introduction", 38, 469, 120, 482))
     intl, intr = para(38, 499, "The acoustic quality", "In fact"), para(307, 486, "it simply ignores the uncertainty", "computational efficiency.")
     boxes = [absl, absr, head, intl, intr]
-    pa._fix_column_order(boxes, 595)
+    columns._fix_column_order(boxes, 595)
     assert boxes == [absl, absr, head, intl, intr]
     # 4) 수식 영역에 든 문단: 마지막 짧은 줄('derived as')까지 글로 떼고, 한 줄 전체가 문장이면 글로 본다
     rows = [ln("Therefore, the FRF of the modified system, which is the relation", 37.6, 211.4, 288.7, 225.9), ln("between the input force and output response of the model, can be", 37.6, 222.5, 291, 235.6), ln("derived as ", 37.6, 232.9, 76.1, 245.9), ln("H = H − H H H.", 37.6, 253.3, 202.4, 267.4), ln("(11) ", 273.7, 253.4, 291, 266.4)]
     three = lambda y: [ln("left or right column body text line", 37.6, y + 12 * i, 291, y + 12 * i + 10) for i in range(3)]  # noqa: E731
     pr = page(box("text", 37.6, 276, 291, 329, *three(276)), box("formula", 37, 211, 292, 269, *rows))
-    pa._split_formula_prose([pr])
+    formulas._split_formula_prose([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("text", 3), ("text", 3), ("formula", 2)], pr.boxes
     one = page(box("formula", 84, 776, 471, 791, ln("for n pseudo-random samples and a variance of the model, the convergence rate of MC is slow.", 84.4, 776.4, 470.8, 790.4)))
-    pa._split_formula_prose([one])
+    formulas._split_formula_prose([one])
     assert one.boxes[0].cls == "text"
     # 첨자로 쓴 이름표(f^int)는 낱말로 세지 않는다
-    assert pa._row_prose_stats([pa.Line(bbox=(0, 0, 50, 10), spans=[sp("f", 0, 0, 5, 10), sp("int", 5, 0, 12, 6, size=5.2), sp("= H u", 14, 0, 50, 10)])])[1] == 0
+    assert prose_rows._row_prose_stats([common.Line(bbox=(0, 0, 50, 10), spans=[sp("f", 0, 0, 5, 10), sp("int", 5, 0, 12, 6, size=5.2), sp("= H u", 14, 0, 50, 10)])])[1] == 0
     # 5) 두 단에 걸쳐 잡힌 수식 영역(왼쪽 단의 식 + 오른쪽 단의 문단)은 단별로 나눈다. 쪽 폭을 다 쓰는 식(문장 없음)은 그대로
     col = [box("text", 38, 60, 291, 96, *[ln("Left column body text line here.", 38, 60 + 12 * i, 291, 70 + 12 * i) for i in range(3)]), box("text", 306.6, 60, 560, 96, *[ln("Right column body text line here.", 306.6, 60 + 12 * i, 560, 70 + 12 * i) for i in range(3)])]
     mixed = [ln("μ = 1 N", 37.6, 647, 99.6, 664), ln("U(x, y),", 73.5, 654, 178.6, 668), ln("One appealing advantage of using the expansion lies on the fact", 318.6, 643, 560, 656), ln("that the statistical moments can be easily derived from them", 306.6, 653.4, 560, 666.5)]
     cross = box("formula", 37, 646, 561, 729, *mixed)
     cross.raw = list(mixed)
     pr = page(*col, cross)
-    pa._split_cross_column([pr])
+    columns._split_cross_column([pr])
     # 나눈 뒤 읽기 순서도 단별로: 왼쪽 글, 왼쪽 식, 오른쪽 글, 오른쪽 (문단이 든) 영역
     assert [(b.cls, len(b.lines), b.bbox[0] < 300) for b in pr.boxes] == [("text", 3, True), ("formula", 2, True), ("text", 3, False), ("formula", 2, False)]
     wide_eq = [ln("a = b + c", 37.6, 647, 200, 664), ln("(12)", 540, 647, 560, 664)]
     w = box("formula", 37, 646, 561, 665, *wide_eq)
     w.raw = list(wide_eq)
     pr = page(*col, w)
-    pa._split_cross_column([pr])
+    columns._split_cross_column([pr])
     assert pr.boxes[2] is w
     # 6) 그림·표 영역에 묻힌 캡션을 떼어 낸다(번역되게)
     fig = box("picture", 358, 651, 506, 659, ln("Fig. 20. Same as Fig. 19 but for the variance.", 358.7, 651.8, 505.5, 658.8, size=7.2))
     tab = box("table", 163.5, 232, 428.7, 332, ln("Table III. Retained substructural mode numbers in the hyper-", 163.5, 232.1, 428.7, 245.9, size=9.5), ln("boloid shell problem.", 255.8, 245, 336.5, 253.7, size=9.5), ln("CMS", 169.5, 267.4, 188.4, 275.6, size=9), ln("Case 1 2", 258.9, 263.7, 421.4, 278.7, size=9))
     pr = page(fig, tab)
-    pa._split_float_captions([pr])
+    figures._split_float_captions([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("caption", 1), ("caption", 2), ("table", 2)] and pr.boxes[2].bbox[1] > 260, pr.boxes
     # 그림·표로 잡힌 번호 붙은 식은 수식으로(모든 행이 식 행일 때만)
     pic = box("picture", 69, 554, 296, 584, ln("l(f) = N Σ |F|(f),", 69, 560, 195, 575), ln("(29)", 279, 562, 295, 574))
     pr = page(pic)
-    pa._split_text_display_math([pr])
+    formulas._split_text_display_math([pr])
     assert pic.cls == "formula"
     # 7) 한 줄이 두 영역으로 갈려 잡힌 것은 잇는다(같은 높이, 바로 이어짐)
     head = box("text", 37.6, 466, 364.5, 493, ln("By applying the compatibility condition, the interface force f", 37.6, 466.4, 364.5, 481.4), ln("the accelerance of each part as", 37.6, 478.6, 214.6, 493.2))
     tail = box("text", 357.7, 470.9, 560, 479, ln("2 can be expressed in terms of the excitation force and", 357.7, 467.3, 560, 481.4))
     boxes = [head, tail]
-    pa._join_row_tails(boxes)
+    columns._join_row_tails(boxes)
     assert boxes == [head] and len(head.lines) == 3 and head.bbox[2] == 560
     # 8) 같은 Mathematical Pi 글꼴이 번호 이름으로 든 엘스비어 PDF: 식 번호 'ð19Þ' → '(19)'
     # (이 글꼴의 숫자는 기호다: '2' = ∈, '1' = ∞. 식 번호의 숫자는 본문 글꼴이라 그대로)
-    assert pa._map_font_chars("ðÞ ¼ þ 2", "AdvP4C4E74") == "() = + ∈" and pa._map_font_chars("@p=@n", "AdvP4C4E51") == "∂p/∂n"
+    assert font_maps._map_font_chars("ðÞ ¼ þ 2", "AdvP4C4E74") == "() = + ∈" and font_maps._map_font_chars("@p=@n", "AdvP4C4E51") == "∂p/∂n"
     # Mathematical Pi 1: 그리스 문자가 영문자 자리에(본문에 'x는 진동수', 'r는 응력'으로 뽑히던 것). 숫자 자리에 연산자가 든 글꼴도
-    assert pa._map_font_chars("r(u) + qx2", "AdvPSMP10") == "σ(φ) + ρω2" and pa._map_font_chars("K 5 2v", "AdvPS586B") == "K = −v"
+    assert font_maps._map_font_chars("r(u) + qx2", "AdvPSMP10") == "σ(φ) + ρω2" and font_maps._map_font_chars("K 5 2v", "AdvPS586B") == "K = −v"
     # 9) 수식 영역 속의 낱말뿐인 행('and', 'where:', 문단의 끝 낱말 'weight.')은 글이다. 함수 이름·변수뿐인 행은 아니다
     row = lambda t, **k: [ln(t, 100, 100, 160, 110, **k)]  # noqa: E731
-    assert pa._pure_words(row("and")) and pa._pure_words(row("where:")) and pa._pure_words(row("weight.")) and pa._pure_words(row("for bilinear elements it becomes"))
-    assert not pa._pure_words(row("max")) and not pa._pure_words(row("x = 2")) and not pa._pure_words(row("Hz")) and not pa._pure_words(row("and", font="CMMI10"))
+    assert prose_rows._pure_words(row("and")) and prose_rows._pure_words(row("where:")) and prose_rows._pure_words(row("weight.")) and prose_rows._pure_words(row("for bilinear elements it becomes"))
+    assert not prose_rows._pure_words(row("max")) and not prose_rows._pure_words(row("x = 2")) and not prose_rows._pure_words(row("Hz")) and not prose_rows._pure_words(row("and", font="CMMI10"))
     f1, mid, f2 = ln("a = b + c", 60, 100, 200, 110), ln("and", 38, 114, 55, 124), ln("d = e + f", 60, 128, 200, 138)
     pr = page(box("formula", 38, 100, 290, 138, f1, mid, f2))
-    pa._split_formula_prose([pr])
+    formulas._split_formula_prose([pr])
     assert [(b.cls, texts(b)) for b in pr.boxes] == [("formula", ["a = b + c"]), ("text", ["and"]), ("formula", ["d = e + f"])]
     # 10) 번호 없이 따로 놓인 식: 문단 영역 안에서 위 문장 줄과 눈에 띄게 떨어진 수식 행은 수식 영역으로 뗀다. 줄 간격대로 이어진 수식 줄은 문단의 줄이다
     mf = "CMMI10"
     words = [ln("where h is the plate thickness and the stiffness is given as", 38, 100, 290, 110), ln("with the usual definition of the matrix entries listed below", 38, 111, 290, 121)]
     pr = page(box("text", 38, 100, 290, 143, *words, ln("κ(ξ) = κ(ξ, ξ, ξ) = [K K + K]", 60, 133, 230, 143, font=mf)))
-    pa._split_text_display_math([pr])
+    formulas._split_text_display_math([pr])
     assert [b.cls for b in pr.boxes] == ["text", "formula"], [b.cls for b in pr.boxes]
     pr = page(box("text", 38, 100, 290, 132, *words, ln("κ(ξ) = κ(ξ, ξ, ξ) = [K K + K]", 38, 122, 230, 132, font=mf)))
-    pa._split_text_display_math([pr])
+    formulas._split_text_display_math([pr])
     assert [b.cls for b in pr.boxes] == ["text"]
     # 11) 한 영역에 묶인 두 문단은 첫 줄 들여쓰기로 나눈다(앞 줄이 문장 부호로 짧게 끝날 때만: '… is given by' 아래 들여 놓인 줄은 아니다)
     two = box("text", 38, 100, 290, 144, ln("The first paragraph fills the whole line of the column here", 38, 100, 290, 110), ln("and ends early.", 38, 111, 110, 121), ln("A second paragraph starts with an indented first line and", 50, 122, 290, 132), ln("continues to the left edge of the column.", 38, 133, 220, 143))
-    assert [len(b.lines) for b in pa._indent_paragraphs(two, ended=True)] == [2, 2]
+    assert [len(b.lines) for b in paragraphs._indent_paragraphs(two, ended=True)] == [2, 2]
     two.lines[1] = ln("is given by", 38, 111, 110, 121)
-    assert len(pa._indent_paragraphs(two, ended=True)) == 1
+    assert len(paragraphs._indent_paragraphs(two, ended=True)) == 1
     # 12) 그림 이미지 위에 얹힌 글(흐름도 상자의 글)은 그림 글자다. 쪽 글자 대부분이 이미지 안에 있는 스캔한 쪽은 그대로
     label = box("text", 150, 120, 380, 132, ln("Selection of design parameters through the transfer path", 150, 120, 380, 132))
     body = [box("text", 38, 520 + 12 * i, 560, 530 + 12 * i, ln("An ordinary body sentence of the paper that is long enough to count here.", 38, 520 + 12 * i, 560, 530 + 12 * i)) for i in range(6)]
-    pr = pa.PageRaw(0, 595, 794, 0, [label, *body], [l for b in [label, *body] for l in b.lines], [(100, 60, 450, 500)], 0, 0, True, 0)
-    pa._image_labels([pr])
+    pr = common.PageRaw(0, 595, 794, 0, [label, *body], [l for b in [label, *body] for l in b.lines], [(100, 60, 450, 500)], 0, 0, True, 0)
+    figures._image_labels([pr])
     assert label.cls == "picture" and all(b.cls == "text" for b in body)
     scan = box("text", 150, 120, 380, 132, ln("Selection of design parameters through the transfer path", 150, 120, 380, 132))
-    pr = pa.PageRaw(0, 595, 794, 0, [scan], scan.lines, [(100, 60, 450, 500)], 0, 0, True, 0)
-    pa._image_labels([pr])
+    pr = common.PageRaw(0, 595, 794, 0, [scan], scan.lines, [(100, 60, 450, 500)], 0, 0, True, 0)
+    figures._image_labels([pr])
     assert scan.cls == "text"
     # 13) 식 번호와 문장이 함께 든 '표'는 본문이다(식 행만 수식으로 뗀다)
     rows = [ln("where p is a vector of the operational response predictions of the model and", 38, 300 + 12 * i, 560, 310 + 12 * i) for i in range(3)]
-    eq = pa.Line(bbox=(200, 260, 560, 272), spans=[sp("p = H f", 200, 260, 260, 272, font="CMMI10"), sp("(37)", 540, 260, 560, 272)])
+    eq = common.Line(bbox=(200, 260, 560, 272), spans=[sp("p = H f", 200, 260, 260, 272, font="CMMI10"), sp("(37)", 540, 260, 560, 272)])
     pr = page(box("table", 38, 260, 560, 340, eq, *rows))
-    pa._split_text_display_math([pr])
+    formulas._split_text_display_math([pr])
     assert [b.cls for b in pr.boxes] == ["formula", "text"], [b.cls for b in pr.boxes]
     # 14) AIP의 Mathematical Pi: 글자 정보 없는 기호(제어 문자)는 글꼴 인코딩 표의 글리프 이름으로 읽는다(번호는 부분 글꼴마다 다르다:
     # 6505의 MathematicalPi-One에서 1은 π, 2는 ω). Elsevier의 Adv… 글꼴 제어 문자는 □ 그대로
@@ -2548,7 +2541,7 @@ def layout_repairs():
     fx = doc.get_new_xref()
     doc.update_object(fx, f"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+MathematicalPi-One /Encoding {enc} 0 R >>")
     doc.xref_set_key(pg.xref, "Resources", f"<< /Font << /F9 {fx} 0 R >> >>")
-    assert pa._named_glyphs(pg) == {"MathematicalPi-One": {"\x01": "π", "\x02": "ω", "\x03": "(", "\x04": "̲"}}, pa._named_glyphs(pg)
+    assert font_maps._named_glyphs(pg) == {"MathematicalPi-One": {"\x01": "π", "\x02": "ω", "\x03": "(", "\x04": "̲"}}, font_maps._named_glyphs(pg)
     doc.close()
     # TeX 글꼴을 다시 번호 매긴 부분 글꼴: 글리프 이름의 제어 문자 이름이 TeX 자리(/FF = 12 = fi). 이음 글자는 수식 글꼴이 아니면
     # 어느 글꼴이든, 그리스 글자·악센트는 확인한 글꼴(TEX_FONTS)만
@@ -2561,92 +2554,91 @@ def layout_repairs():
         doc.update_object(fx, f"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDE{'FGH'[i]}+{base} /Encoding {enc} 0 R >>")
         fonts.append(f"/F{i} {fx} 0 R")
     doc.xref_set_key(pg.xref, "Resources", f"<< /Font << {' '.join(fonts)} >> >>")
-    assert pa._tex_glyphs(pg) == {"MacmillanRoman": {44: "fl", 58: "fi", 86: "´"}, "OtherRoman": {44: "fl"}}, pa._tex_glyphs(pg)
+    assert font_maps._tex_glyphs(pg) == {"MacmillanRoman": {44: "fl", 58: "fi", 86: "´"}, "OtherRoman": {44: "fl"}}, font_maps._tex_glyphs(pg)
     doc.close()
-    assert "MathematicalPi-One" not in pa.FONT_CHAR_MAPS
-    assert pa._map_font_chars("a \x05 b", "AdvP4C4E59") == "a □ b"
+    assert "MathematicalPi-One" not in font_maps.FONT_CHAR_MAPS
+    assert font_maps._map_font_chars("a \x05 b", "AdvP4C4E59") == "a □ b"
     # 결합 기호만 든 조각은 가로로 더 겹친 옆 글자에 붙인다(행렬 밑줄 M̲, 글자 앞에 찍힌 폭 없는 벡터 화살표 n⃗)
-    mk = lambda t, x0, x1: pa.Span(text=t, font="F", size=10, flags=0, bbox=(x0, 100, x1, 110), origin=(x0, 108), chars=tuple((x0, x1) for _ in t.replace(" ", "")))  # noqa: E731
-    assert [s.text for s in pa._trailing_marks([mk("M", 355.8, 364.1), mk("̲", 358.4, 361.7), mk(" s", 364.7, 368)])] == ["M̲", " s"]
-    assert [s.text for s in pa._trailing_marks([mk("vector", 53.7, 82.6), mk("⃗", 82.6, 82.6), mk("n(", 86.0, 96.3)])] == ["vector", "n⃗("]
+    mk = lambda t, x0, x1: common.Span(text=t, font="F", size=10, flags=0, bbox=(x0, 100, x1, 110), origin=(x0, 108), chars=tuple((x0, x1) for _ in t.replace(" ", "")))  # noqa: E731
+    assert [s.text for s in raw_lines._trailing_marks([mk("M", 355.8, 364.1), mk("̲", 358.4, 361.7), mk(" s", 364.7, 368)])] == ["M̲", " s"]
+    assert [s.text for s in raw_lines._trailing_marks([mk("vector", 53.7, 82.6), mk("⃗", 82.6, 82.6), mk("n(", 86.0, 96.3)])] == ["vector", "n⃗("]
     # 1~2쪽 출판 정보: 접수 이력과 저자 키워드
-    assert pa.HISTORY_RE.search("(Received 25 September 2007; revised 5 February 2008; accepted 8 June 2008)")
-    assert pa.KEYWORDS_LEAD_RE.match("Author keywords: Random systems; Structural dynamics")
-    assert pa.fix_text("Karhunen-Lo□eve, Poincar□e, Sec‚gin, a□b") == "Karhunen-Loeve, Poincare, Seçgin, a□b"
+    assert patterns.HISTORY_RE.search("(Received 25 September 2007; revised 5 February 2008; accepted 8 June 2008)")
+    assert patterns.KEYWORDS_LEAD_RE.match("Author keywords: Random systems; Structural dynamics")
+    assert rich_text.fix_text("Karhunen-Lo□eve, Poincar□e, Sec‚gin, a□b") == "Karhunen-Loeve, Poincare, Seçgin, a□b"
     # 내어쓰기 목록('(2) The …' 다음 줄이 들어감, 마지막 줄까지 오른쪽 끝이 맞음)은 양쪽 정렬(오른쪽 정렬로 보면 번역 줄머리가 들쭉날쭉),
     # 둘째 줄만 들어간 두 줄 제목은 가운데 정렬 그대로
     def lay(kind, xs):
-        lines = [pa.Line(bbox=(x0, 100 + 12 * i, x1, 110 + 12 * i), spans=[pa.Span(text="word " * 8, font="Times", size=10, flags=0, bbox=(x0, 100 + 12 * i, x1, 110 + 12 * i), origin=(x0, 108 + 12 * i))]) for i, (x0, x1) in enumerate(xs)]
-        return pa._block_layout(pa.Box(page=1, bbox=(50, 100, 300, 110 + 12 * len(xs)), cls="text", lines=lines, kind=kind)).get("al")
+        lines = [common.Line(bbox=(x0, 100 + 12 * i, x1, 110 + 12 * i), spans=[common.Span(text="word " * 8, font="Times", size=10, flags=0, bbox=(x0, 100 + 12 * i, x1, 110 + 12 * i), origin=(x0, 108 + 12 * i))]) for i, (x0, x1) in enumerate(xs)]
+        return overlay._block_layout(common.Box(page=1, bbox=(50, 100, 300, 110 + 12 * len(xs)), cls="text", lines=lines, kind=kind)).get("al")
     assert lay("list", [(50, 300)] + [(62, 300)] * 4) == "j"
     assert lay("title", [(50, 300), (80, 270)]) == "c"
     # 같은 자리에서 시작하는 빈 문단과 글 문단: 분석 결과가 같으면 문단 번호도 그대로 짝짓는다(글 문단의 번역이 '이전 번역'이 되던 것)
     st = {"blocks": [{"id": "b1", "page": 1, "bbox": [54, 298, 290, 300]}, {"id": "b2", "page": 1, "bbox": [54, 298, 290, 330]}],
           "segments": [{"id": "s1", "kind": "text", "page": 1, "blocks": ["b1"], "text": ""}, {"id": "s2", "kind": "text", "page": 1, "blocks": ["b2"], "text": "for constant elements"}]}
-    assert pa.segment_mapping(st, st) == {"s1": "s1", "s2": "s2"}
+    assert reanalyze.segment_mapping(st, st) == {"s1": "s1", "s2": "s2"}
     # 본문 글꼴 쉼표(괄호 밖)는 수식을 잇지 않는다('speed of sound c, Y represents'), 괄호 안 쉼표는 잇는다(G(x, y))
-    S = lambda t, f, x0, x1, y0=100, y1=110, oy=108: pa.Span(text=t, font=f, size=10, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, oy))  # noqa: E731
-    assert pa.assemble_line([S("sound", "cmr10", 50, 80), S(" c", "cmmi10", 80, 88), S(",", "cmr10", 88, 91), S(" Y", "cmmi10", 91, 100), S(" ", "cmr10", 100, 104), S("represents", "cmr10", 104, 150)])[0] == "sound <m>c</m>, <m>Y</m> represents"
-    assert pa.assemble_line([S("G(", "cmmi10", 50, 60), S("x", "cmmi10", 60, 66), S(",", "cmr10", 66, 69), S(" y", "cmmi10", 69, 76), S(")", "cmr10", 76, 80), S(" is", "cmr10", 80, 90)])[0] == "<m>G(x, y)</m> is"
+    S = lambda t, f, x0, x1, y0=100, y1=110, oy=108: common.Span(text=t, font=f, size=10, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, oy))  # noqa: E731
+    assert rich_text.assemble_line([S("sound", "cmr10", 50, 80), S(" c", "cmmi10", 80, 88), S(",", "cmr10", 88, 91), S(" Y", "cmmi10", 91, 100), S(" ", "cmr10", 100, 104), S("represents", "cmr10", 104, 150)])[0] == "sound <m>c</m>, <m>Y</m> represents"
+    assert rich_text.assemble_line([S("G(", "cmmi10", 50, 60), S("x", "cmmi10", 60, 66), S(",", "cmr10", 66, 69), S(" y", "cmmi10", 69, 76), S(")", "cmr10", 76, 80), S(" is", "cmr10", 80, 90)])[0] == "<m>G(x, y)</m> is"
     # 글자 위에 얹힌 글자 정보 없는 악센트(□)는 그 글자와 한 수식 조각('where Ã is'가 'Ā A'로 보이던 것)
-    assert pa.assemble_line([S("where", "T", 309.8, 334.4, 529.2, 538.2, 536), S("�", "Adv", 339.2, 344.2, 525.7, 535.7, 533.5), S("A", "T", 337.4, 343.6, 529.2, 538.2, 536), S(" is", "T", 343.6, 355, 529.2, 538.2, 536)])[0] == "where <m>□A</m> is"
+    assert rich_text.assemble_line([S("where", "T", 309.8, 334.4, 529.2, 538.2, 536), S("�", "Adv", 339.2, 344.2, 525.7, 535.7, 533.5), S("A", "T", 337.4, 343.6, 529.2, 538.2, 536), S(" is", "T", 343.6, 355, 529.2, 538.2, 536)])[0] == "where <m>□A</m> is"
     # 앞 낱말 끝과 다음 글자 사이 빈칸에 찍힌 폭 없는 화살표는 다음 글자의 것('if' ⃗ 'y' → 'if y⃗')
-    assert [s.text for s in pa._trailing_marks([mk("if", 364.2, 370.6), mk("⃗", 370.6, 370.6), mk("y", 375.7, 382.3)])] == ["if", "y⃗"]
+    assert [s.text for s in raw_lines._trailing_marks([mk("if", 364.2, 370.6), mk("⃗", 370.6, 370.6), mk("y", 375.7, 382.3)])] == ["if", "y⃗"]
     # 25판: 소프트 하이픈으로 나뉜 낱말, Elsevier Pi·필기체·겹선체 글꼴, 단계 이름표·목록 번호 줄
-    assert pa.fix_text("automotive in­ dustry") == "automotive industry"
-    assert pa._map_font_chars("O", "MIAECC+AdvPi2") == "Ω" and pa._map_font_chars("G", "AdvPi1") == "Γ" and pa._map_font_chars("/", "AdvEls-ent2") == "⟨"
-    assert pa._map_font_chars("U", "ABCDEF+txbsy") == "𝒰" and pa._map_font_chars("R", "TimesMath-LatinOpenFace") == "ℝ" and pa._map_font_chars("{", "txsy") == "{"
-    assert pa.STEP_LABEL_RE.match("Step 2: First set of PCE and coordinate transformation:") and not pa.STEP_LABEL_RE.match("Step 2 shows that")
-    assert all(pa.LIST_ITEM_LINE_RE.match(t) for t in ("1) Calculate a set", "(iv) The dynamic", "(a) simulate", "Plate 2: dimensions", "3. get an"))
-    assert not pa.LIST_ITEM_LINE_RE.match("2020) and the")
-    assert pa.assemble_line([S("entity,", "T", 10, 40), S(" ", "T", 40, 43), S("�", "Adv", 43, 48, 98, 106, 104), S("y", "T", 43, 48), S(" is", "T", 48, 60)])[0] == "entity, <m>□y</m> is"
+    assert rich_text.fix_text("automotive in­ dustry") == "automotive industry"
+    assert font_maps._map_font_chars("O", "MIAECC+AdvPi2") == "Ω" and font_maps._map_font_chars("G", "AdvPi1") == "Γ" and font_maps._map_font_chars("/", "AdvEls-ent2") == "⟨"
+    assert font_maps._map_font_chars("U", "ABCDEF+txbsy") == "𝒰" and font_maps._map_font_chars("R", "TimesMath-LatinOpenFace") == "ℝ" and font_maps._map_font_chars("{", "txsy") == "{"
+    assert patterns.STEP_LABEL_RE.match("Step 2: First set of PCE and coordinate transformation:") and not patterns.STEP_LABEL_RE.match("Step 2 shows that")
+    assert all(patterns.LIST_ITEM_LINE_RE.match(t) for t in ("1) Calculate a set", "(iv) The dynamic", "(a) simulate", "Plate 2: dimensions", "3. get an"))
+    assert not patterns.LIST_ITEM_LINE_RE.match("2020) and the")
+    assert rich_text.assemble_line([S("entity,", "T", 10, 40), S(" ", "T", 40, 43), S("�", "Adv", 43, 48, 98, 106, 104), S("y", "T", 43, 48), S(" is", "T", 48, 60)])[0] == "entity, <m>□y</m> is"
     # 26판: 표준 글리프 이름(Elsevier RMTMI의 /Omega1), CRediT 저자 역할 문단
-    assert pa.AIP_GLYPHS["Omega1"] == "Ω" and pa.AIP_GLYPHS["partialdiff"] == "∂"
-    assert pa.CREDIT_RE.match("Sophie Cram: Writing – review & editing, Visualization") and len(pa.CREDIT_ROLE_RE.findall("Results: Writing a report")) < 2
+    assert font_maps.AIP_GLYPHS["Omega1"] == "Ω" and font_maps.AIP_GLYPHS["partialdiff"] == "∂"
+    assert patterns.CREDIT_RE.match("Sophie Cram: Writing – review & editing, Visualization") and len(patterns.CREDIT_ROLE_RE.findall("Results: Writing a report")) < 2
     # 27판: 위아래 두 식과 그 사이 글 한 줄을 한 수식 영역으로 잡은 것 → 윗식 · 글 · 아랫식(식 앞뒤 문장 조각이 한 문단으로 이어지지 않게)
     eqs = box("formula", 102, 481, 298, 576, ln("argmin Σ (X − Σ x Ψ)^2 . (9)", 102, 481, 297, 516), ln("X = {X, X, …, X}^T (10)", 124, 533, 297, 556), ln("x = {x, x, …, x}^T (11)", 138, 559, 297, 575))
     intro = box("text", 72, 522, 204, 532, ln("Introducing the vector notations", 72, 519.4, 203.7, 532.9))
     pr = page(eqs, intro)
-    pa._split_formula_at_text([pr])
+    formulas._split_formula_at_text([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("formula", 1), ("text", 1), ("formula", 2)], pr.boxes
     # 27판: 두 단에 걸친 수식 영역도 양쪽에 저마다 식 번호가 있으면 단별로 나눈다(왼쪽 식 (28)과 오른쪽 식 (34))
     two = [ln("P(h | f) = N(K h, K)", 70, 647, 240, 664), ln("(28)", 276, 647, 291, 664), ln("K = [cov + σ I]", 318, 650, 500, 664), ln("(34)", 540, 650, 560, 664)]
     tw = box("formula", 69, 646, 561, 665, *two)
     tw.raw = list(two)
     pr = page(*col, tw)
-    pa._split_cross_column([pr])
+    columns._split_cross_column([pr])
     assert [(b.cls, b.bbox[0] < 300) for b in pr.boxes if b.cls == "formula"] == [("formula", True), ("formula", False)], pr.boxes
     # 28판: 여는 괄호로 끝난 수식 뒤의 짧은 글자와 닫는 괄호는 수식 안으로(σ(f)), 큰 괄호 + 작은 첨자 줄(']ᵀ')은 괄호 줄,
     # 홀로 선 악센트는 수식, Elsevier 악센트 글꼴의 제어 코드, 수식 옆에 선으로 그린 꺾쇠는 수식 그림에
-    assert pa._absorb_brackets("deviation, <m>σ(</m> f), both") == "deviation, <m>σ(f)</m>, both"
-    assert pa._absorb_brackets("see <m>x (</m>Fig. 2)") == "see <m>x</m> (Fig. 2)"  # (45판: 빈칸 뒤 짝 없는 여는 괄호는 밖으로)
-    big = pa.Line(bbox=(139.7, 557.7, 149.9, 572.9), spans=[sp("]", 139.7, 557.7, 144.8, 572.9, size=11), sp("T", 144.8, 563.3, 149.9, 570.4, size=7.7)])
-    assert pa._bracket_line(big) and not pa._bracket_line(pa.Line(bbox=(0, 0, 9, 9), spans=[sp("(x", 0, 0, 9, 9)]))
-    assert pa._map_font_chars("", "AdvP4C4E59") == "´" and pa.fix_text("Poincar´e and Lo`eve") == "Poincaré and Loève"
+    assert rich_text._absorb_brackets("deviation, <m>σ(</m> f), both") == "deviation, <m>σ(f)</m>, both"
+    assert rich_text._absorb_brackets("see <m>x (</m>Fig. 2)") == "see <m>x</m> (Fig. 2)"  # (45판: 빈칸 뒤 짝 없는 여는 괄호는 밖으로)
+    big = common.Line(bbox=(139.7, 557.7, 149.9, 572.9), spans=[sp("]", 139.7, 557.7, 144.8, 572.9, size=11), sp("T", 144.8, 563.3, 149.9, 570.4, size=7.7)])
+    assert line_order._bracket_line(big) and not line_order._bracket_line(common.Line(bbox=(0, 0, 9, 9), spans=[sp("(x", 0, 0, 9, 9)]))
+    assert font_maps._map_font_chars("", "AdvP4C4E59") == "´" and rich_text.fix_text("Poincar´e and Lo`eve") == "Poincaré and Loève"
     mb = [[318.5, 671.0, 345.2, 687.2, 679.3, 10.0]]
     bx_ = types.SimpleNamespace(page=4, _math=mb, _words=None)
-    pa._grow_math_to_drawings([bx_], {4: [(315.0, 673.6, 317.7, 680.8), (315.0, 680.8, 317.7, 688.1), (345.7, 673.6, 348.4, 680.8), (50.9, 615.1, 300.1, 761.8)]})
+    rich_text._grow_math_to_drawings([bx_], {4: [(315.0, 673.6, 317.7, 680.8), (315.0, 680.8, 317.7, 688.1), (345.7, 673.6, 348.4, 680.8), (50.9, 615.1, 300.1, 761.8)]})
     assert mb[0][0] == 315.0 and mb[0][2] == 348.4, mb
     # 위아래로 쌓인 첨자(Φ_det^(i))는 아래첨자 묶음 다음에 위첨자 묶음
     phi = [sp("Φ", 94.3, 614.5, 101.6, 626.1, size=9.5), sp("(i", 101.6, 614.5, 106.2, 621.1, size=6.6), sp("det", 101.8, 622.0, 111.5, 629.0, size=6.6), sp(")", 106.2, 614.5, 108.6, 621.1, size=6.6)]
-    rich_, _pl = pa.assemble_line([sp("Let us note the mode", 10, 615, 90, 626.1, size=9.5), sp(" ", 90, 615, 94.3, 626.1, size=9.5)] + phi + [sp(" is also an eigenvector", 108.6, 615, 200, 626.1, size=9.5)])
+    rich_, _pl = rich_text.assemble_line([sp("Let us note the mode", 10, 615, 90, 626.1, size=9.5), sp(" ", 90, 615, 94.3, 626.1, size=9.5)] + phi + [sp(" is also an eigenvector", 108.6, 615, 200, 626.1, size=9.5)])
     assert "Φ<sub>det</sub><sup>(i)</sup>" in rich_, rich_
     # 29판: 본문 줄 속 굵은 한 글자 변수는 원문 그림 자리로(제목처럼 굵은 줄은 아님), 확장 글꼴의 큰 괄호만 수식(본문 글꼴의 인용 괄호는 아님)
-    body_sp = lambda t, x0, x1, font="NimbusRomNo9L-Regu", flags=4: pa.Span(text=t, font=font, size=10, flags=flags, bbox=(x0, 100, x1, 110), origin=(x0, 108))  # noqa: E731
+    body_sp = lambda t, x0, x1, font="NimbusRomNo9L-Regu", flags=4: common.Span(text=t, font=font, size=10, flags=flags, bbox=(x0, 100, x1, 110), origin=(x0, 108))  # noqa: E731
     line_ = [body_sp("respectively,", 10, 60), body_sp(" ", 60, 63), body_sp("R", 63, 70, "NimbusRomNo9L-MediItal", 22), body_sp(" is the coupling matrix", 70, 180)]
-    assert [w[-1] for w in pa._bold_letters(line_, 10, 108)] == ["R"]
-    assert pa._bold_letters([body_sp("Results", 10, 60, "Times-Bold", 20), body_sp(" A", 60, 70, "Times-Bold", 20)], 10, 108) == []
-    ext = pa.Span(text="]", font="AdvP4C4E46", size=11, flags=0, bbox=(139.7, 557.7, 144.8, 572.9), origin=(139.7, 566.1))
-    cite = pa.Span(text="[", font="CharisSIL", size=6.4, flags=0, bbox=(10, 100, 13, 110.4), origin=(10, 106))
-    assert pa._tall_bracket(ext, 11, "AdvTimes") and not pa._tall_bracket(cite, 6.4, "CharisSIL-Italic")
+    assert [w[-1] for w in rich_text._bold_letters(line_, 10, 108)] == ["R"]
+    assert rich_text._bold_letters([body_sp("Results", 10, 60, "Times-Bold", 20), body_sp(" A", 60, 70, "Times-Bold", 20)], 10, 108) == []
+    ext = common.Span(text="]", font="AdvP4C4E46", size=11, flags=0, bbox=(139.7, 557.7, 144.8, 572.9), origin=(139.7, 566.1))
+    cite = common.Span(text="[", font="CharisSIL", size=6.4, flags=0, bbox=(10, 100, 13, 110.4), origin=(10, 106))
+    assert rich_text._tall_bracket(ext, 11, "AdvTimes") and not rich_text._tall_bracket(cite, 6.4, "CharisSIL-Italic")
     # 덮개 구멍: 바깥에서 걸쳐 들어온 그림 조각만(덮개 안에 통째로 든 밑줄, 덮개를 크게 차지하는 테두리는 빼고)
     lay_ = {"tb": [49.6, 608.3, 324.8, 620.0], "fs": 7.2, "bl": 616.9}
-    assert pa._cover_holes(lay_, [(300, 604, 306, 612.5), (60, 618, 100, 618.5), (40, 500, 330, 640)]) == [[300, 609.7, 306, 612.5]]
+    assert overlay._cover_holes(lay_, [(300, 604, 306, 612.5), (60, 618, 100, 618.5), (40, 500, 330, 640)]) == [[300, 609.7, 306, 612.5]]
 
 
 def overbars():
     """선으로 그린 윗줄(평균 k̄)은 그 글자 앞의 악센트 '¯'로 읽는다(글자와 합쳐져 k̄). 분수의 가로줄은 아니다"""
-    pa = server.pdf_analyze
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "and k is the mean value of k", fontsize=10)
@@ -2657,31 +2649,30 @@ def overbars():
     page.insert_text((95, 194), "a", fontsize=10)
     page.insert_text((95, 206), "b", fontsize=10)
     page.draw_rect(pymupdf.Rect(94, 196.8, 101, 197.2), color=None, fill=(0, 0, 0))
-    lines, _ = pa._raw_lines(page)
-    bars = [l for l in lines if pa._line_text(l) == "¯"]
+    lines, _ = raw_lines._raw_lines(page)
+    bars = [l for l in lines if common._line_text(l) == "¯"]
     assert len(bars) == 1 and abs(bars[0].bbox[0] - k.x0) < 1 and bars[0].bbox[2] < k.x0 + 5, [l.bbox for l in bars]
-    merged = pa._order_lines([l for l in lines if l.bbox[1] < 150])
-    assert [pa.assemble_line(l.spans)[1] for l in merged] == ["and k̄ is the mean value of k"], [pa.assemble_line(l.spans)[1] for l in merged]
+    merged = line_order._order_lines([l for l in lines if l.bbox[1] < 150])
+    assert [rich_text.assemble_line(l.spans)[1] for l in merged] == ["and k̄ is the mean value of k"], [rich_text.assemble_line(l.spans)[1] for l in merged]
     doc.close()
     # 따로 뽑힌 악센트는 조각 안의 제 글자 바로 앞에 끼운다(q̈의 ¨이 'Mq' 뒤에 남거나 다음 낱말의 첫 글자에 붙지 않게)
-    sp = lambda t, x0, x1, cs: pa.Span(text=t, font="F", size=10, flags=0, bbox=(x0, 100, x1, 110), origin=(x0, 108), chars=cs)  # noqa: E731
-    a = pa.Line(bbox=(100, 100, 130, 110), spans=[sp("Mq", 100, 112, ((100, 107), (107, 112))), sp("the", 116, 130, ((116, 120), (120, 125), (125, 130)))])
-    b = pa.Line(bbox=(107.5, 98, 111.5, 104), spans=[sp("¨", 107.5, 111.5, ((107.5, 111.5),))])
-    assert [p.text for p in pa._merge_pieces(a, b)] == ["M¨q", "the"] and pa.fix_text("M¨q") == "Mq̈"
+    sp = lambda t, x0, x1, cs: common.Span(text=t, font="F", size=10, flags=0, bbox=(x0, 100, x1, 110), origin=(x0, 108), chars=cs)  # noqa: E731
+    a = common.Line(bbox=(100, 100, 130, 110), spans=[sp("Mq", 100, 112, ((100, 107), (107, 112))), sp("the", 116, 130, ((116, 120), (120, 125), (125, 130)))])
+    b = common.Line(bbox=(107.5, 98, 111.5, 104), spans=[sp("¨", 107.5, 111.5, ((107.5, 111.5),))])
+    assert [p.text for p in line_order._merge_pieces(a, b)] == ["M¨q", "the"] and rich_text.fix_text("M¨q") == "Mq̈"
 
 
 def front_matter_kinds():
     """저자 줄 'K. Sepahvand a, M. Scheffler b'는 'A. 소제목'이 아니다(저자·소속은 번역하지 않는다).
     '(continued on next page)'는 본문이 아니고, 줄 번호 1: 2: 3: 을 매긴 알고리즘 상자는 코드처럼 원문 그대로 둔다"""
-    pa = server.pdf_analyze
 
     def box(cls, text, y, size=8.0, font="Times", x0=40.0, x1=400.0, rows=None):
         rows = rows or [text]
-        lines = [pa.Line(bbox=(x0, y + 10 * i, x1, y + 10 * i + 9), spans=[pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y + 10 * i, x1, y + 10 * i + 9), origin=(x0, y + 10 * i + 7))]) for i, t in enumerate(rows)]
-        return pa.Box(page=1, bbox=(x0, y, x1, y + 10 * len(rows)), cls=cls, lines=lines)
+        lines = [common.Line(bbox=(x0, y + 10 * i, x1, y + 10 * i + 9), spans=[common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y + 10 * i, x1, y + 10 * i + 9), origin=(x0, y + 10 * i + 7))]) for i, t in enumerate(rows)]
+        return common.Box(page=1, bbox=(x0, y, x1, y + 10 * len(rows)), cls=cls, lines=lines)
 
     body = ["This sentence is ordinary body text of the paper and it is long enough to set the body size.", "It continues over several lines so that the analyzer can see what a paragraph looks like here."]
-    pr = pa.PageRaw(0, 595, 794, 0, [
+    pr = common.PageRaw(0, 595, 794, 0, [
         box("title", "Uncertainty quantification of composite plates", 60, size=14),
         box("section-header", "K. Sepahvand a, M. Scheffler b, S. Marburg a", 90, size=10),
         box("text", "a Institute of Mechanics, Universität der Bundeswehr Munich, Germany", 110, size=6.5),
@@ -2698,7 +2689,7 @@ def front_matter_kinds():
         box("caption", "Table 1", 500, size=6.5, x1=70.0),
         box("text", "", 510, size=6.5, x1=560.0, rows=["Convergence with refined timestep size in the three considered time integration schemes for the example of a radial wave,"] * 3),
     ], [], [], 0, 0, True, 0)
-    res = pa.postprocess([pr], pa.Dehyphenator())
+    res = postprocess.postprocess([pr], rich_text.Dehyphenator())
     kinds = {s["text"][:12]: (s["kind"], s["translatable"]) for s in res["segments"]}
     texts = [s["text"] for s in res["segments"]]
     assert any("model and the PCE for a finite set" in t for t in texts), texts
@@ -2710,9 +2701,9 @@ def front_matter_kinds():
 
 def migrate_merges():
     """다시 분석해 문단이 합쳐지거나 조각 문단이 없어졌을 때의 번역 옮기기(migrate.plan)"""
-    from paperlens import migrate
+    from paperlens.analysis import migrate
 
-    h = server.ai.src_hash
+    h = ai.texts.src_hash
     blk = lambda i, y0, y1, seg, kind="text", x0=38, x1=291: {"id": i, "page": 1, "bbox": [x0, y0, x1, y1], "kind": kind, "seg": seg}  # noqa: E731
     seg = lambda i, text, blocks, kind="text", tr=True: {"id": i, "kind": kind, "page": 1, "blocks": blocks, "text": text, "plain": text, "translatable": tr}  # noqa: E731
     old = {
@@ -2761,29 +2752,29 @@ def stray_hanja():
 
     from paperlens import ai
 
-    assert ai.stray_cjk({"text": "natural frequency"}, "固有진동수") and not ai.stray_cjk({"text": "natural frequency"}, "고유진동수")
-    assert not ai.stray_cjk({"text": "图2 示意"}, "图2 개략도")  # 원문에 한자가 있으면(중국어 캡션) 그대로 둘 수 있다
+    assert ai.flaws.stray_cjk({"text": "natural frequency"}, "固有진동수") and not ai.flaws.stray_cjk({"text": "natural frequency"}, "고유진동수")
+    assert not ai.flaws.stray_cjk({"text": "图2 示意"}, "图2 개략도")  # 원문에 한자가 있으면(중국어 캡션) 그대로 둘 수 있다
     # 번역자 주석과, 원문 그대로 남은 영어 문장도 한 번 더 번역한다. 괄호 안에 덧붙인 원어·따옴표 안 제목·짧은 고유 이름은 아니다
     cap = {"text": "Fig. 4. The model of the plate. Source: Created by the authors."}
-    assert ai.flawed(cap, "근이다(원문 수식 <m>√2 (r)</m> 그대로).") and not ai.flawed(cap, "원문 그대로 쓴다.")
-    assert ai.flawed(cap, "정확도를 높Know하기 위한 노력") and not ai.flawed(cap, "PCE를 쓰는 <m>x</m>와 FEM의 결과") and not ai.flawed(cap, "값<m>x</m>AB<sub>i</sub>는")
+    assert ai.flaws.flawed(cap, "근이다(원문 수식 <m>√2 (r)</m> 그대로).") and not ai.flaws.flawed(cap, "원문 그대로 쓴다.")
+    assert ai.flaws.flawed(cap, "정확도를 높Know하기 위한 노력") and not ai.flaws.flawed(cap, "PCE를 쓰는 <m>x</m>와 FEM의 결과") and not ai.flaws.flawed(cap, "값<m>x</m>AB<sub>i</sub>는")
     # 수식 꼬리표가 깨짐(열고 닫는 수가 다름, 빈 수식), 한글 낱말 끝이 영문자로 끊김('틸de')
-    assert ai.flawed(cap, "x<sub>d</sub></m>는 입력이다") and ai.flawed(cap, "곡선<m></m>을 뺀다") and ai.flawed(cap, "'틸de' 기호는") and ai.flawed(cap, "NTF가 변하only 뿐만 아니라")
-    assert not ai.flawed(cap, "<m>x</m>는 FRF와 TPA의 값") and not ai.flawed(cap, "Monte Carlo 시뮬레이션")
+    assert ai.flaws.flawed(cap, "x<sub>d</sub></m>는 입력이다") and ai.flaws.flawed(cap, "곡선<m></m>을 뺀다") and ai.flaws.flawed(cap, "'틸de' 기호는") and ai.flaws.flawed(cap, "NTF가 변하only 뿐만 아니라")
+    assert not ai.flaws.flawed(cap, "<m>x</m>는 FRF와 TPA의 값") and not ai.flaws.flawed(cap, "Monte Carlo 시뮬레이션")
     # 대괄호 인용 안에 한글을 넣으면('[20 참조]', '[48,49 참조]') 흠(인용 링크가 안 된다). 대괄호 인용 뒤에 붙은 조사는 아님
-    assert ai.flawed(cap, "고속 해법[20 참조]과") and ai.flawed(cap, "방법[48,49 참조]") and not ai.flawed(cap, "방법 [48, 49]에서") and not ai.flawed(cap, "구간 [0, 1]의")
+    assert ai.flaws.flawed(cap, "고속 해법[20 참조]과") and ai.flaws.flawed(cap, "방법[48,49 참조]") and not ai.flaws.flawed(cap, "방법 [48, 49]에서") and not ai.flaws.flawed(cap, "구간 [0, 1]의")
     # □가 든 수식 조각을 바꿔 쓰면 흠(괄호를 뺌). 결합 점과 한 글자(r + ̇ / ṙ), 빈칸 차이는 같은 조각
     sq = {"text": "where <m>□<sub>n</sub> □ 0)</m> and <m>p □ ṙ</m> hold."}
-    assert ai.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0</m>과 <m>p □ ṙ</m>이 성립한다.")
-    assert not ai.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0)</m>과 <m>p □ ṙ</m>이 성립한다.")
-    assert ai.left_english(cap, "Fig. 4. 판의 모델. Source: Created by the authors.") and not ai.left_english(cap, "Fig. 4. 판의 모델(The model of the plate). 출처: 저자 작성.")
-    assert not ai.left_english({"text": "We use the Latin hypercube sampling of the inputs."}, "입력의 Latin hypercube sampling을 쓴다.")
+    assert ai.flaws.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0</m>과 <m>p □ ṙ</m>이 성립한다.")
+    assert not ai.flaws.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0)</m>과 <m>p □ ṙ</m>이 성립한다.")
+    assert ai.flaws.left_english(cap, "Fig. 4. 판의 모델. Source: Created by the authors.") and not ai.flaws.left_english(cap, "Fig. 4. 판의 모델(The model of the plate). 출처: 저자 작성.")
+    assert not ai.flaws.left_english({"text": "We use the Latin hypercube sampling of the inputs."}, "입력의 Latin hypercube sampling을 쓴다.")
     segs = [{"id": "s1", "kind": "text", "page": 1, "text": "A regular mesh.", "translatable": True}, {"id": "s2", "kind": "text", "page": 1, "text": "The natural frequency.", "translatable": True}]
     saved, calls, hashes, got_terms = {}, [], {}, []
 
     class Store:
         def get_translations(self, pid, lang="ko"):
-            return {"s1": {"ko": "규則적인 메시.", "hash": ai.src_hash(segs[0])}, "s2": {"ko": "고유진동수.", "hash": ai.src_hash(segs[1])}}
+            return {"s1": {"ko": "규則적인 메시.", "hash": ai.texts.src_hash(segs[0])}, "s2": {"ko": "고유진동수.", "hash": ai.texts.src_hash(segs[1])}}
 
         def save_translations(self, pid, rows, lang="ko"):
             saved.update({r[0]: r[2] for r in rows})
@@ -2804,38 +2795,65 @@ def stray_hanja():
         def add_usage(self, u):
             pass
 
-    async def fake(batch, prev, title, system, settings, terms=None):
+    async def fake(batch, prev, title, system, settings, terms=None, on_seg=None):
         calls.append([x["id"] for x in batch])
         got_terms.append(terms)
         return {x["id"]: ("규則적인 메시." if len(calls) == 1 else "규칙적인 메시.") for x in batch}, {"costUsd": 0}
 
-    old = ai.translate_batch, ai.ensure_ready
-    ai.translate_batch, ai.ensure_ready = fake, lambda s: None
+    old = ai.translation.translate_batch, ai.client.ensure_ready
+    ai.translation.translate_batch, ai.client.ensure_ready = fake, lambda s: None
     try:
         settings = {"translation": {"batchChars": 4000, "concurrency": 2}, "models": {"translate": "m"}}
-        r = asyncio.run(ai.run_translation(Job(), Store(), {"id": "p"}, {"segments": segs, "title": "t"}, settings))
+        r = asyncio.run(ai.translation.run_translation(Job(), Store(), {"id": "p"}, {"segments": segs, "title": "t"}, settings))
     finally:
-        ai.translate_batch, ai.ensure_ready = old
+        ai.translation.translate_batch, ai.client.ensure_ready = old
     # 한자가 든 s1만 다시 번역 대상이고, 첫 답에 또 한자가 있어 한 번 더 물어 깨끗한 답을 저장한다
     assert calls == [["s1"], ["s1"]] and saved == {"s1": "규칙적인 메시."} and r["translated"] == 1, (calls, saved, r)
     # 내부 용어 목록이 있으면 묶음마다 넘기고, 그 목록의 표시를 번역과 함께 적는다
-    assert got_terms == [{"regular mesh": "정규 격자"}] * 2 and hashes["s1"] == ai.terms_hash({"regular mesh": "정규 격자"}) != "", (got_terms, hashes)
+    assert got_terms == [{"regular mesh": "정규 격자"}] * 2 and hashes["s1"] == ai.translation.terms_hash({"regular mesh": "정규 격자"}) != "", (got_terms, hashes)
+    # 답을 받는 동안 한 문단씩 저장하고(흠 있는 것은 빼고), 통째 실패한 묶음의 남은 문단은 끝에 한 번 더 한다
+    live = [{"id": f"s{i}", "kind": "text", "page": 1, "text": t, "translatable": True} for i, t in enumerate(["A regular mesh.", "The natural frequency.", "A damped beam."], 1)]
+    steps, tries = [], []
+
+    class Live(Store):
+        def get_translations(self, pid, lang="ko"):
+            return {}
+
+        def save_translations(self, pid, rows, lang="ko"):
+            steps.append({r[0]: r[2] for r in rows})
+
+    async def flaky(batch, prev, title, system, settings, terms=None, on_seg=None):
+        tries.append([x["id"] for x in batch])
+        if len(tries) == 1:
+            on_seg("s1", "규칙적인 메시.")
+            on_seg("s1", "규칙적인 메시.")  # 되풀이해 불러도 한 번만
+            on_seg("s2", "고유振動수.")
+            raise ai.client.AIError("혼잡")
+        return {x["id"]: "깨끗한 번역." for x in batch}, {"costUsd": 0}
+
+    ai.translation.translate_batch, ai.client.ensure_ready = flaky, lambda s: None
+    try:
+        r = asyncio.run(ai.translation.run_translation(Job(), Live(), {"id": "p"}, {"segments": live, "title": "t"}, settings))
+    finally:
+        ai.translation.translate_batch, ai.client.ensure_ready = old
+    assert tries[0] == ["s1", "s2", "s3"] and ["s2", "s3"] in tries[1:], tries
+    assert steps[0] == {"s1": "규칙적인 메시."} and sum("s1" in x for x in steps) == 1, steps
+    assert r == {"translated": 3, "failed": 0, "skipped": 0}, r
     # 지시문에는 그 묶음에 나오는 용어만, '(Color online)'은 번역문에서 뺀다
-    user = ai.translate_user_text(segs[:1], "", "t", {"regular mesh": "정규 격자", "natural frequency": "고유진동수"})
+    user = ai.translation.translate_user_text(segs[:1], "", "t", {"regular mesh": "정규 격자", "natural frequency": "고유진동수"})
     assert "<terms>\nregular mesh => 정규 격자\n</terms>" in user and "natural frequency" not in user, user
     # 드래그 번역도 고른 글에 나오는 용어를 함께 넘긴다
-    sel_user = ai._seltr_user({}, "A regular mesh is used.", "", "", {"regular mesh": "정규 격자", "natural frequency": "고유진동수"})
+    sel_user = ai.questions._seltr_user({}, "A regular mesh is used.", "", "", {"regular mesh": "정규 격자", "natural frequency": "고유진동수"})
     assert "[용어]\nregular mesh => 정규 격자\n" in sel_user and "natural frequency" not in sel_user, sel_user
-    assert ai.parse_terms("blocked force => 차단력\n- frequency response function → 주파수 응답 함수\n설명 줄\nBlocked Force => 막힌 힘") == {"blocked force": "차단력", "frequency response function": "주파수 응답 함수"}
-    assert ai.drop_color_online("FIG. 1. (컬러 온라인) 차체") == "FIG. 1. 차체" and ai.drop_color_online("FIG. 2. (Color online) 메시") == "FIG. 2. 메시"
+    assert ai.translation.parse_terms("blocked force => 차단력\n- frequency response function → 주파수 응답 함수\n설명 줄\nBlocked Force => 막힌 힘") == {"blocked force": "차단력", "frequency response function": "주파수 응답 함수"}
+    assert ai.translation.drop_color_online("FIG. 1. (컬러 온라인) 차체") == "FIG. 1. 차체" and ai.translation.drop_color_online("FIG. 2. (Color online) 메시") == "FIG. 2. 메시"
 
 
 def review_fixes():
     # 2026-11-20 전체 점검: 단·쪽에서 끊긴 문단 잇기(숫자·한글로 시작), 표 아래 주석은 흐름에서 빼기(앞 쪽 문단은 주석 너머로 이어짐),
     # 그림에 맞닿은 'FIGURE 1 …' 각주는 캡션, 캡션으로 잡힌 꼬리말도 꼬리말, 저작권(□로 뽑힌 ©)·Citation·ORCID는 출판 정보, 초록 끝 저작권은 떼기
-    pa = server.pdf_analyze
-    ln = lambda y, t, x0=50, x1=290, size=10: pa.Line(bbox=(x0, y, x1, y + size), spans=[pa.Span(text=t, font="f", size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
-    box = lambda page, cls, *ls: pa.Box(page=page, bbox=pa._union([l.bbox for l in ls]), cls=cls, lines=list(ls))  # noqa: E731
+    ln = lambda y, t, x0=50, x1=290, size=10: common.Line(bbox=(x0, y, x1, y + size), spans=[common.Span(text=t, font="f", size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
+    box = lambda page, cls, *ls: common.Box(page=page, bbox=common._union([l.bbox for l in ls]), cls=cls, lines=list(ls))  # noqa: E731
     foot = lambda page, cls="page-footer": box(page, cls, ln(770, "J. Acoust. Soc. Am. 153 (4), April 2023", x1=200, size=7))  # noqa: E731
     p1 = [
         box(1, "text", ln(100, "We propose a new method for the problem of interest."), ln(112, "It works well. Copyright © 2015 John Wiley & Sons, Ltd.")),
@@ -2863,7 +2881,7 @@ def review_fixes():
         box(4, "text", ln(100, "모드형상을 φ라 하면 다음과 같다.", x0=310, x1=550)),
         foot(4),
     ]
-    res = pa.postprocess([pa.PageRaw(i, 600, 800, 0, bs, [], [], 0, 0, True, 0) for i, bs in enumerate([p1, p2, p3, p4])], pa.Dehyphenator())
+    res = postprocess.postprocess([common.PageRaw(i, 600, 800, 0, bs, [], [], 0, 0, True, 0) for i, bs in enumerate([p1, p2, p3, p4])], rich_text.Dehyphenator())
     got = [(s["kind"], " ".join(s["plain"].split())) for s in res["segments"] if s["kind"] not in ("table", "figure")]
     assert got == [
         ("text", "We propose a new method for the problem of interest. It works well."),
@@ -2877,28 +2895,27 @@ def review_fixes():
         ("text", "모드 해석으로 구한 N 개의 고유모드를 쓴다면 진동장은 모드형상을 φ라 하면 다음과 같다."),
     ], got
     # 뗀 저작권 줄은 번역 끝에 원문 그대로 남아 있으면 번역에서도 떼어 옮긴다(다시 번역하지 않게)
-    tr = server.migrate.transfer
+    tr = migrate.transfer
     assert tr("It works. Copyright © 2015 John Wiley &amp; Sons, Ltd.", "It works.", "잘 작동한다. Copyright © 2015 John Wiley &amp; Sons, Ltd.") == "잘 작동한다."
     assert tr("It works. Smith and Jones agree.", "It works.", "잘 작동한다. Smith and Jones agree.") is None  # 저작권이 아닌 영어 문장은 그대로 다시 번역
     # 그림 영역에 묻힌 번호 붙은 식(번호만 따로 한 행으로 뽑힌 두 줄 식도)은 수식 상자로 떼고, 식이 그림 아래 끝이면 그림 영역도 줄인다.
     # 그림 속 글자(눈금·이름)는 그대로 그림에 남는다
-    sp = lambda t, x0, y0, x1, y1, font="CMMI10": pa.Span(text=t, font=font, size=10, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, y1 - 2))  # noqa: E731
-    line = lambda t, x0, y0, x1, y1, **k: pa.Line(bbox=(x0, y0, x1, y1), spans=[sp(t, x0, y0, x1, y1, **k)])  # noqa: E731
-    pic = pa.Box(page=1, bbox=(110, 77, 487, 347), cls="picture", lines=[
+    sp = lambda t, x0, y0, x1, y1, font="CMMI10": common.Span(text=t, font=font, size=10, flags=0, bbox=(x0, y0, x1, y1), origin=(x0, y1 - 2))  # noqa: E731
+    line = lambda t, x0, y0, x1, y1, **k: common.Line(bbox=(x0, y0, x1, y1), spans=[sp(t, x0, y0, x1, y1, **k)])  # noqa: E731
+    pic = common.Box(page=1, bbox=(110, 77, 487, 347), cls="picture", lines=[
         line("Constant element", 110, 165, 200, 175, font="Times"), line("3 nodes", 130, 175, 180, 184, font="Times"),
         line("ϕ = γ = 1 − γ − γ ,", 202, 316, 311, 330), line("(2.13)", 460, 326, 487, 336, font="Times"), line("ϕ = γ and ϕ = γ .", 198, 332, 316, 347),
     ])
-    pr = pa.PageRaw(0, 595, 794, 0, [pic], [], [], 0, 0, True, 0)
-    pa._split_text_display_math([pr])
+    pr = common.PageRaw(0, 595, 794, 0, [pic], [], [], 0, 0, True, 0)
+    formulas._split_text_display_math([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("picture", 2), ("formula", 3)] and pr.boxes[0].bbox[3] < 316, pr.boxes
 
 
 def review_fixes_rest():
     # 2026-11-20 전체 점검의 남은 셋: 제목이 '… Abstract'로 끝나는 SAE 머리 표도 글자 크기별로 나누기(초록 상자로 보지 않음),
     # 옆 단으로 이어지는 키워드 목록은 한 키워드 문단, 본문 문장으로 시작하는 캡션은 본문, 식 번호 하나뿐인 한 행 표는 수식
-    pa = server.pdf_analyze
-    ln = lambda y, t, s=10, x0=54, x1=300: pa.Line(bbox=(x0, y, x1, y + s * 1.3), spans=[pa.Span(text=t, font="f", size=s, flags=0, bbox=(x0, y, x1, y + s * 1.3), origin=(x0, y + s))])  # noqa: E731
-    box = lambda cls, *ls: pa.Box(page=1, bbox=pa._union([l.bbox for l in ls]), cls=cls, lines=list(ls))  # noqa: E731
+    ln = lambda y, t, s=10, x0=54, x1=300: common.Line(bbox=(x0, y, x1, y + s * 1.3), spans=[common.Span(text=t, font="f", size=s, flags=0, bbox=(x0, y, x1, y + s * 1.3), origin=(x0, y + s))])  # noqa: E731
+    box = lambda cls, *ls: common.Box(page=1, bbox=common._union([l.bbox for l in ls]), cls=cls, lines=list(ls))  # noqa: E731
     head = box(
         "table",
         ln(51, "2026-01-0711 Published 20 Jun 2026", 8.5, 386, 536),
@@ -2915,8 +2932,8 @@ def review_fixes_rest():
         box("text", ln(539, "Non-Parametric Variability Modeling, Uncertainty"), ln(551, "Quantification, Road Noise Prediction, Structural-Acoustic")),
         box("text", ln(539, "Coupling, FRF-Based Substructuring, Probabilistic Modal", x0=315, x1=561), ln(551, "Density, Trimmed Body Dynamics, NVH Simulation.", x0=315, x1=561)),
     ]
-    pr = pa.PageRaw(0, 612, 792, 0, [head, box("section-header", ln(262, "Abstract", 11, 54, 123)), abstract, *kw], [], [], 0, 0, True, 0)
-    res = pa.postprocess([pr], pa.Dehyphenator())
+    pr = common.PageRaw(0, 612, 792, 0, [head, box("section-header", ln(262, "Abstract", 11, 54, 123)), abstract, *kw], [], [], 0, 0, True, 0)
+    res = postprocess.postprocess([pr], rich_text.Dehyphenator())
     got = [(s["kind"], s["plain"][:20]) for s in res["segments"]]
     assert got[:4] == [("meta", "2026-01-0711 Publish"), ("title", "A Contribution to th"), ("authors", "Laurent Gagliardini "), ("meta", "Citation: Gagliardin")], got
     keys = [s for s in res["segments"] if s["kind"] == "keywords"]
@@ -2925,15 +2942,15 @@ def review_fixes_rest():
     # 본문 문장으로 시작하는 캡션('Fig. 2a shows …', 'Figs. 9 and 10 present …', 'Fig. 9는 …')은 본문, 진짜 캡션은 그대로
     for t, sentence in [("Fig. 2a shows the FRFs", True), ("Fig. 2(a) shows", True), ("Figs. 9 and 10 present the SPL", True), ("Fig. 9는 음압을 나타낸 것이다.", True),
                         ("Figure 11 presents", True), ("Fig. 3. Mesh of the model", False), ("Fig. 3 (a) Mesh, (b) modes", False), ("Table 1 Material properties", False), ("Fig. 9 실측 음압", False)]:
-        assert bool(pa.CAPTION_SENTENCE_RE.match(t)) == sentence, t
+        assert bool(patterns.CAPTION_SENTENCE_RE.match(t)) == sentence, t
     caps = [box("caption", ln(100 + 40 * i, t)) for i, t in enumerate(["Fig. 2a shows the FRFs of the system at the point.", "Figs. 9 and 10 present the evolution of the SPL.", "Fig. 3. Mesh of the model."])]
-    res = pa.postprocess([pa.PageRaw(0, 612, 792, 0, caps, [], [], 0, 0, True, 0)], pa.Dehyphenator())
+    res = postprocess.postprocess([common.PageRaw(0, 612, 792, 0, caps, [], [], 0, 0, True, 0)], rich_text.Dehyphenator())
     assert [s["kind"] for s in res["segments"]] == ["text", "text", "caption"], res["segments"]
     # 식 번호 하나뿐인 한 행 '표'는 수식('JY = M(…). (36)'이 표로 잡혀 'equation (36)' 링크가 안 되던 것). 두 행 표는 번호 행이 둘 있어야
     eq = box("table", ln(79, "JY = M (−(Yv)T ⊗ Y).", 8, 61, 200), ln(79, "(36)", 8, 488, 504))
     two = box("table", ln(79, "JY = M (−(Yv)T ⊗ Y).", 8, 61, 200), ln(79, "(36)", 8, 488, 504), ln(95, "a = b", 8, 61, 100))
-    pr = pa.PageRaw(0, 544, 743, 0, [eq, two], [], [], 0, 0, True, 0)
-    pa._split_text_display_math([pr])
+    pr = common.PageRaw(0, 544, 743, 0, [eq, two], [], [], 0, 0, True, 0)
+    formulas._split_text_display_math([pr])
     assert [b.cls for b in pr.boxes] == ["formula", "table"], pr.boxes
 
 
@@ -2942,29 +2959,28 @@ def review2_fixes():
     # 한국어 읽기 순서·끊긴 문단, 글로 잡힌 표 줄은 흐름에서 빼기, 문단 첫머리 절 제목은 목차에, 원문 그대로 둔 캡션·영어로 남은 절 제목은 흠
     from paperlens import ai
 
-    pa = server.pdf_analyze
-    ln = lambda y, t, x0=50, x1=290, size=10, font="f": pa.Line(bbox=(x0, y, x1, y + size), spans=[pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
-    box = lambda page, cls, *ls: pa.Box(page=page, bbox=pa._union([l.bbox for l in ls]), cls=cls, lines=list(ls), raw=list(ls))  # noqa: E731
-    page = lambda *bs, w=595, h=794, i=0: pa.PageRaw(i, w, h, 0, list(bs), [], [], 0, 0, True, 0)  # noqa: E731
+    ln = lambda y, t, x0=50, x1=290, size=10, font="f": common.Line(bbox=(x0, y, x1, y + size), spans=[common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + size))])  # noqa: E731
+    box = lambda page, cls, *ls: common.Box(page=page, bbox=common._union([l.bbox for l in ls]), cls=cls, lines=list(ls), raw=list(ls))  # noqa: E731
+    page = lambda *bs, w=595, h=794, i=0: common.PageRaw(i, w, h, 0, list(bs), [], [], 0, 0, True, 0)  # noqa: E731
     # 1) 두 단을 덮은 표 영역(왼쪽: 그림 아래쪽·Fig. 3 캡션·Table 5 캡션·표, 오른쪽: Table 6)은 단별로, 캡션 줄에서 나눈다(그림 영역은 넓힘)
     lt, rt = (box(1, "text", *[ln(500 + 12 * i, "Body text line of the left column", 43, 294) for i in range(3)]),
               box(1, "text", *[ln(500 + 12 * i, "Body text line of the right column", 312, 563) for i in range(3)]))
-    pic = pa.Box(page=1, bbox=(51, 70, 289, 109), cls="picture")
+    pic = common.Box(page=1, bbox=(51, 70, 289, 109), cls="picture")
     wide = box(1, "table", ln(167, "Fig. 3. Example 4: foundation on a two-layer soil layer mass: scheme of", 43, 293, 8), ln(177, "the foundation (left); and mesh (right).", 43, 176, 8),
                ln(226, "Table 5", 43, 68, 8), ln(236, "Two-layer soil layer mass: parameters of the model", 43, 219, 8),
                ln(254, "Parameter", 43, 77, 8), ln(254, "Notation", 110, 140, 8), ln(293, "Upper layer", 43, 97, 8), ln(293, "t1", 110, 115, 8),
                ln(140, "Index", 312, 340, 8), ln(140, "0.3944", 380, 410, 8), ln(160, "SU1", 312, 330, 8), ln(160, "0.0360", 380, 410, 8))
     wide.bbox = (43, 111, 560, 467)
     pr = page(pic, wide, lt, rt)
-    pa._split_merged_tables([pr])
+    figures._split_merged_tables([pr])
     assert [b.cls for b in pr.boxes] == ["picture", "caption", "caption", "table", "table", "text", "text"], pr.boxes
-    assert 160 < pr.boxes[0].bbox[3] < 168 and [pa._line_text(b.lines[0])[:7] for b in pr.boxes[1:3]] == ["Fig. 3.", "Table 5"]
+    assert 160 < pr.boxes[0].bbox[3] < 168 and [common._line_text(b.lines[0])[:7] for b in pr.boxes[1:3]] == ["Fig. 3.", "Table 5"]
     assert pr.boxes[3].bbox[2] <= 296 and pr.boxes[4].bbox[0] >= 310
     # 칸으로 나뉜 행('Fig. 3 | 0.5')이나 캡션 줄이 없는 넓은 표는 그대로
     plain = box(1, "table", ln(140, "Index", 43, 80, 8), ln(140, "0.39", 380, 410, 8), ln(160, "SU1", 43, 70, 8), ln(160, "0.03", 380, 410, 8))
     plain.bbox = (43, 111, 560, 467)
     pr = page(plain, lt, rt)
-    pa._split_merged_tables([pr])
+    figures._split_merged_tables([pr])
     assert pr.boxes[0] is plain
     # 2) 쪽 위쪽 가운데 식이 머리말로 잡혔으면(다른 머리말·본문 글 아래, '=' 또는 식 번호) 수식으로, 바로 위 글 다음 자리로
     h1 = box(1, "page-header", ln(45, "E. Hills et al. / Journal of Sound and Vibration 321 (2009) 286–304", 153, 387, 8))
@@ -2972,14 +2988,14 @@ def review2_fixes():
     eq = box(1, "page-header", ln(89, "NR [dB] = excitation level [dB] − response level [dB]", 158, 470), ln(89, "(1)", 490, 503))
     t1, t2 = box(1, "text", ln(68, "Results are shown as NR values which are defined as", 37, 410)), box(1, "text", ln(110, "The excitation level was measured outside.", 37, 503))
     pr = page(h1, h2, eq, t1, t2)
-    pa._header_formulas([pr])
+    formulas._header_formulas([pr])
     assert [b.cls for b in pr.boxes] == ["page-header", "page-header", "text", "formula", "text"] and pr.boxes[3] is eq, pr.boxes
     # 3) 캡션 영역 끝에 붙은 본문 크기 줄(캡션 줄 간격보다 넓게 떨어짐)은 글 영역으로 떼어 캡션 바로 뒤에
     cap = box(1, "caption", ln(617, "Fig. 18. Experimental case study photos and interface fixtures.", 37, 504, 6), ln(626, "(a) - Steering system coupled to test bench.", 37, 443, 6),
               ln(654, "blocked force TPA procedure. Dynamic sub-structuring will not be considered.", 37, 324, 8))
     body = box(1, "text", *[ln(665 + 10 * i, "The electric steering system is coupled to a receiver.", 37, 504, 8) for i in range(3)])
     pr = page(cap, body)
-    pa._split_caption_tails([pr])
+    figures._split_caption_tails([pr])
     assert [(b.cls, len(b.lines)) for b in pr.boxes] == [("caption", 2), ("text", 1), ("text", 3)], pr.boxes
     # 4) 목록으로 잡힌 숫자 번호 소제목: 다른 번호 소제목과 글꼴이 같으면 소제목(본문 글꼴의 '1. Mesh generation'은 목록 그대로)
     p1 = [
@@ -2988,7 +3004,7 @@ def review2_fixes():
         box(1, "list-item", ln(140, "2. Variance-based methods and Sobol decomposition", font="Times-b")),
         box(1, "list-item", ln(160, "1. Mesh generation", font="Times")),
     ]
-    res = pa.postprocess([page(*p1)], pa.Dehyphenator())
+    res = postprocess.postprocess([page(*p1)], rich_text.Dehyphenator())
     assert [(s["kind"], s.get("level")) for s in res["segments"]][2:] == [("heading", 1), ("list", 0)], res["segments"]
     # 5) 표 캡션 아래 짧은 글 줄이 넷 넘게 이어지면(글로 잡힌 표) 흐름에 끼지 않는다: 표 앞에서 끊긴 문단이 다음 쪽 글과 이어진다
     q1 = [
@@ -2997,7 +3013,7 @@ def review2_fixes():
         *[box(1, "text", ln(377 + 11 * i, t, 51, 300)) for i, t in enumerate(["Step 1: Initial frequency characterization:", "1. Discretize the frequency range.", "2. Identify resonant frequencies.", "3. Create a sorted set."])],
     ]
     q2 = [box(2, "text", ln(70, "a reference frequency coordinate is established.", 51, 295), ln(82, "It ends here.", 51, 200))]
-    res = pa.postprocess([page(*q1), page(*q2, i=1)], pa.Dehyphenator())
+    res = postprocess.postprocess([page(*q1), page(*q2, i=1)], rich_text.Dehyphenator())
     texts = [" ".join(s["plain"].split()) for s in res["segments"] if s["kind"] == "text"]
     assert texts[0] == "To improve the accuracy, a linear transformation between the original and a reference frequency coordinate is established. It ends here." and len(texts) == 5, texts
     # 6) 한국어: 한글 낱말로 끊긴 글 뒤의 들여 쓰지 않은 글은 영어로 시작해도 이어짐(같은 단 바로 아래도), '…다.'로 끝나는 소제목은 본문
@@ -3008,7 +3024,7 @@ def review2_fixes():
         box(1, "text", ln(600, "가중치 산정에 사용한 40점 중 31점이 전후", 42, 249), ln(612, "가중치는 그대로 두었으며 31점이 전후", 42, 249)),
     ]
     # (다음 쪽 맨 위로 넘어간 문장 끝이 소제목으로 잡힘)
-    res = pa.postprocess([page(*k1, w=516, h=729), page(box(2, "section-header", ln(63, "면 커버에 분포한다.", 300, 345)), w=516, h=729, i=1)], pa.Dehyphenator())
+    res = postprocess.postprocess([page(*k1, w=516, h=729), page(box(2, "section-header", ln(63, "면 커버에 분포한다.", 300, 345)), w=516, h=729, i=1)], rich_text.Dehyphenator())
     got = [" ".join(s["plain"].split()) for s in res["segments"]]
     assert got[1] == "진동은 Spectrum·Peak 스케일링, 음압은 Autopower·RMS 스케일링으로 취득하였으며, 재구성 음압레벨은 실효값 기준으로 비교하였다.", got
     assert got[2].endswith("31점이 전후 면 커버에 분포한다.") and len(got) == 3, got
@@ -3017,53 +3033,51 @@ def review2_fixes():
     head = box(1, "section-header", ln(572, "5.4 순위 선정과 조합 탐색의 차이", 51, 185))
     lb, r1, r2 = para(42, 590, "앞에서 GL 순위는", "조건수는 K = 13"), para(269, 63, "까지 8.9로 유지되다가", "정확히 일치한다."), para(269, 367, "다만 조건수 자체가", "기준은 아니다.")
     boxes = [head, r1, r2, lb]
-    pa._fix_column_order(boxes, 516)
-    assert boxes == [head, lb, r1, r2], [pa._line_text(b.lines[0]) for b in boxes]
+    columns._fix_column_order(boxes, 516)
+    assert boxes == [head, lb, r1, r2], [common._line_text(b.lines[0]) for b in boxes]
     # 7) 목차: 문단 첫머리 절 제목('2.3.1. …')은 윗자리 절('2.3')이 있을 때만 넣는다
     seg = lambda i, k, t, lv=0: {"id": i, "kind": k, "page": 1, "level": lv, "plain": t}  # noqa: E731
-    toc = pa.build_toc(None, [seg("s1", "heading", "2. FORMULATION", 1), seg("s2", "heading", "2.3. Development of a prior approach", 2),
+    toc = outline.build_toc(None, [seg("s1", "heading", "2. FORMULATION", 1), seg("s2", "heading", "2.3. Development of a prior approach", 2),
                               seg("s3", "text", "2.3.1. Methodology for the construction of the prior approach. Let A be a matrix."),
                               seg("s4", "list", "1.1. Compute the mean. Then go on.")])
     assert [(t["title"], t["level"], t["seg"]) for t in toc][2:] == [("2.3.1. Methodology for the construction of the prior approach", 3, "s3")], toc
     # 8) 번역 흠: 원문 그대로 둔 캡션·문장, 영어로 남은 문단 첫머리 절 제목. 이름·약어 목록과 짧은 이름표는 원문 그대로가 맞다
-    same = lambda kind, t: ai.flawed({"kind": kind, "text": t}, t)  # noqa: E731
+    same = lambda kind, t: ai.flaws.flawed({"kind": kind, "text": t}, t)  # noqa: E731
     assert same("caption", "Fig. 1. Example 1: Sub structured clamped beam.")
     assert not any(same(k, t) for k, t in [("text", "BIW - Body In White"), ("text", "gPC - generalized polynomial chaos"), ("caption", "Table 1"),
                                            ("heading", "3.1. Fixed interface method"), ("footnote", "∗Correspondence to: Christian Soize, Laboratoire de Modelisation et Simulation."),
                                            ("list", "• Karhunen-Loève Expansion (KLE)")])
     runin = {"kind": "text", "text": "2.3.1. Methodology for the construction of the prior model. Let A be a matrix."}
-    assert ai.flawed(runin, "2.3.1. Methodology for the construction of the prior model. A를 행렬이라 하자.")
-    assert not ai.flawed(runin, "2.3.1. 사전 모델을 구성하는 방법론. A를 행렬이라 하자.")
+    assert ai.flaws.flawed(runin, "2.3.1. Methodology for the construction of the prior model. A를 행렬이라 하자.")
+    assert not ai.flaws.flawed(runin, "2.3.1. 사전 모델을 구성하는 방법론. A를 행렬이라 하자.")
     # 기능어 없는 방법 이름 제목은 영어 그대로가 맞다(흠으로 보면 '남은 문단 번역' 때마다 다시 번역)
     lhs = {"kind": "text", "text": "3.2.1. Latin Hypercube sampling. We draw the samples."}
-    assert not ai.flawed(lhs, "3.2.1. Latin Hypercube sampling. 표본을 뽑는다.")
+    assert not ai.flaws.flawed(lhs, "3.2.1. Latin Hypercube sampling. 표본을 뽑는다.")
 
 
 def review3_fixes():
     # 2026-11-21 세 번째 점검: 책갈피가 문서 안 자리 이름('s1', 'l', 'n1' …)이면 목차는 제목 문단으로 만들고,
     # 번호 붙은 제목의 층은 번호 모양이 처음 나온 차례로(JASA 'IV.' → 1, 'A.' → 2, '1.' → 3). 절 제목 책갈피는 그대로 쓴다
-    pa = server.pdf_analyze
     doc = pymupdf.open()
     for _ in range(3):
         doc.new_page()
     doc.set_toc([[1, "s1", 1], [2, "l", 1], [2, "n1", 2], [2, "d1", 2]])
     seg = lambda i, t, lv=1: {"id": i, "kind": "heading", "page": 1, "level": lv, "plain": t}  # noqa: E731
     heads = [seg("s1", "IV. NUMERICAL RESULTS"), seg("s2", "A. Verification study", 2), seg("s3", "1. Verification with consistent pipe sets"), seg("s4", "ACKNOWLEDGMENTS", 2)]
-    toc = pa.build_toc(doc, heads)
+    toc = outline.build_toc(doc, heads)
     assert [(t["title"][:6], t["level"], t["seg"]) for t in toc] == [("IV. NU", 1, "s1"), ("A. Ver", 2, "s2"), ("1. Ver", 3, "s3"), ("ACKNOW", 1, "s4")], toc
     # (네 번째 점검) 번호 없는 뒷부분 제목은 1층, 대문자로만 쓴 뒷부분 제목 바로 아래의 대문자만이 아닌 제목은 2층
     back = [seg("s1", "V. CONCLUSION"), seg("s2", "ACKNOWLEDGMENTS", 2), seg("s3", "AUTHOR DECLARATIONS", 2), seg("s4", "Conflict of Interest", 2), seg("s5", "DATA AVAILABILITY", 2)]
-    assert [t["level"] for t in pa.build_toc(doc, back)] == [1, 1, 1, 2, 1]
+    assert [t["level"] for t in outline.build_toc(doc, back)] == [1, 1, 1, 2, 1]
     elsevier = [seg("s1", "5. Conclusions"), seg("s2", "Acknowledgements", 2), seg("s3", "Declaration of competing interest", 2), seg("s4", "Nomenclature", 2)]
-    assert [t["level"] for t in pa.build_toc(doc, elsevier)] == [1, 1, 1, 2]
+    assert [t["level"] for t in outline.build_toc(doc, elsevier)] == [1, 1, 1, 2]
     doc.set_toc([[1, "Introduction", 1], [1, "Numerical results", 2]])
-    toc = pa.build_toc(doc, [seg("s1", "1. Introduction"), seg("s2", "2. Numerical results")])
+    toc = outline.build_toc(doc, [seg("s1", "1. Introduction"), seg("s2", "2. Numerical results")])
     assert [(t["title"], t["seg"]) for t in toc] == [("Introduction", "s1"), ("Numerical results", "s2")], toc
 
 
 def cut_math_glyphs():
     """글자표 없는 글꼴의 글리프 이름 u1D458(𝑘)이 16비트로 잘려 한글 '푘'이 되던 것. 글자표가 있는 글꼴·한글 글꼴은 그대로"""
-    from paperlens import pdf_analyze
 
     keys = {(1, "ToUnicode"): ("null", "null"), (1, "Encoding"): ("null", "null"), (2, "ToUnicode"): ("xref", "9 0 R"),
             (3, "ToUnicode"): ("null", "null"), (3, "Encoding"): ("xref", "8 0 R")}
@@ -3075,7 +3089,7 @@ def cut_math_glyphs():
     )
     fonts = [(1, "pfa", "Type1", "ABCDEF+NewTXMI", "F1", ""), (2, "pfa", "Type1", "STIXMath-Italic", "F2", ""),
              (3, "cff", "Type1", "Other", "F3", ""), (4, "ttf", "Type0", "Batang", "F4", "Identity-H")]
-    got = pdf_analyze._cut_math_glyphs(types.SimpleNamespace(parent=doc, get_fonts=lambda: fonts))
+    got = font_maps._cut_math_glyphs(types.SimpleNamespace(parent=doc, get_fonts=lambda: fonts))
     assert got == {"NewTXMI": {"푘": "𝑘"}, "Other": {"퐾": "𝐾"}}, got
 
 
@@ -3091,12 +3105,12 @@ def lone_surrogate():
         get_mark=lambda pid, mid: {"id": mid, "quote": got["quote"]},
     )
     body = {"kind": "ask", "page": 1, "x": 0.1, "y": 0.2, "msg": 1, "quote": half + "𝑃 글", "ko": [{"seg": "s1", "q": "글", "pre": half + ")에서"}]}
-    old, server.storage = server.storage, fake
+    old, server.state.storage = server.state.storage, fake
     try:
         headers = {"host": LOCAL, "x-paperlens": "1", "content-type": "application/json"}
         r = TestClient(server.app).post("/api/papers/0123456789abcdef0123/marks", content=json.dumps(body), headers=headers)
     finally:
-        server.storage = old
+        server.state.storage = old
     assert r.status_code == 200, r.text
     assert got["quote"] == "𝑃 글" and got["anchor"]["ko"][0]["pre"] == ")에서", got
     json.dumps(got, ensure_ascii=False).encode("utf-8")
@@ -3104,11 +3118,10 @@ def lone_surrogate():
 
 def picture_eqnum_without_math():
     """그림 안에 '(3)'처럼 식 번호 모양의 행만 있고 뗄 식은 없을 때: 분석이 'min() iterable argument is empty'로 멈추던 것(교재 장 PDF 두 개). 그림은 그대로"""
-    pa = server.pdf_analyze
-    ln = lambda y, t, x0=100, x1=300: pa.Line(bbox=(x0, y, x1, y + 10), spans=[pa.Span(text=t, font="f", size=10, flags=0, bbox=(x0, y, x1, y + 10), origin=(x0, y + 8))])  # noqa: E731
-    pic = pa.Box(page=1, bbox=(100, 100, 500, 300), cls="picture", lines=[ln(110, "Absorption coefficient"), ln(200, "(3)", 120, 140)])
-    pr = pa.PageRaw(0, 600, 800, 0, [pic], [], [], 0, 0, True, 0)
-    pa._split_text_display_math([pr])
+    ln = lambda y, t, x0=100, x1=300: common.Line(bbox=(x0, y, x1, y + 10), spans=[common.Span(text=t, font="f", size=10, flags=0, bbox=(x0, y, x1, y + 10), origin=(x0, y + 8))])  # noqa: E731
+    pic = common.Box(page=1, bbox=(100, 100, 500, 300), cls="picture", lines=[ln(110, "Absorption coefficient"), ln(200, "(3)", 120, 140)])
+    pr = common.PageRaw(0, 600, 800, 0, [pic], [], [], 0, 0, True, 0)
+    formulas._split_text_display_math([pr])
     assert [b.cls for b in pr.boxes] == ["picture"] and len(pic.lines) == 2, pr.boxes
 
 
@@ -3119,7 +3132,6 @@ def textbook_fixes():
 
     from paperlens import ai
 
-    pa = server.pdf_analyze
     # 1) 글 줄 안의 채운 선 그림(조각 6개, 글리프 크기, 그 자리에 글자 없음)은 □ 조각으로 들어간다('where ∂/∂n' → 'where □/ …')
     doc = pymupdf.open()
     page = doc.new_page()
@@ -3128,88 +3140,87 @@ def textbook_fixes():
     sh.draw_polyline([(80, 92), (84, 92), (85, 95), (84, 99), (80, 100), (79, 96), (80, 92)])
     sh.finish(fill=(0, 0, 0), color=None)
     sh.commit()
-    lines, _ = pa._raw_lines(page)
-    assert re.search(r"where\s+□/ n", "".join(pa._line_text(l) for l in lines)), [pa._line_text(l) for l in lines]
+    lines, _ = raw_lines._raw_lines(page)
+    assert re.search(r"where\s+□/ n", "".join(common._line_text(l) for l in lines)), [common._line_text(l) for l in lines]
     # 2) 그림 캡션 위에 그림 영역이 없으면 빈자리의 선 그림으로 만들고, 그 안의 짧은 글(눈금·범례)은 그림 속 글
-    ln = lambda y, t, x0=100, x1=300, size=10, font="f": pa.Line(bbox=(x0, y, x1, y + size), spans=[pa.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + 8))])  # noqa: E731
-    body = pa.Box(page=1, bbox=(100, 60, 500, 100), cls="text", lines=[ln(60 + 10 * i, "Body text line of the paragraph here.", 100, 500) for i in range(4)])
-    label = pa.Box(page=1, bbox=(150, 150, 200, 160), cls="text", lines=[ln(150, "0.5", 150, 200)])
-    cap = pa.Box(page=1, bbox=(100, 300, 500, 310), cls="caption", lines=[ln(300, "Figure 7.10 Sound power of the cabin.", 100, 500)])
-    pr = pa.PageRaw(0, 600, 800, 0, [body, label, cap], [], [], 0, 0, True, 0, drawings=[(120, 120, 480, 280), (130, 130, 140, 140)])
-    pa._caption_figures([pr])
+    ln = lambda y, t, x0=100, x1=300, size=10, font="f": common.Line(bbox=(x0, y, x1, y + size), spans=[common.Span(text=t, font=font, size=size, flags=0, bbox=(x0, y, x1, y + size), origin=(x0, y + 8))])  # noqa: E731
+    body = common.Box(page=1, bbox=(100, 60, 500, 100), cls="text", lines=[ln(60 + 10 * i, "Body text line of the paragraph here.", 100, 500) for i in range(4)])
+    label = common.Box(page=1, bbox=(150, 150, 200, 160), cls="text", lines=[ln(150, "0.5", 150, 200)])
+    cap = common.Box(page=1, bbox=(100, 300, 500, 310), cls="caption", lines=[ln(300, "Figure 7.10 Sound power of the cabin.", 100, 500)])
+    pr = common.PageRaw(0, 600, 800, 0, [body, label, cap], [], [], 0, 0, True, 0, drawings=[(120, 120, 480, 280), (130, 130, 140, 140)])
+    figures._caption_figures([pr])
     assert [b.cls for b in pr.boxes] == ["text", "picture", "caption"] and pr.boxes[1].bbox == (120, 120, 480, 280) and pr.boxes[1].lines == label.lines, pr.boxes
     # 3) 고정폭 글꼴이 대부분인 여러 줄 글은 코드(번역하지 않음), 'Figure 3.1a shows …'·'Table 3.1 lists …'는 본문 문장
-    code = pa.Box(page=1, bbox=(100, 400, 500, 430), cls="text", lines=[ln(400, "xi1=chebfun(@(xi1) xi1,[-20 20]);", font="Courier"), ln(412, "H(:,i+2)=xi1.*H(:,i+1);", font="Courier")])
-    res = pa.postprocess([pa.PageRaw(0, 600, 800, 0, [code], [], [], 0, 0, True, 0)], pa.Dehyphenator())
+    code = common.Box(page=1, bbox=(100, 400, 500, 430), cls="text", lines=[ln(400, "xi1=chebfun(@(xi1) xi1,[-20 20]);", font="Courier"), ln(412, "H(:,i+2)=xi1.*H(:,i+1);", font="Courier")])
+    res = postprocess.postprocess([common.PageRaw(0, 600, 800, 0, [code], [], [], 0, 0, True, 0)], rich_text.Dehyphenator())
     assert [(s["kind"], s["translatable"]) for s in res["segments"]] == [("code", False)], res["segments"]
-    assert pa.CAPTION_SENTENCE_RE.match("Figure 3.1a shows the mesh") and pa.CAPTION_SENTENCE_RE.match("Table 3.1 lists the modes")
-    assert not pa.CAPTION_SENTENCE_RE.match("Figure 3.1 Sound pressure of the cabin")
+    assert patterns.CAPTION_SENTENCE_RE.match("Figure 3.1a shows the mesh") and patterns.CAPTION_SENTENCE_RE.match("Table 3.1 lists the modes")
+    assert not patterns.CAPTION_SENTENCE_RE.match("Figure 3.1 Sound pressure of the cabin")
     # 4) 목차: 'Example 3.1'은 그 절 한 층 아래, 'Solution'은 넣지 않음
     seg = lambda i, t, lv=2: {"id": i, "kind": "heading", "page": 1, "level": lv, "plain": t}  # noqa: E731
-    toc = pa.build_toc(None, [seg("s1", "3.2 Rooms", 2), seg("s2", "3.2.4 Modes", 3), seg("s3", "Example 3.1"), seg("s4", "Solution")])
+    toc = outline.build_toc(None, [seg("s1", "3.2 Rooms", 2), seg("s2", "3.2.4 Modes", 3), seg("s3", "Example 3.1"), seg("s4", "Solution")])
     assert [(t["title"], t["level"]) for t in toc] == [("3.2 Rooms", 2), ("3.2.4 Modes", 3), ("Example 3.1", 4)], toc
     # 5) 번역 검사: 메모·제목에 다음 문단이 든 것·키릴 문자·LaTeX 표기는 흠, 이웃 문단의 번역(숫자가 이웃 것)은 밀림
     cap_seg = {"kind": "caption", "text": "Figure 15.1 Representation of an elementary rod model."}
     for ko in ("(번역 생략)", "Hmm, let me restate that correctly with the right segment ID mapping.", "아래가 올바른 s190 번역입니다.", "형식 формулation", "행렬 A^{-1}의 값"):
-        assert ai.flawed({"kind": "text", "text": "The rod is uniform and undamped in this special case."}, ko), ko
-    assert ai.rejected({"kind": "heading", "text": "15.2.1 Elementary Rod Theory"}, "15.2.1 기본 봉 이론 단면적 A, 영률 E, 점성 감쇠 계수, 질량 밀도를 갖는 곧은 봉(Figure 15.1)을 생각하자. 봉의 축 방향 변위는 위치와 시간의 함수이며, 단위 길이당 분포 하중이 걸린다.")
-    assert not ai.rejected({"kind": "heading", "text": "15.2.1 Elementary Rod Theory"}, "15.2.1 기본 봉 이론")
-    assert not ai.flawed({"kind": "text", "text": "(3) methods to ensure data quality (e.g., optimization), and"}, "(3) 데이터 품질을 보장하는 방법(예: 최적화), 그리고")
+        assert ai.flaws.flawed({"kind": "text", "text": "The rod is uniform and undamped in this special case."}, ko), ko
+    assert ai.flaws.rejected({"kind": "heading", "text": "15.2.1 Elementary Rod Theory"}, "15.2.1 기본 봉 이론 단면적 A, 영률 E, 점성 감쇠 계수, 질량 밀도를 갖는 곧은 봉(Figure 15.1)을 생각하자. 봉의 축 방향 변위는 위치와 시간의 함수이며, 단위 길이당 분포 하중이 걸린다.")
+    assert not ai.flaws.rejected({"kind": "heading", "text": "15.2.1 Elementary Rod Theory"}, "15.2.1 기본 봉 이론")
+    assert not ai.flaws.flawed({"kind": "text", "text": "(3) methods to ensure data quality (e.g., optimization), and"}, "(3) 데이터 품질을 보장하는 방법(예: 최적화), 그리고")
     # 원문의 □(선 그림 기호)가 번역에서 빠지면 흠, 수가 같거나 $…$로 풀어 쓰면 흠 아님
     glyph = {"kind": "text", "text": "where □ is the velocity and <m>p□</m> the pressure."}
-    assert ai.flawed(glyph, "여기서 속도이고 <m>p□</m>는 압력이다.") and ai.flawed(glyph, "여기서 □는 속도이고 <m>p</m>는 압력이다.")
-    assert not ai.flawed(glyph, "여기서 □는 속도이고 <m>p□</m>는 압력이다.") and not ai.flawed(glyph, "여기서 $\\dot{w}$는 속도이고 <m>p□</m>는 압력이다.")
+    assert ai.flaws.flawed(glyph, "여기서 속도이고 <m>p□</m>는 압력이다.") and ai.flaws.flawed(glyph, "여기서 □는 속도이고 <m>p</m>는 압력이다.")
+    assert not ai.flaws.flawed(glyph, "여기서 □는 속도이고 <m>p□</m>는 압력이다.") and not ai.flaws.flawed(glyph, "여기서 $\\dot{w}$는 속도이고 <m>p□</m>는 압력이다.")
     # 번호 붙은 제목의 번역에 그 번호가 없으면 저장하지 않음, 두 칸 밀려 제목+문단이 한 번역으로 든 것도 밀림
-    assert ai.rejected({"kind": "heading", "text": "1.4  Choosing Numerical Methods"}, "표 1.1  진동음향 해석 방법들의 주파수 범위")
-    assert not ai.rejected({"kind": "heading", "text": "1.4  Choosing Numerical Methods"}, "1.4  수치 해석 방법의 선택")
+    assert ai.flaws.rejected({"kind": "heading", "text": "1.4  Choosing Numerical Methods"}, "표 1.1  진동음향 해석 방법들의 주파수 범위")
+    assert not ai.flaws.rejected({"kind": "heading", "text": "1.4  Choosing Numerical Methods"}, "1.4  수치 해석 방법의 선택")
     run = [{"id": "h1", "kind": "heading", "text": "1.3.4  Wave-Based Structural Analysis"},
            {"id": "p1", "kind": "text", "text": "Other investigators have recognized that finite elements can represent waveforms in a piecewise fashion."},
            {"id": "h2", "kind": "heading", "text": "1.3.5  Future Developments"},
            {"id": "p2", "kind": "text", "text": "There are other emerging vibroacoustic methods; details are in the NOVEM proceedings on the INCE-USA website."}]
     kos = {"h1": "1.3.4  파동 기반 구조 해석", "p1": "1.3.5  향후 발전 방향\n\n다른 신흥 vibroacoustic 방법이 있으며 NOVEM 회의록은 INCE-USA 웹사이트(proceedings)에 있다.",
            "h2": "1.3.5  향후 발전", "p2": "다른 신흥 vibroacoustic 방법들이 있으며, 자세한 내용은 INCE-USA 웹사이트의 NOVEM 회의록에 있다."}
-    assert ai.misplaced(run, kos) == {"p1"}, ai.misplaced(run, kos)
+    assert ai.flaws.misplaced(run, kos) == {"p1"}, ai.flaws.misplaced(run, kos)
     # 글꼴 표로 못 바꾼 사용자 영역 문자는 □, Adobe 괄호 조각은 표준 글자로
-    assert pa._pua_box("a \uf03d \uf8f7") == "a □ □" and pa._map_font_chars("\uf8eb\uf8f8", "CMEX10") == "⎛⎠"
+    assert font_maps._pua_box("a \uf03d \uf8f7") == "a □ □" and font_maps._map_font_chars("\uf8eb\uf8f8", "CMEX10") == "⎛⎠"
     # 그림 영역 안에 캡션·본문이 따로 잡혔으면 그림 내용 자리로 줄이고, 안의 눈금 글은 그림에 합친다(교재 Figure 8.1)
-    sp = lambda t, b, font="Times": pa.Span(text=t, font=font, size=9, flags=0, bbox=b, origin=(b[0], b[3]))  # noqa: E731
-    ln = lambda t, b, font="Times": pa.Line(bbox=b, spans=[sp(t, b, font)])  # noqa: E731
-    pic = pa.Box(page=1, bbox=(50, 50, 450, 500), cls="picture", lines=[ln("10 dB", (100, 60, 130, 70))])
-    tick = pa.Box(page=1, bbox=(100, 200, 300, 210), cls="text", lines=[ln("100 1 000 10 000", (100, 200, 300, 210))])
-    cap = pa.Box(page=1, bbox=(50, 300, 450, 310), cls="caption", lines=[ln("Figure 8.1 Typical representation of the properties.", (50, 300, 450, 310))])
-    body = pa.Box(page=1, bbox=(50, 330, 450, 350), cls="text", lines=[ln("where T is a reference temperature and the ratio of the frequencies is", (50, 330, 450, 340)), ln("given by the shift factor of the material in the model.", (50, 340, 450, 350))])
-    pr = pa.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[pic, tick, cap, body], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0, drawings=[(60, 55, 440, 250)])
-    pa._fit_pictures([pr])
+    sp = lambda t, b, font="Times": common.Span(text=t, font=font, size=9, flags=0, bbox=b, origin=(b[0], b[3]))  # noqa: E731
+    ln = lambda t, b, font="Times": common.Line(bbox=b, spans=[sp(t, b, font)])  # noqa: E731
+    pic = common.Box(page=1, bbox=(50, 50, 450, 500), cls="picture", lines=[ln("10 dB", (100, 60, 130, 70))])
+    tick = common.Box(page=1, bbox=(100, 200, 300, 210), cls="text", lines=[ln("100 1 000 10 000", (100, 200, 300, 210))])
+    cap = common.Box(page=1, bbox=(50, 300, 450, 310), cls="caption", lines=[ln("Figure 8.1 Typical representation of the properties.", (50, 300, 450, 310))])
+    body = common.Box(page=1, bbox=(50, 330, 450, 350), cls="text", lines=[ln("where T is a reference temperature and the ratio of the frequencies is", (50, 330, 450, 340)), ln("given by the shift factor of the material in the model.", (50, 340, 450, 350))])
+    pr = common.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[pic, tick, cap, body], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0, drawings=[(60, 55, 440, 250)])
+    figures._fit_pictures([pr])
     assert tick not in pr.boxes and tuple(round(v) for v in pic.bbox) == (60, 55, 440, 250), pic.bbox
     # 이 논문의 번호 제목과 같은 모양(본문과 다른 글꼴)인 한 줄 번호 글은 제목('6.6. Experimental Observations:')
-    head = pa.Box(page=1, bbox=(50, 50, 200, 60), cls="section-header", lines=[ln("4.1. Test procedure", (50, 50, 200, 60), "AdvTimes-i")])
-    txt = pa.Box(page=1, bbox=(50, 70, 450, 90), cls="text", lines=[ln("The plain body text of the paper is set in the regular face for every paragraph.", (50, 70, 450, 80)), ln("It continues here with more words in the same regular face.", (50, 80, 450, 90))])
-    obs = pa.Box(page=1, bbox=(50, 100, 220, 110), cls="text", lines=[ln("6.6. Experimental Observations:", (50, 100, 220, 110), "AdvTimes-i")])
-    pa._promote_styled_headings([pa.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[head, txt, obs], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)])
+    head = common.Box(page=1, bbox=(50, 50, 200, 60), cls="section-header", lines=[ln("4.1. Test procedure", (50, 50, 200, 60), "AdvTimes-i")])
+    txt = common.Box(page=1, bbox=(50, 70, 450, 90), cls="text", lines=[ln("The plain body text of the paper is set in the regular face for every paragraph.", (50, 70, 450, 80)), ln("It continues here with more words in the same regular face.", (50, 80, 450, 90))])
+    obs = common.Box(page=1, bbox=(50, 100, 220, 110), cls="text", lines=[ln("6.6. Experimental Observations:", (50, 100, 220, 110), "AdvTimes-i")])
+    paragraphs._promote_styled_headings([common.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[head, txt, obs], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)])
     assert obs.cls == "section-header" and txt.cls == "text"
     # 그림과 번호 캡션 사이의 번호 없는 '캡션'은 그림 속 설명 글(교재 Figure 14.1), 'Plate 2 space-averaged …'는 캡션이 아닌 그림 이름표
-    fig = pa.Box(page=1, bbox=(130, 360, 380, 520), cls="picture", lines=[])
-    note = pa.Box(page=1, bbox=(96, 522, 286, 597), cls="caption", lines=[ln("Joints between overlapping nodes at discontinuities;", (96, 522, 286, 530)), ln("defining a relationship between the power flow", (96, 589, 286, 597))])
-    fcap = pa.Box(page=1, bbox=(108, 608, 364, 617), cls="caption", lines=[ln("Figure 14.1 Simple EFEA model of two plates", (108, 608, 364, 617))])
-    pr = pa.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[fig, note, fcap], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)
-    pa._figure_notes([pr])
+    fig = common.Box(page=1, bbox=(130, 360, 380, 520), cls="picture", lines=[])
+    note = common.Box(page=1, bbox=(96, 522, 286, 597), cls="caption", lines=[ln("Joints between overlapping nodes at discontinuities;", (96, 522, 286, 530)), ln("defining a relationship between the power flow", (96, 589, 286, 597))])
+    fcap = common.Box(page=1, bbox=(108, 608, 364, 617), cls="caption", lines=[ln("Figure 14.1 Simple EFEA model of two plates", (108, 608, 364, 617))])
+    pr = common.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[fig, note, fcap], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)
+    figures._figure_notes([pr])
     assert note not in pr.boxes and fcap in pr.boxes and fig.bbox[3] == 597, fig.bbox
-    assert pa.CAPTION_SENTENCE_RE.match("Plate 2 space-averaged RMS velocity") and not pa.CAPTION_SENTENCE_RE.match("Plate 2: dimensions 1 m x 2 m")
-    pic = pa.Box(page=1, bbox=(50, 30, 450, 250), cls="picture", lines=[ln("Plate 1 space-averaged RMS velocity", (60, 32, 200, 42))])
-    plate = pa.Box(page=1, bbox=(300, 32, 440, 42), cls="caption", lines=[ln("Plate 2 space-averaged RMS velocity", (300, 32, 440, 42))])
-    pr = pa.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[pic, plate], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)
-    pa._fit_pictures([pr])
+    assert patterns.CAPTION_SENTENCE_RE.match("Plate 2 space-averaged RMS velocity") and not patterns.CAPTION_SENTENCE_RE.match("Plate 2: dimensions 1 m x 2 m")
+    pic = common.Box(page=1, bbox=(50, 30, 450, 250), cls="picture", lines=[ln("Plate 1 space-averaged RMS velocity", (60, 32, 200, 42))])
+    plate = common.Box(page=1, bbox=(300, 32, 440, 42), cls="caption", lines=[ln("Plate 2 space-averaged RMS velocity", (300, 32, 440, 42))])
+    pr = common.PageRaw(pno=0, width=500, height=700, rotation=0, boxes=[pic, plate], lines=[], images=[], chars=0, bad_chars=0, layout_ok=True, image_cover=0.0)
+    figures._fit_pictures([pr])
     assert plate not in pr.boxes and len(pic.lines) == 2
     segs = [cap_seg, {"id": "b", "kind": "caption", "text": "Figure 15.2 Representation of waves at the boundaries of an element of length L."}]
     segs[0]["id"] = "a"
-    assert ai.misplaced(segs, {"a": "그림 15.2  길이 L인 요소 경계에서 도달하고 떠나는 파동의 표현", "b": "그림 15.2  길이 L인 요소 경계의 파동"}) == {"a"}
+    assert ai.flaws.misplaced(segs, {"a": "그림 15.2  길이 L인 요소 경계에서 도달하고 떠나는 파동의 표현", "b": "그림 15.2  길이 L인 요소 경계의 파동"}) == {"a"}
 
 
 def low_font_boxes():
     """글꼴이 높이를 낮게 적어 둔 PDF(NewTXMI는 0.45배)에서 수식 그림이 θ 윗부분을 자르던 것. 기준선이 상자 위 끝인 큰 기호 글꼴(CMEX)은 그대로"""
-    from paperlens import pdf_analyze
 
-    box = lambda y0, y1, t="𝜃": pdf_analyze._char_boxes(pdf_analyze.Span(t, "F", 10.0, 0, (0, y0, 5, y1), (0, 100.0)), t)[0]  # noqa: E731
+    box = lambda y0, y1, t="𝜃": rich_text._char_boxes(common.Span(t, "F", 10.0, 0, (0, y0, 5, y1), (0, 100.0)), t)[0]  # noqa: E731
     assert box(95.6, 100.1) == ("𝜃", 0, 92.5, 5, 102.5)
     assert box(93.1, 100.0)[4] == 102.5  # 꼬리를 빠뜨린 글꼴(CMR8의 괄호)
     assert box(92.0, 103.0)[2::2] == (92.0, 103.0)  # 제 높이를 아는 글꼴
@@ -3286,7 +3297,8 @@ def feedback_board():
     import urllib.parse
     from pathlib import Path
 
-    from paperlens import feedback, prompts
+    from paperlens import feedback
+    from paperlens.ai import prompts
 
     # 1) 민감정보 마스킹(로컬 경로·API 키·Tailscale 호스트)
     s = feedback.scrub_text(r"err at C:\Users\Alice\PaperLens and /Users/bob/doc sk-ant-api03-ABCDEFGH1234 mypc.tail123.ts.net")
@@ -3423,7 +3435,7 @@ def feedback_board():
         )
         assert cr.status_code == 200, cr.text
         raw_sent = store["posts"][0]["raw"]
-        assert raw_sent["prompt_version"] == prompts.PROMPT_VERSION and raw_sent["analysis_version"] == server.pdf_analyze.ANALYSIS_VERSION
+        assert raw_sent["prompt_version"] == prompts.PROMPT_VERSION and raw_sent["analysis_version"] == common.ANALYSIS_VERSION
         assert raw_sent["source_lang"] == "en" and raw_sent["target_lang"] == "ko"
         assert "SecretName" not in raw_sent["private_payload"]["diagnostics"]["note"]
         assert any(bc == "lab-beta-2026" and t == tid for bc, t in seen_headers)

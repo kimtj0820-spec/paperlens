@@ -6,7 +6,7 @@
   512는 png/paperlens-symbol.png(1024)를 반으로 줄이고, 192는 svg/paperlens-symbol.svg를 그리고, 32·48은 작은 크기용 favicon을 쓴다.
   아이폰 홈 화면(apple-touch-icon)과 안드로이드(maskable)는 배경이 있어야 해서 키트 것 그대로.
 - 이 폴더의 SVG는 원본 보관용: paperlens-symbol(48px 이상), paperlens-symbol-small(16~47px), 각각 -dark(어두운 배경).
-  앱 왼쪽 위 로고(src/icons.tsx의 Mark)는 paperlens-symbol-small을 옮겨 그린 것이다.
+  앱 왼쪽 위 로고(src/shared/icons.tsx의 Mark)는 paperlens-symbol-small을 옮겨 그린 것이다.
 - 복사한 뒤 index.html·manifest.json의 아이콘 주소 뒤 ?v= 를 올린다(브라우저가 예전 아이콘을 보관하고 있을 수 있다)
 """
 import shutil

@@ -1,0 +1,222 @@
+/* ---------- 번역 칸 ---------- */
+.translation-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--pane);
+}
+.tp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 14px 8px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  background: var(--pane);
+  min-height: 46px;
+}
+.tp-status,
+.tp-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tp-status {
+  flex: 1;
+}
+.tp-options {
+  gap: 14px;
+}
+.tp-progress {
+  width: 120px;
+  height: 4px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.tp-progress div {
+  height: 100%;
+  background: var(--navy);
+  border-radius: 999px;
+  transition: width 0.4s;
+}
+.tp-msg,
+.tp-count {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.tp-error {
+  font-size: 12.5px;
+  color: var(--err);
+}
+.tp-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 32px 14px 72px; /* 끝 빈자리 없음(아래 막대는 숨어서 비킨다. 늘 보이기는 .bar-pinned) */
+  position: relative;
+}
+.tp-scroll > .banner {
+  max-width: 46em;
+}
+.tp-page {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 26px 0 12px -58px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-page::after {
+  content: '';
+  flex: 1;
+  max-width: calc(46em + 40px);
+  border-top: 1px solid var(--line);
+}
+.tp-seg {
+  position: relative;
+  padding: 6px 12px;
+  margin: 0 0 12px -12px;
+  border-radius: 6px;
+  max-width: 46em;
+  cursor: pointer;
+  line-height: 1.78;
+  font-size: 15.5px;
+}
+.tp-seg.is-hover {
+  background: rgba(255, 194, 61, 0.14);
+}
+.tp-seg.is-active {
+  box-shadow: inset 3px 0 0 var(--navy);
+  background: var(--navy-wash);
+}
+.tp-kind {
+  position: absolute;
+  left: -60px;
+  top: 10px;
+  width: 46px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.tp-ko.h1,
+.tp-pending.h1 {
+  font-size: 1.26em;
+  font-weight: 700;
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.tp-ko.h2,
+.tp-pending.h2 {
+  font-size: 1.13em;
+  font-weight: 700;
+  margin-top: 8px;
+}
+.tp-ko.h3,
+.tp-ko.h4,
+.tp-pending.h3,
+.tp-pending.h4 {
+  font-weight: 700;
+}
+.k-title .tp-ko,
+.k-title .tp-pending {
+  font-family: var(--font-serif);
+  font-size: 1.55em;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.k-abstract {
+  background: var(--shelf);
+}
+.k-abstract.is-active {
+  background: var(--navy-wash);
+}
+.k-caption,
+.k-footnote {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.k-footnote {
+  font-size: 13.5px;
+}
+.tp-pending {
+  color: var(--muted);
+}
+.tp-src {
+  margin-top: 8px;
+  padding-left: 11px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+}
+.tp-src.only {
+  border-left: 0;
+  padding-left: 0;
+  margin-top: 0;
+}
+.tp-stale {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--warn);
+  background: var(--warn-bg);
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+/* 원문에서 잘라 온 그림·수식·표: 종이 조각 그대로(어두운 화면에서도) */
+.tp-crop {
+  display: block;
+  max-width: 100%;
+  margin: 6px 0;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.tp-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tp-refs {
+  margin: 12px 0 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+  max-width: 46em;
+}
+.tp-refs summary {
+  cursor: pointer;
+  color: var(--navy);
+}
+.tp-ref {
+  margin: 6px 0;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.tp-end {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 48px;
+  max-width: 46em;
+}
+.mx {
+  font-family: var(--font-math);
+  font-size: 1.04em;
+  white-space: normal;
+}
+.tp-seg sup,
+.tp-seg sub,
+.answer sup,
+.answer sub {
+  font-size: 0.72em;
+  line-height: 0;
+}
+

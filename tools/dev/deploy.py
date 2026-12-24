@@ -1,4 +1,4 @@
-"""고친 것을 실제 앱에 반영한다: 화면 빌드 → paperlens\\static.zip(예전 것은 백업) → 앱 다시 켜기 → 확인. HANDOFF 1장 순서 그대로.
+"""고친 것을 실제 앱에 반영한다: 화면 빌드 → paperlens\\static.zip(예전 것은 백업) → 앱 다시 켜기 → 확인.
 
 1) 번역·요약 작업(GET /api/papers의 jobs)이나 AI 실행(서버의 자식 프로세스)이 있으면 아무것도 하지 않고 멈춘다
 2) 화면 빌드 → static.zip. 바꾸기 전 static.zip은 PaperLens_work\\backups\\static.zip.<날짜-시각>

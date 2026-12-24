@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { get } from './api'
-import { DemoLimitModal } from './DemoCta'
-import { ErrorBoundary } from './ErrorBoundary'
-import { FeedbackBoard } from './FeedbackBoard'
+import { get } from './shared/api'
+import { DemoLimitModal } from './welcome/DemoCta'
+import { ErrorBoundary } from './shared/ErrorBoundary'
+import { FeedbackBoard } from './feedback/FeedbackBoard'
 import { syncLang, syncOutput, t, useLang, useOutLang } from './i18n'
-import { Landing } from './Landing'
-import { Library } from './Library'
-import { GuideModal, resetTourFlag, type GuideTab } from './Onboarding'
-import { Reader } from './Reader'
+import { Landing } from './welcome/Landing'
+import { Library } from './library/Library'
+import { GuideModal, resetTourFlag, type GuideTab } from './welcome/Onboarding'
+import { Reader } from './reader/Reader'
 import { IS_WEB, SAMPLE_PAPER_ID } from './release'
 import { libraryHash, parseRoute, parseSettingsTab, type Route } from './routes'
-import { Settings } from './Settings'
-import type { FeedbackPrefill, Paper, SettingsView } from './types'
+import { Settings } from './settings/Settings'
+import { loadFonts } from './shared/theme'
+import type { FeedbackPrefill, SettingsView } from './shared/types'
+import { pageHref, pageOf } from './welcome/publicPages'
 
 /** #/feedback 이면 피드백 게시판 창을 지금 화면 위에 띄운다 */
 function feedbackOpen(): boolean {
@@ -24,7 +26,7 @@ export default function App() {
   const [fbOpen, setFbOpen] = useState<boolean>(feedbackOpen)
   const [fbPrefill, setFbPrefill] = useState<FeedbackPrefill | null>(null)
   const [settings, setSettings] = useState<SettingsView | null>(null)
-  const [hasDemoPaper, setHasDemoPaper] = useState(false)
+  const [fontsReady, setFontsReady] = useState(!IS_WEB) // 설치판은 main.tsx가 글꼴을 받고 나서 앱을 그린다
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideTab, setGuideTab] = useState<GuideTab>('features')
   const [tourNonce, setTourNonce] = useState(0)
@@ -43,17 +45,16 @@ export default function App() {
         syncOutput(v.settings.outputLanguage)
       })
       .catch(() => {})
-    if (IS_WEB) {
-      get<{ papers: Paper[] }>('/api/papers')
-        .then((r) => setHasDemoPaper((r.papers?.length || 0) > 0))
-        .catch(() => {})
-    }
   }, [])
   const lang = useLang() // 화면 언어가 바뀌면 전체를 다시 그린다
   const out = useOutLang() // AI 출력 언어가 바뀌면 서재·읽기 화면을 새로 읽는다(번역·요약은 언어별로 따로 있다)
   const onSettings = useCallback((v: SettingsView) => {
     setSettings(v)
     syncOutput(v.settings.outputLanguage)
+  }, [])
+
+  useEffect(() => {
+    if (IS_WEB) void loadFonts().then(() => setFontsReady(true))
   }, [])
 
   useEffect(() => {
@@ -84,6 +85,8 @@ export default function App() {
 
   useEffect(() => {
     if (stab !== null || fbOpen) return // 설정·피드백 창이 열려 있으면 그 제목을 둔다
+    // 웹 체험판: 앱에서 언어를 바꾸고 첫 화면으로 돌아오면 그 언어의 주소로(/ ↔ /en)
+    if (IS_WEB && route.name === 'landing' && lang !== pageOf(window.location.pathname).lang) return window.location.replace(pageHref('home', lang))
     if (route.name === 'landing') document.title = t('lp.docTitle')
     else if (route.name === 'library') document.title = 'PaperLens'
   }, [route, stab, fbOpen, lang])
@@ -120,14 +123,11 @@ export default function App() {
   const screen =
     route.name === 'landing' ? (
       <Landing
-        hasDemoPaper={hasDemoPaper}
         onTryUpload={() => go('#/app?action=upload')}
         onTrySample={openSample}
-        onOpenApp={() => go(libraryHash(IS_WEB))}
-        onOpenGuide={() => openGuide('features')}
       />
-    ) : route.name === 'paper' ? (
-      <ErrorBoundary key={route.id + ':' + out} onBack={() => go(libraryHash(IS_WEB))}>
+    ) : !fontsReady ? null /* 겹쳐 보기는 글자 폭을 재서 번역을 놓으므로 글꼴이 온 뒤에 그린다 */ : route.name === 'paper' ? (
+      <ErrorBoundary key={route.id + ':' + out + (IS_WEB ? lang : '') /* 샘플 논문의 제목·노트는 화면 언어를 따른다 */} onBack={() => go(libraryHash(IS_WEB))}>
         <Reader
           pid={route.id}
           jump={route.seg}
@@ -170,7 +170,6 @@ export default function App() {
               // 지운 논문을 읽던 중이었으면 서재로. 닫을 때 돌아간 주소가 지운 논문이면 위(hashchange)에서 서재로 바꾼다
               // shortcut: 바로 앞 칸만 바꾼다. 그보다 앞의 논문 칸은 뒤로 가기로 열 수 있다(읽기 화면이 불러오지 못함)
               wiped.current = true
-              setHasDemoPaper(false)
               setRoute({ name: 'library' })
               setEpoch((n) => n + 1)
             }}

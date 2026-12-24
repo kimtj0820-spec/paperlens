@@ -2,9 +2,10 @@
 // 정한 언어는 서버 settings.json의 uiLanguage에 두고(서버 메시지·다른 기기도 같은 언어), 처음 그릴 때 깜빡이지 않게
 // 이 브라우저(localStorage 'pl.lang')에도 사본을 둔다.
 import { useSyncExternalStore } from 'react'
-import { send } from '../api'
+import { send } from '../shared/api'
 import { IS_WEB } from '../release'
-import { pref, setPref } from '../theme'
+import { pref, setPref } from '../shared/theme'
+import { isAppHash, pageOf } from '../welcome/publicPages'
 import { en } from './en'
 import { ko } from './ko'
 
@@ -31,7 +32,10 @@ function guess(): Lang {
 
 let current: Lang = (() => {
   const v = typeof localStorage === 'undefined' ? null : pref(KEY, '')
-  return isLang(v) ? v : guess()
+  if (!IS_WEB) return isLang(v) ? v : guess()
+  // 웹 체험판: 공개 페이지는 주소가 언어를 정한다(고른 언어의 주소로 보내는 일은 public/boot.js). 앱 주소에서는 고른 언어가 먼저
+  if (typeof location === 'undefined') return 'ko'
+  return isAppHash(location.hash) && isLang(v) ? v : pageOf(location.pathname).lang
 })()
 
 export const getLang = (): Lang => current
@@ -51,6 +55,14 @@ export function setLang(l: Lang, save = true) {
   else apply()
 }
 
+/** 언어 링크를 눌렀을 때: 고른 언어로 저장만 한다(화면은 그 언어의 주소가 새로 연다) */
+export const pickLang = (l: Lang) => setPref(KEY, l)
+
+/** HTML로 찍을 때(welcome/prerender.tsx) 쓸 언어 */
+export const forceLang = (l: Lang) => {
+  current = l
+}
+
 export function applyLang() {
   document.documentElement.lang = current
 }
@@ -61,7 +73,8 @@ export function syncLang(saved: string | undefined) {
   else if (saved === '') setLang(current)
 }
 
-// AI 출력 언어 설정값('auto'는 화면 언어를 따름). 서버 settings.json의 outputLanguage, 처음 그릴 때 쓰게 이 브라우저에도 사본
+// AI 출력 언어 설정값('auto'는 화면 언어를 따름). 서버 settings.json의 outputLanguage, 처음 그릴 때 쓰게 이 브라우저에도 사본.
+// 웹 체험판은 이 브라우저의 값만 쓴다(langHeaders)
 const OUT_KEY = 'pl.out'
 let outSetting: string = typeof localStorage === 'undefined' ? 'auto' : pref(OUT_KEY, 'auto')
 
@@ -76,6 +89,16 @@ export function syncOutput(saved: string | undefined) {
 
 /** 지금 AI 출력 언어('auto'를 푼 것) */
 export const outLang = (): Lang => (isLang(outSetting) ? outSetting : current)
+
+// 화면에 보이는 번역 글의 언어. 웹 체험판의 샘플 논문은 번역이 한국어뿐이라 출력 언어와 다를 수 있다(Reader가 정한다)
+let trFixed: Lang | null = null
+export const fixTrLang = (l: Lang | null) => {
+  trFixed = l
+}
+export const trLang = (): Lang => trFixed ?? outLang()
+
+/** 웹 체험판: 서버 설정 하나를 방문자 모두가 쓰므로 고른 언어를 요청마다 싣는다(서버 demo.check). 설치판은 서버 설정을 쓰므로 싣지 않는다 */
+export const langHeaders = (): Record<string, string> => (IS_WEB ? { 'X-PL-Lang': current, 'X-PL-Out': outSetting } : {})
 
 /** Intl에 넘길 지역 이름 */
 export const locale = () => (current === 'ko' ? 'ko-KR' : 'en-US')
@@ -98,6 +121,12 @@ function subscribe(cb: () => void) {
 /** 컴포넌트가 언어 바뀜에 다시 그려지게 한다 */
 export function useLang(): Lang {
   return useSyncExternalStore(subscribe, getLang, getLang)
+}
+
+/** AI 출력 언어 설정값('auto' 또는 언어 코드) */
+export function useOutSetting(): string {
+  const get = () => outSetting
+  return useSyncExternalStore(subscribe, get, get)
 }
 
 /** AI 출력 언어가 바뀌면 다시 그려지게 한다 */

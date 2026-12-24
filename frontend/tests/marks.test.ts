@@ -1,8 +1,8 @@
-// 형광펜·메모(src/marks.ts)의 자리 계산 시험. 실행: cd frontend && npm test
+// 형광펜·메모(src/reader/marks/marks.ts)의 자리 계산 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { askPoint, askSpot, askThread, explainCard, freeSpot, isExplain, isPaint, koHighlightName, koPartsOf, mergeLines, segAt, segPoint } from '../src/marks.ts'
-import type { Mark, Message, Structure } from '../src/types.ts'
+import { askPoint, askSpot, askThread, explainCard, freeSpot, isExplain, isPaint, koHighlightName, koPartsOf, mergeLines, segAt, segPoint } from '../src/reader/marks/marks.ts'
+import type { Mark, Message, Structure } from '../src/shared/types.ts'
 
 const structure = {
   pages: [{ w: 600, h: 800 }],

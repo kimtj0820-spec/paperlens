@@ -1,0 +1,769 @@
+/* ---------- 아래 막대(한 줄). 숨으면 아래로 내려가며 옅어진다 ---------- */
+.r3-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--pill-gap);
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--pill-side);
+  pointer-events: none;
+}
+.toc-open .r3-dock {
+  left: var(--toc-w);
+}
+.ai-open .r3-dock {
+  right: var(--ai-w);
+}
+.r3-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  height: var(--pill-h);
+  padding: 0 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dock);
+  overflow: hidden;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.16s linear;
+}
+/* 숨어도 Tab 차례에는 남는다(초점이 들어오면 다시 나온다). 마우스로는 눌리지 않는다 */
+.r3[data-bar='hidden'] .r3-pill {
+  transform: translateY(calc(100% + var(--pill-gap) + 10px));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.22s cubic-bezier(0.3, 0, 0.8, 0.15),
+    opacity 0.18s linear 0.04s;
+}
+.r3-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.r3-pill.finding .r3-main,
+.r3-pill:not(.finding) .r3-find {
+  display: none;
+}
+.r3-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: var(--line);
+  flex: none;
+}
+/* 막대 안 단추: 앱 단추와 같은 모양, 2px씩 낮게 */
+.r3-pill .dock-btn {
+  height: 32px;
+  padding: 0 10px 0 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  gap: 6px;
+}
+.r3-pill .dock-btn.sq {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.r3-pill .dock-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.r3-pill .page-input {
+  width: 38px;
+  height: 28px;
+  font-size: 14.5px;
+}
+.r3-pill .dock-pager {
+  padding: 0 2px 0 4px;
+}
+.r3-pill .dock-pager .of {
+  font-size: 13.5px;
+}
+.r3-pill .dock-pct {
+  min-width: 47px; /* 배율 글자 수가 바뀌어도(94% ↔ 193%) 막대 폭이 그대로 */
+  height: 28px;
+  font-size: 12.5px;
+}
+.r3-pill .r3-zoomc {
+  min-width: 47px;
+  padding: 0 6px;
+  justify-content: center;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+/* 보기 방식: 칸 너비는 글자만큼(남색 잉크의 자리·너비는 bar/bottombar.ts가 맞춘다). 고른 칸이 굵어져도 칸 너비가 그대로(굵은 글자 폭을 높이 0으로 미리 잡음) */
+.r3-pill .seg-control {
+  grid-template-columns: repeat(4, auto);
+  padding: 2px;
+  border-radius: 9px;
+}
+.r3-pill .seg-ink {
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 0;
+  transform: none;
+  border-radius: 7px;
+}
+.r3-pill .seg-control button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.r3-pill .seg-control button::after {
+  content: attr(data-l);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  pointer-events: none;
+}
+.r3-pin.on {
+  background: var(--navy-wash);
+  color: var(--navy);
+}
+.r3-pill .dock-btn[aria-expanded='true'] {
+  background: var(--shelf);
+  color: var(--ink);
+}
+/* 검색 줄 */
+.r3-find {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.r3-find .dock-find.open {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 2px 0 10px;
+  border-radius: 8px;
+}
+.r3-find .dock-find input {
+  width: 220px;
+  min-width: 48px;
+  flex: 1 1 auto;
+  height: 28px;
+  font-size: 13px;
+  animation: none;
+}
+.r3-find .dock-find .dock-icon {
+  width: 28px;
+  height: 28px;
+}
+.r3-pill.finding {
+  animation: r3-morph 0.16s ease-out;
+}
+@keyframes r3-morph {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* '겹쳐 보기' 칸 오른쪽의 작은 위 꺾쇠(위에 옵션 막대가 뜬다는 표시). PDF가 다 되면 꺾쇠 자리에 점 */
+.r3-pill .seg-control [data-sc='view-overlay'] {
+  padding-right: 21px;
+}
+.r3-pill.c-tight .seg-control [data-sc='view-overlay'] {
+  padding-right: 17px;
+}
+.r3-caret,
+.r3-segdot {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  pointer-events: none;
+}
+.r3-pill.c-tight .r3-caret,
+.r3-pill.c-tight .r3-segdot {
+  right: 6px;
+}
+.r3-caret {
+  display: block;
+  height: 5px;
+  margin-top: -3px;
+  opacity: 0.55;
+}
+.r3-caret svg {
+  display: block;
+}
+.r3-pill .seg-control [aria-expanded='true'] > .r3-caret {
+  opacity: 1;
+}
+.r3-pill .seg-control [aria-expanded='true']:not(.on) {
+  color: var(--ink);
+}
+.r3-segdot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  margin: -3px 1px 0 0;
+  border-radius: 50%;
+  background: var(--navy);
+}
+.seg-control button.on > .r3-segdot {
+  background: var(--on-navy);
+}
+.r3-ready > .r3-segdot {
+  display: block;
+}
+.r3-ready > .r3-caret {
+  display: none;
+}
+
+/* 옵션 막대(아래 막대 위 한 줄). 가로 자리(left)는 bar/bottombar.ts가 '겹쳐 보기' 칸 위 가운데로 */
+.r3-ob {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--ob-gap));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  height: var(--ob-h);
+  padding: 0 3px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-dock);
+  white-space: nowrap;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.12s linear,
+    transform 0.14s cubic-bezier(0.2, 0, 0, 1);
+}
+.r3-ob.open {
+  opacity: 1;
+  transform: none;
+}
+.r3-ob:not(.open) {
+  pointer-events: none;
+}
+.r3-ob[hidden],
+.r3[data-bar='hidden'] .r3-ob {
+  display: none;
+}
+/* 칸과 옵션 막대 사이 틈을 메우는 보이지 않는 다리(위로 옮기는 동안 닫히지 않게) */
+.r3-ob::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: calc(var(--ob-gap) + 4px);
+}
+.r3-ob > * {
+  flex: none;
+}
+.r3-ob .dock-btn {
+  height: 30px;
+  padding: 0 9px 0 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  gap: 6px;
+}
+.r3-ob .r3-tg.on {
+  background: var(--navy-wash);
+  color: var(--navy);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--navy) 30%, transparent);
+}
+.r3-ob .o-pdf:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.r3-ob .r3-sep {
+  height: 18px;
+  margin: 0 4px;
+}
+/* 원문 보기 ↔ 다시 덮기: 두 이름을 한 칸에 겹쳐 두어 넓은 쪽 폭으로. 그림도 두 장 중 하나만 */
+.r3-ic {
+  display: inline-flex;
+  flex: none;
+}
+.o-peek .r3-ic-cover,
+.o-peek.peeking .r3-ic-show {
+  display: none;
+}
+.o-peek.peeking .r3-ic-cover {
+  display: inline-flex;
+}
+.r3-swap {
+  display: inline-grid;
+}
+.r3-swap > span {
+  grid-area: 1 / 1;
+}
+.r3-swap > .r3-sw-b,
+.o-peek.peeking .r3-swap > .r3-sw-a {
+  visibility: hidden;
+}
+.o-peek.peeking .r3-swap > .r3-sw-b {
+  visibility: visible;
+}
+/* 겹쳐 보기가 아닐 때: 흐리게, 눌러도 아무 일 없음(말풍선으로 '겹쳐 보기에서 씁니다') */
+.r3-ob .o-peek.is-off {
+  opacity: 0.45;
+  cursor: default;
+}
+.r3-ob .o-peek.is-off:hover {
+  background: transparent;
+  color: var(--ink-2);
+}
+/* 좁으면 이름을 빼는 차례(bar/bottombar.ts의 OB_STEPS): PDF → 원문 보기 → 원문 나란히 */
+.r3-ob.o-peeklab .o-peek > span,
+.r3-ob.o-sidelab .o-side > span,
+.r3-ob.o-pdflab .o-pdf > span {
+  display: none;
+}
+.r3-ob.o-peeklab .o-peek,
+.r3-ob.o-sidelab .o-side,
+.r3-ob.o-pdflab .o-pdf {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* 자리가 모자라면 접는 단계(bar/bottombar.ts의 BAR_STEPS 차례). 접힌 단추는 display: none일 뿐 DOM에 남는다(단축키가 누른다) */
+.r3-pill .s-zoomc,
+.r3-pill .s-more {
+  display: none;
+}
+/* 1 c-lab: 목차·AI 패널도 그림만 */
+.r3-pill.c-lab .s-toc > span,
+.r3-pill.c-lab .s-ai > span {
+  display: none;
+}
+.r3-pill.c-lab .s-toc,
+.r3-pill.c-lab .s-ai {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+/* 2 c-zoom: 확대는 % 단추 하나(누르면 축소·폭에 맞추기·확대) */
+.r3-pill.c-zoom .s-zoom {
+  display: none;
+}
+.r3-pill.c-zoom .s-zoomc {
+  display: inline-flex;
+}
+/* 3 c-tools: 영역 질문·메모·늘 보이기는 ⋯ 안으로 */
+.r3-pill.c-tools .s-region,
+.r3-pill.c-tools .s-memo,
+.r3-pill.c-tools .s-pin {
+  display: none;
+}
+.r3-pill.c-tools .s-more {
+  display: inline-flex;
+}
+/* 4 c-more: 목차·확대·검색도 ⋯ 안으로, AI 패널은 'AI' 글자로(휴대폰은 말풍선이 없으니) */
+.r3-pill.c-more .s-toc,
+.r3-pill.c-more .s-sep1,
+.r3-pill.c-more .s-zoomc,
+.r3-pill.c-more .s-sep3,
+.r3-pill.c-more .s-find,
+.r3-pill.c-more .s-fpage,
+.r3-pill.c-more .s-fsep {
+  display: none;
+}
+.r3-pill.c-more .s-ai > svg {
+  display: none;
+}
+.r3-pill.c-more .s-ai::after {
+  content: 'AI';
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+/* 5 c-tight: 보기 방식 글자를 조금 좁게 */
+.r3-pill.c-tight .seg-control button {
+  padding: 0 7px;
+  font-size: 12.5px;
+}
+.r3-pill.c-tight .r3-sep {
+  margin: 0 3px;
+}
+/* 6 c-nosep: 나눔 줄도 뺀다 */
+.r3-pill.c-nosep .r3-sep {
+  display: none;
+}
+/* 7 c-of: 쪽은 지금 쪽 번호만 */
+.r3-pill.c-of .s-page .of {
+  display: none;
+}
+/* 8 c-ai: AI → ⋯ */
+.r3-pill.c-ai .s-ai {
+  display: none;
+}
+
+/* 숨었을 때 남는 작은 손잡이(누름은 받지 않는다) */
+.r3-handle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-1 * var(--pill-gap) + 5px);
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 75%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s linear;
+}
+.r3[data-bar='hidden'] .r3-handle {
+  opacity: 1;
+  transition-delay: 0.18s;
+}
+.r3-hint {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translate(-50%, 4px);
+  max-width: calc(100% - 24px);
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s linear,
+    transform 0.2s ease-out;
+}
+.r3-hint.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.r3-hint[hidden] {
+  display: none;
+}
+/* ⋯ 메뉴 · % 메뉴(막대 위로 연다) */
+.r3-dock .ctx-menu {
+  pointer-events: auto;
+  min-width: 220px;
+  border-radius: 10px;
+}
+.r3-menu button {
+  padding: 6px 10px;
+}
+.r3-menu .mi-key {
+  min-width: 18px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--shelf);
+  color: var(--ink-2);
+  font: 11px/1.2 var(--font-ui);
+  text-align: center;
+}
+/* 메뉴 안 줄: 확대 − % + */
+.r3-mi-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px 4px 2px 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.ctx-menu .r3-mi-row button {
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+}
+.r3-mi-row .dock-icon {
+  width: 28px;
+  height: 28px;
+}
+.r3-mi-row .dock-pct {
+  min-width: 48px;
+  height: 28px;
+}
+/* 움직임을 줄이도록 한 PC: 미끄러지지 않고 옅어지기만 */
+@media (prefers-reduced-motion: reduce) {
+  .r3-pill,
+  .r3[data-bar='hidden'] .r3-pill {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+  .r3-pill .seg-ink {
+    transition: none;
+  }
+  .r3-hint,
+  .r3-hint.on {
+    transform: translate(-50%, 0);
+  }
+  .r3-ob {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+}
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.dock-btn svg {
+  font-size: 16px;
+  flex: none;
+}
+.dock-btn:hover {
+  background: var(--shelf);
+  color: var(--ink);
+}
+.dock-btn.on {
+  background: var(--navy-wash);
+  color: var(--navy);
+}
+.dock-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 15px;
+  flex: none;
+}
+.dock-icon:hover:not(:disabled) {
+  background: var(--shelf);
+  color: var(--ink);
+}
+.dock-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.dock-pager {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.page-input {
+  width: 40px;
+  height: 30px;
+  min-height: 0 !important;
+  text-align: right;
+  padding: 0 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  background: var(--shelf) !important;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.page-input:hover {
+  border-color: var(--line-strong) !important;
+}
+.page-input:focus {
+  border-color: var(--navy) !important;
+  background: var(--field) !important;
+}
+.dock-pager .of {
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.dock-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.dock-pct {
+  min-width: 52px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.dock-pct:hover {
+  background: var(--shelf);
+  color: var(--ink);
+}
+
+/* 보기 방식: 막대의 한가운데. 남색 잉크가 고른 칸으로 미끄러져 간다 */
+.seg-control {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--shelf);
+  flex: none;
+}
+.seg-ink {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: 8px;
+  background: var(--navy-fill);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 0.24s cubic-bezier(0.3, 0.7, 0.2, 1);
+  box-shadow: 0 1px 2px rgba(15, 25, 50, 0.25);
+}
+.seg-control button {
+  position: relative;
+  z-index: 1;
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 13.5px;
+  white-space: nowrap;
+  transition: color 0.18s;
+}
+.seg-control button:hover:not(.on) {
+  color: var(--ink);
+}
+.seg-control button.on {
+  color: var(--on-navy);
+  font-weight: 600;
+}
+
+/* 원문 검색: 누르면 막대 안에서 칸이 펼쳐진다 */
+.dock-find {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.dock-find.open {
+  padding: 0 4px 0 10px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--shelf);
+  margin: 0 2px;
+}
+.dock-find .find-icon {
+  color: var(--muted);
+  font-size: 15px;
+  flex: none;
+}
+.dock-find input {
+  width: 168px;
+  height: 30px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  padding: 0 6px;
+  font-size: 13.5px;
+  box-shadow: none !important;
+  animation: find-open 0.18s ease-out;
+}
+.dock-find .find-count {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@keyframes find-open {
+  from {
+    width: 60px;
+    opacity: 0;
+  }
+  to {
+    width: 168px;
+    opacity: 1;
+  }
+}
+
+/* 위 띠의 PDF 상태(만드는 중 · 받기) */
+.ob-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ob-btn:hover:not(:disabled) {
+  background: var(--shelf);
+  color: var(--ink);
+}
+.ob-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ob-btn.on {
+  background: var(--navy-wash);
+  color: var(--navy);
+  font-weight: 600;
+}
+/* 고딕/명조(설정 > 화면): 두 칸짜리 고르기(글꼴 이름이 아니라 그 글꼴로 쓴 글자로 보여 준다) */
+.font-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--shelf);
+  flex: none;
+}
+.font-toggle button {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.font-toggle button.serif {
+  font-family: var(--font-serif);
+}
+.font-toggle button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+

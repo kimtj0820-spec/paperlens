@@ -1,8 +1,8 @@
-// 서재 폴더·보기·정렬(src/folders.ts) 시험. 실행: cd frontend && npm test
+// 서재 폴더·보기·정렬(src/library/folders.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { folderCounts, folderTree, inView, moveTargets, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/folders.ts'
-import type { Folder, Paper } from '../src/types.ts'
+import { folderCounts, folderTree, inView, moveTargets, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/library/folders.ts'
+import type { Folder, Paper } from '../src/shared/types.ts'
 
 const p = (id: string, x: Partial<Paper>) => ({ id, title: id, addedAt: 0, folderIds: [], mustRead: false, ...x }) as Paper
 // 서버 차례(position)대로: 1 A, 2 B(A 안), 3 C, 4 D(B 안), 5 E(A 안)

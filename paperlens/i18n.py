@@ -1,6 +1,6 @@
-"""서버가 사용자에게 보여 주는 말(오류·작업 이름·진행 문구)을 화면 언어(settings.json의 uiLanguage)로.
+"""서버가 사용자에게 보여 주는 말(오류·작업 이름·진행 문구)을 화면 언어(settings.json의 uiLanguage, 체험판은 요청의 언어)로.
 
-AI에게 보내는 말(prompts.py, [질문] 같은 꼬리표)은 여기 두지 않는다. 화면 쪽 사전은 frontend/src/i18n/.
+AI에게 보내는 말(ai/prompts.py, [질문] 같은 꼬리표)은 여기 두지 않는다. 화면 쪽 사전은 frontend/src/i18n/.
 새 말을 더할 때는 ko와 en에 같은 키·같은 {자리}로 넣는다(tests/test_guard_and_export.py의 server_messages가 확인).
 """
 
@@ -26,6 +26,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "upload.cannot_open": "PDF를 열 수 없습니다(파일이 손상되었을 수 있습니다).",
         "upload.encrypted": "암호가 걸린 PDF는 지원하지 않습니다. 암호를 해제한 PDF를 올려 주세요.",
         "upload.no_pages": "페이지가 없는 PDF입니다.",
+        "demo.locked": "이 기능은 설치판에서 쓸 수 있어요.",
+        "demo.too_large": "파일이 너무 큽니다(체험판은 최대 {mb}MB).",
         "upload.demo_pages": "체험판은 {limit}쪽 이하 논문만 올릴 수 있어요(이 논문은 {pages}쪽). 설치판은 제한이 없어요.",
         "import.need_url": "http(s) 주소를 입력해 주세요.",
         "import.blocked_url": "이 주소는 가져올 수 없습니다.",
@@ -202,6 +204,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ai.api.other": "AI 처리 중 오류: {detail}",
         "ai.demo.unavailable": "체험판 AI를 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요.",
         "ai.demo.busy": "AI 서버가 혼잡해요. 잠시 뒤 다시 해 주세요.",
+        "ai.demo.quota_day": "오늘 체험판 AI 사용량이 다 찼어요. 내일 다시 이어서 할 수 있어요.",
         "ai.demo.blocked": "AI가 이 내용에는 답하지 않았어요({reason}).",
         "ai.demo.error": "AI 오류({status}): {detail}",
         # Claude Code(구독)
@@ -257,6 +260,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "paper.need_title": "Enter a title.",
         "paper.pick": "Select papers.",
         "upload.too_large": "The file is too large (max {mb} MB).",
+        "demo.locked": "This feature is available in the desktop version.",
+        "demo.too_large": "The file is too large (max {mb} MB in the web demo).",
         "upload.not_pdf": "This isn't a PDF file.",
         "upload.cannot_open": "Couldn't open the PDF (the file may be damaged).",
         "upload.encrypted": "Password-protected PDFs aren't supported. Please upload a PDF without a password.",
@@ -422,6 +427,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ai.api.other": "AI error: {detail}",
         "ai.demo.unavailable": "The demo's AI isn't available right now. Please try again later.",
         "ai.demo.busy": "The AI server is busy. Please try again shortly.",
+        "ai.demo.quota_day": "The demo's AI has reached its limit for today. You can pick up where you left off tomorrow.",
         "ai.demo.blocked": "The AI declined to answer this ({reason}).",
         "ai.demo.error": "AI error ({status}): {detail}",
         "cc.model.sonnet": "Sonnet (latest)",

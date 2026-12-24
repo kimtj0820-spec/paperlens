@@ -36,8 +36,8 @@ Included in this repository
   Subset, and fixed at weights 400/700 for PDF export. SIL Open Font License 1.1.
   Full text: frontend/public/licenses/Hahmlet-OFL.txt
 
-* Sample paper (frontend/public/sample/kan.pdf, frontend/src/samplePaperData.json,
-  the English text quoted in frontend/src/samplePaper.ts, and the landing page
+* Sample paper (frontend/public/sample/kan.pdf, frontend/src/welcome/samplePaperData.json,
+  the English text quoted in frontend/src/welcome/samplePaper.ts, and the landing page
   preview images frontend/public/landing/*.webp, which are screenshots of the
   sample opened in PaperLens, made by tools/dev/landing_shots.js)
   Adapted from "KAN: Kolmogorov-Arnold Networks" by Ziming Liu, Yixuan Wang,

@@ -47,17 +47,17 @@ PaperLens는 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란
    - 다 되면 브라우저에 PaperLens가 열립니다.
 
 3. 연결 확인
-   PaperLens의 '설정' → 'AI 연결 방식'에서 초록 체크 두 개
-   ('Claude Code … 설치됨', 'Claude 구독 계정으로 로그인됨')를 확인하고 '연결 시험'을 누릅니다.
+   PaperLens의 '설정' → 'AI 연결'에서 '지금 상태'가 'Claude 구독으로 연결됨'인지 확인하고
+   '연결 시험'을 누릅니다.
 
 
 ■ 쓰는 법
 - 터미널 창이 켜져 있는 동안만 쓸 수 있습니다. 끝낼 때는 터미널 창을 닫고,
   다시 쓸 때는 start.command 를 두 번 클릭합니다.
-- 자세한 사용법과 문제 해결은 README.md 에 있습니다(텍스트 편집기로 열면 됩니다).
-  README의 '파일 탐색기에서 열기', '앱 창으로 쓰기'는 윈도우에만 있는 기능입니다.
+- 자세한 사용법과 문제 해결은 README.md 와 docs/manual 폴더에 있습니다(텍스트 편집기로 열면 됩니다).
+  설명서의 '파일 탐색기에서 열기', '앱 창으로 쓰기'는 윈도우에만 있는 기능입니다.
 - 크롬에서 보던 논문 PDF를 바로 PaperLens로 열려면 browser-extension 폴더의 크롬 확장을 설치합니다
-  (README의 '크롬 확장 설치').
+  (설명서 docs/manual/chrome-extension.md).
 - 내 논문·번역·대화는 PaperLens 폴더 안의 data 폴더에만 저장됩니다.
 
 
@@ -74,7 +74,8 @@ PaperLens는 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란
 터미널 창을 닫고, 새 zip을 풀어서 나온 파일을 기존 PaperLens 폴더에 덮어씁니다.
 내 논문·번역은 data 폴더에 있어서 그대로 남습니다.
 주의: PaperLens 폴더를 통째로 끌어다 '대치'하면 data 폴더까지 지워집니다. 꼭 새 PaperLens 폴더 '안의'
-파일과 폴더(paperlens, start.command, README.md, requirements.txt, READ_ME_FIRST.txt)를 모두 골라
+파일과 폴더(paperlens, browser-extension, docs, start.command, README.md, requirements.txt,
+READ_ME_FIRST.txt)를 모두 골라
 기존 PaperLens 폴더 안으로 끌어다 놓고 '대치'를 누르세요.
 
 

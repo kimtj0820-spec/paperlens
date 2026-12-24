@@ -1,7 +1,7 @@
 """웹 체험판·온보딩 1클릭 즉시 체험용 샘플 논문 PDF와 구조 JSON을 만든다.
 
 KAN: Kolmogorov-Arnold Networks (Liu et al., arXiv:2404.19756, ICLR 2025)의 짧은 발췌를 2쪽 학술 논문 형태로 조판하고,
-실제 그려진 글자 상자 좌표(bbox·lay)를 그대로 재어 frontend/src/samplePaperData.json으로 저장한다.
+실제 그려진 글자 상자 좌표(bbox·lay)를 그대로 재어 frontend/src/welcome/samplePaperData.json으로 저장한다.
 원 논문은 CC BY 4.0(https://creativecommons.org/licenses/by/4.0/, arXiv에서 2026-12-21 확인): 다시 배포할 수 있지만
 출처·라이선스·바꾼 점을 밝혀야 한다(PDF 머리말·꼬리말과 NOTICE). 바꾼 점: 발췌만, 장·식·참고문헌 번호 새로 매김,
 따옴표·대시를 ASCII로, Fig. 1은 단순화해 다시 그림, Table 1은 본문 내용으로 새로 정리.
@@ -17,7 +17,7 @@ import pymupdf
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_PDF = ROOT / "frontend" / "public" / "sample" / "kan.pdf"
-OUT_JSON = ROOT / "frontend" / "src" / "samplePaperData.json"
+OUT_JSON = ROOT / "frontend" / "src" / "welcome" / "samplePaperData.json"
 SERIF = ROOT / "paperlens" / "fonts" / "pl-serif-400.ttf"
 SOURCE = (
     "Source: Z. Liu, Y. Wang, S. Vaidya, F. Ruehle, J. Halverson, M. Soljačić, T. Y. Hou, M. Tegmark. KAN: Kolmogorov-Arnold Networks. "
