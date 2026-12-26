@@ -24,7 +24,8 @@ type Props = {
   hoverSeg: string | null
   activeSeg: string | null
   syncSeg: string | null
-  scrollToSeg: { seg: string; nonce: number } | null
+  /** at: 돌아갈 자리(backspot의 textView). 없으면 문단 첫 줄이 보이게 */
+  scrollToSeg: { seg: string; nonce: number; at?: number } | null
   onHover: (seg: string | null) => void
   /** 번역 문장 위에 마우스: 그 문장과 짝인 원문 문장(들) 글(PDF에서 칠한다). 벗어나면 null */
   onHoverSentence?: (h: { seg: string; src: string } | null) => void
@@ -213,11 +214,11 @@ export function TranslationPane(props: Props) {
     if (!props.scrollToSeg) return
     // 일부러 옮긴 자리이므로, 원문 칸이 함께 움직이는 동안(잠깐) 원문 따라가기로 덮어쓰지 않는다
     userScrollAt.current = Date.now()
-    scrollToSegEl(props.scrollToSeg.seg, 'smooth')
+    scrollToSegEl(props.scrollToSeg.seg, 'smooth', props.scrollToSeg.at)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.scrollToSeg])
 
-  function scrollToSegEl(seg: string, behavior: ScrollBehavior) {
+  function scrollToSegEl(seg: string, behavior: ScrollBehavior, at?: number) {
     const pane = paneRef.current
     if (!pane) return
     let el = pane.querySelector(`[data-seg="${seg}"]`) as HTMLElement | null
@@ -226,7 +227,7 @@ export function TranslationPane(props: Props) {
       el = pane.querySelector(`[data-segs~="${seg}"]`) as HTMLElement | null
     }
     if (!el) return
-    const top = el.offsetTop - 56
+    const top = el.offsetTop + (at === undefined ? -56 : at * el.offsetHeight)
     if (Math.abs(pane.scrollTop - top) < 4) return
     pane.scrollTo({ top, behavior })
   }

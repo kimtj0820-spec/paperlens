@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .. import langs
+from .. import langs, segmarks
 from . import keywords
 from ..config import DB_PATH, DEMO, PAPERS_DIR, ensure_dirs
 
@@ -329,7 +329,7 @@ class Storage:
             p["keywords"] = self.paper_keywords(p["id"])
             p["keywordsFrom"] = "paper" if p["keywords"] else None
             if not p["keywords"] and p["hasSummary"]:
-                p["keywords"] = keywords.from_summary(self.get_summary(p["id"], lang))
+                p["keywords"] = keywords.from_summary(self.get_summary(p["id"], lang, relocate=False))
                 p["keywordsFrom"] = "summary" if p["keywords"] else None
         return out
 
@@ -606,18 +606,15 @@ class Storage:
         by_lang: 한국어가 아닌 번역의 {언어: (mapping, extra_rows)}(언어마다 migrate.plan을 따로 돌린 것). 없으면 그 언어도 mapping을 쓴다"""
 
         def fix_markers(md: str) -> str:
-            # 근거 하나: 's12' 또는 요약의 's12:"그 문장에서 옮긴 글"'(옮긴 글은 그대로 둔다)
-            item = r's\d+(?:\s*[:：]\s*["“”][^"“”\]\n]*["“”])?'
-
-            def rep(m):
+            def rep(m):  # 옮긴 글은 그대로 둔다
                 out: list[tuple[str, str]] = []
-                for sid, q in re.findall(r'(s\d+)(?:\s*[:：]\s*["“”]([^"“”\]\n]*)["“”])?', m.group(1)):
+                for sid, q in segmarks.items(m.group(1)):
                     nid = mapping.get(sid)
                     if nid and all(nid != k for k, _ in out):
                         out.append((nid, q))
                 return "[[" + ",".join(f'{i}:"{q}"' if q else i for i, q in out) + "]]" if out else ""
 
-            return re.sub(r"\[\[\s*(" + item + r"(?:\s*[,，、;]\s*" + item + r")*)\s*\]\]", rep, md or "")
+            return segmarks.MARK_RE.sub(rep, md or "")
 
         stats = {"translations": 0, "summary": 0, "messages": 0}
         with self._tx() as con:
@@ -724,11 +721,14 @@ class Storage:
                 con.execute("UPDATE papers SET position_json=? WHERE id=?", (json.dumps(pos, ensure_ascii=False), paper_id))
 
     # -- 요약 -------------------------------------------------------------
-    def get_summary(self, paper_id: str, lang: str = "ko") -> Optional[dict]:
+    def get_summary(self, paper_id: str, lang: str = "ko", relocate: bool = True) -> Optional[dict]:
+        """relocate: 옛 번호로 남은 근거를 바로잡는다(문단 파일을 읽는다). 근거를 안 쓰는 서재 목록만 끈다"""
         rows = self.q("SELECT model, content_json, created_at FROM summaries WHERE paper_id=? AND lang=?", (paper_id, lang))
         if not rows:
             return None
         d = json.loads(rows[0]["content_json"])
+        if relocate and isinstance(d.get("markdown"), str):
+            d["markdown"] = segmarks.relocate(d["markdown"], lambda: (self.load_structure(paper_id) or {}).get("segments", []))
         d["model"] = rows[0]["model"]
         d["createdAt"] = rows[0]["created_at"]
         return d

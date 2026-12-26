@@ -1,6 +1,7 @@
 // 원문 칸(PdfPane)이 밖에 내주는 함수들(PdfHandle)과 받는 값(Props)의 형식
 import type { AnswerQuote } from '../answerquote'
-import type { PreviewContent, PreviewTarget } from '../linkpreview'
+import type { BackSpot, BackTo } from '../backspot'
+import type { PdfLink, PreviewContent, PreviewTarget } from '../linkpreview'
 import type { TourCandidate } from '../tourtarget'
 import type { XrefIndex, XrefType } from '../xref'
 import type { SegLookup } from '../../shared/markdown'
@@ -12,8 +13,8 @@ import type { ExportPage } from './pdfexport'
 export type PdfHandle = {
   goToPage: (page: number) => void
   goToSeg: (seg: string) => void
-  /** 문단(seg)의 page 쪽 블록 중 y(pt)가 든 것의 화면 위치(없으면 null). '읽던 곳으로'를 옮겨 간 자리 바로 아래에 띄울 때 쓴다 */
-  targetRect: (seg: string, page: number, y: number) => DOMRect | null
+  /** '읽던 곳으로'의 자리를 고르려고 잰 화면 위치: 옮겨 간 곳(근거 문장이 있으면 그 문장), 그 둘레 쪽의 글·그림 블록, 보이는 칸 */
+  backSpot: (to: BackTo) => BackSpot | null
   zoomIn: () => void
   zoomOut: () => void
   setScale: (v: string) => void
@@ -67,6 +68,8 @@ export type Props = {
   /** 번역 상자 속 상호 참조(Fig. 3, Eq. (5) …) */
   xrefs?: XrefIndex | null
   onXref?: (type: XrefType, key: string, fromSeg: string | null, from?: 'pdf' | 'text') => void
+  /** PDF에 들어 있는 논문 안 링크를 눌렀을 때 */
+  onLink?: (link: PdfLink, fromSeg: string | null) => void
   /** 형광펜·포스트잇 메모(따라가는 칸에는 원문에 칠한 형광펜만 그린다) */
   marks?: Mark[]
   /** 메모 붙이기: 쪽을 누르면 그 자리(쪽 비율)에 새 메모 */

@@ -3,6 +3,8 @@
 // - 원문(글자 층)에서는 그 영어 문장을, 번역(겹쳐 보기 상자·번역 칸)에서는 문장 수가 원문과 같을 때 같은 순서의 한국어 문장을 칠한다.
 // - 못 찾으면 false: 부른 쪽이 문단 전체를 잠깐 칠한다.
 
+import type { Block } from '../shared/types'
+
 /** 문장으로 보지 않는 마침표: 'Fig.', 'Eq.', 'et al.', 'e.g.', 'i.e.' 같은 줄임말과 소수점·이름 머리글자 */
 const ABBREV = /(?:\b(?:Fig|Figs|Eq|Eqs|Ref|Refs|Sec|Secs|Tab|No|Vol|al|e\.g|i\.e|cf|vs|etc|approx|resp)|\b[A-Z])\.$/
 
@@ -106,6 +108,24 @@ function rectsOf(nodes: Text[], [s, e]: [number, number], join = joinNodes(nodes
   return [...r.getClientRects()]
 }
 
+/** 여러 묶음(쪽·번역 상자)에 이어진 글에서 [s, e) 자리의 화면 네모를 묶음마다 */
+function rectsByGroup(groups: Text[][], [s, e]: [number, number], join: ReturnType<typeof joinNodes>): DOMRect[][] {
+  const nodes = groups.flat()
+  const [sn, so] = join.locate(s)
+  const [en, eo] = join.locate(e, true)
+  const [si, ei] = [nodes.indexOf(sn), nodes.indexOf(en)]
+  let k = 0
+  return groups.map((g) => {
+    const [from, to] = [Math.max(si, k), Math.min(ei, k + g.length - 1)]
+    k += g.length
+    if (from > to) return []
+    const r = document.createRange()
+    r.setStart(nodes[from], from === si ? so : 0)
+    r.setEnd(nodes[to], to === ei ? eo : nodes[to].data.length)
+    return [...r.getClientRects()]
+  })
+}
+
 const textNodes = (root: Node, keep: (t: Text) => boolean = () => true) => {
   const out: Text[] = []
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -114,7 +134,7 @@ const textNodes = (root: Node, keep: (t: Text) => boolean = () => true) => {
 }
 
 /** 번역 상자(root) 안의 글 마디. 수식 그림의 대체 글(.mxt)은 뺀다 */
-export const boxNodes = (root: Element) => textNodes(root, (t) => !t.parentElement?.closest('.mxt'))
+export const boxNodes = (root: Element) => textNodes(root, (t) => !t.parentElement?.closest('.mxt, .tp-fb-btn, .tp-stale'))
 
 /** 글 마디들(원문 글자 층은 layerNodes, 번역 상자는 boxNodes)에서 n번째 문장(0부터, 없으면 첫 문장)을 감싸는 화면 네모. 글이 없으면 null */
 export function sentenceBox(nodes: Text[], n: number): DOMRect | null {
@@ -129,22 +149,49 @@ export function sentenceBox(nodes: Text[], n: number): DOMRect | null {
   return new DOMRect(left, top, Math.max(...rs.map((r) => r.right)) - left, Math.max(...rs.map((r) => r.bottom)) - top)
 }
 
-/** 원문 글자 층의 마디들(그 문단 자리의 것)에서 quote가 든 문장을 칠한다 */
-export function flashSourceSentence(nodes: Text[], host: HTMLElement, quote: string): boolean {
-  const join = joinNodes(nodes)
+/** 원문 글자 층의 마디들(그 문단 자리의 것, 쪽마다 한 묶음)에서 quote가 든 문장의 화면 자리(묶음마다). 못 찾으면 null */
+export function sourceRects(groups: Text[][], quote: string): DOMRect[][] | null {
+  const join = joinNodes(groups.flat())
   const f = findSentence(join.text, quote)
-  return !!f && paint(host, rectsOf(nodes, f.range, join))
+  return f && rectsByGroup(groups, f.range, join)
 }
 
-/** 번역 글(root 안)에서 원문(src)의 quote 문장과 같은 순서의 문장을 칠한다. 두 글의 문장 수가 다르면 짝을 알 수 없어 false */
-export function flashTranslatedSentence(root: Element, host: HTMLElement, src: string, quote: string): boolean {
+/** 번역 글(roots에 이어진 글)에서 원문(src)의 quote 문장과 같은 순서인 문장의 화면 자리(root마다). 두 글의 문장 수가 다르면 짝을 알 수 없어 null */
+export function translatedRects(roots: Element[], src: string, quote: string): DOMRect[][] | null {
   const f = findSentence(src, quote)
-  if (!f) return false
-  const nodes = boxNodes(root)
-  const join = joinNodes(nodes)
+  if (!f) return null
+  const groups = roots.map(boxNodes)
+  const join = joinNodes(groups.flat())
   const ko = sentenceRanges(join.text)
-  if (ko.length !== sentenceRanges(src).length) return false
-  return paint(host, rectsOf(nodes, ko[f.index], join))
+  return ko.length === sentenceRanges(src).length ? rectsByGroup(groups, ko[f.index], join) : null
+}
+
+/** 여러 쪽에 걸친 문단에서 quote가 든 문장이 있을 블록. 문장이 글의 어디쯤인지를 블록 넓이로 나누어 어림한다
+ *  (빗나가면 PdfPane의 flashQuote가 글자 층에서 찾은 자리로 옮긴다) */
+export function quoteBlock(blocks: Block[], src: string, quote: string): Block {
+  const f = blocks.at(-1)!.page > blocks[0].page && findSentence(src, quote)
+  if (!f) return blocks[0]
+  const area = (b: Block) => (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1])
+  let left = ((f.range[0] + f.range[1]) / 2 / src.length) * blocks.reduce((a, b) => a + area(b), 0)
+  return blocks.find((b) => (left -= area(b)) <= 0) || blocks[0]
+}
+
+/** 문장 자리(rects)를 잠깐 칠한다. 자리가 없으면 false */
+export const flashRects = (host: HTMLElement, rects: DOMRect[] | null): boolean => !!rects && paint(host, rects)
+
+/** 문장 자리를 감싸는 네모. 다음 단으로 이어진 문장은 첫 단에 든 부분만. 자리가 없으면 null */
+export function firstRun(rects: DOMRect[]): DOMRect | null {
+  const all = rects.filter((r) => r.width >= 1 && r.height >= 1)
+  if (!all.length) return null
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const r of all) {
+    if (r.top < top - r.height && top < Infinity) break
+    left = Math.min(left, r.left)
+    top = Math.min(top, r.top)
+    right = Math.max(right, r.right)
+    bottom = Math.max(bottom, r.bottom)
+  }
+  return new DOMRect(left, top, right - left, bottom - top)
 }
 
 /** 원문 쪽(page) 글자 층에서 문단 블록(쪽 비율 [x0, y0, x1, y1]) 안의 글 마디 */

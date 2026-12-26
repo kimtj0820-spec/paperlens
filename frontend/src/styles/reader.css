@@ -23,7 +23,7 @@
   background: var(--pane);
 }
 
-/* ---------- 위 띠: [로고 서재] | 제목 (읽던 곳으로) ······ PDF 상태 · 번역 상태 · 설정 ---------- */
+/* ---------- 위 띠: [로고 서재] | 제목 ······ PDF 상태 · 번역 상태 · 설정 ---------- */
 .r3-head {
   flex: none;
   height: var(--strip-h);
@@ -118,40 +118,7 @@
   flex: 1 1 0;
   min-width: 8px;
 }
-/* 읽던 곳으로: 제목 옆(읽는 자리를 덮지 않는다). 띠 높이에 맞춰 줄임 */
-.r3-head .xref-back {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  align-self: center;
-  margin-left: 10px;
-  padding: 1px;
-  border-width: 1.5px;
-  border-radius: 10px;
-  box-shadow: none;
-}
-.r3-head .xref-back .btn.small {
-  height: 28px;
-  padding: 0 11px 0 8px;
-  font-size: 13px;
-  border-radius: 8px;
-}
-.r3-head .xref-back .btn.small svg {
-  font-size: 15px;
-}
-/* 좁으면 '읽던 곳으로' 글자가 줄고 ×는 남는다 */
-.r3-head .xref-back .btn.small:not(.icon) {
-  min-width: 0;
-  overflow: hidden;
-}
-.r3-head .xref-back .btn.icon.small {
-  flex: none;
-}
-.r3-head .xref-back .btn.icon.small {
-  width: 28px;
-  height: 28px;
-}
-/* 위 띠가 좁으면 가운데 것들(읽던 곳으로·PDF·요약 중·번역 상태)이 줄어든다: 로고·설정은 어떤 조합에서도 밀리지 않는다.
+/* 위 띠가 좁으면 가운데 것들(PDF·요약 중·번역 상태)이 줄어든다: 로고·설정은 어떤 조합에서도 밀리지 않는다.
    번역 상태(시작 단추)는 맨 나중에 줄어든다(flex-shrink 0.01) */
 .r3-status {
   display: inline-flex;
@@ -418,6 +385,10 @@
   border-left: 1px solid var(--line);
   background: var(--surface);
   min-height: 0;
+}
+/* 숨겨 두기만 한 패널(Reader의 aiAway) */
+.col-ai.away {
+  display: none;
 }
 /* AI 패널 왼쪽 끝: 끌어서 너비를 바꾼다(useAiWidth.ts의 --ai-w). 마우스를 올리면 파란 선 */
 .ai-resizer {

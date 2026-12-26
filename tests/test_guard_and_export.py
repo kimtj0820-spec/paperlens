@@ -2306,10 +2306,10 @@ def marks_and_notes():
     assert c.put(nurl, json={"content": "PC 줄 더", "base": None, "over": "PC 줄", "by": "pc"}, headers=h).status_code == 200
     assert c.put(nurl, json={"content": fig_note}, headers=h).status_code == 200
     # 다시 분석해 문단 번호가 바뀌면: 번역 글 조각·대표 문단을 고친다. 없어진 문단의 조각은 빼되 형광펜은 남긴다
-    # 요약의 근거 표시도 새 번호로(옮긴 글이 붙은 새 형식 [[s2:"…"]] 포함)
-    st.save_summary(pid, "m", {"markdown": '가 [[s2:"fast method, here",s3:"gone"]] 나 [[s1,s3]] 다 [[s3]]'})
+    # 요약의 근거 표시도 새 번호로(옮긴 글이 붙은 새 형식 [[s2:"…"]] 포함, 옮긴 글 안의 ']'와 따옴표도)
+    st.save_summary(pid, "m", {"markdown": '가 [[s2:"fast [3] “method”, here",s3:"gone"]] 나 [[s1,s3]] 다 [[s3]]'})
     st.remap_segments(pid, {"s2": "s7", "s3": None, "s1": "s1"})
-    assert st.get_summary(pid)["markdown"] == '가 [[s7:"fast method, here"]] 나 [[s1]] 다 ', st.get_summary(pid)["markdown"]
+    assert st.get_summary(pid)["markdown"] == '가 [[s7:"fast [3] “method”, here"]] 나 [[s1]] 다 ', st.get_summary(pid)["markdown"]
     by = {m["id"]: m for m in st.list_marks(pid)}
     assert by[ko["id"]]["seg"] == "s7" and by[ko["id"]]["ko"] == [{"seg": "s7", "q": "빠른방법", "pre": "이논문은"}], by[ko["id"]]
     assert by[pdf["id"]]["seg"] is None and by[pdf["id"]]["rects"] == pdf["rects"] and by[memo["id"]]["seg"] == "s7"
@@ -2378,7 +2378,7 @@ def quiet_disconnect():
 
 def quoted_citations():
     """요약의 근거 표시 [[s12:"옮긴 글"]]: 서버 정리·여러 논문 대화 자료·엑셀 쪽 번호가 옮긴 글을 견딘다"""
-    from paperlens import ai
+    from paperlens import ai, segmarks
     from paperlens.export import xlsx_export
     from paperlens.library import chats
 
@@ -2389,6 +2389,22 @@ def quoted_citations():
     assert chats.summary_for_prompt({"markdown": md}) == "맞다 [s12, s3] 그리고 [s4] 끝 [s7]"
     pages = {"s12": 2, "s3": 5, "s4": 7, "s7": 9}
     assert xlsx_export._MARK_RE.sub(lambda m: xlsx_export._pages_text(m.group(1), pages, []), md) == "맞다 (p.2, p.5) 그리고 (p.7) 끝 (p.9)"
+    # 옮긴 글 안의 ']'와 따옴표. 앞 표시가 뒤 표시를 삼키지 않고, 덜 닫힌 표시는 글자로 남는다
+    t = '가 [[s12:"a method [53] was, [1]",s3:"add “detail” to s4"]] 나 [[s7:"impedance” and “loading”"]] 다 [[s4:"Time [s]|0.5|"]]'
+    assert ai.texts.normalize_markers(t, set(pages)) == t
+    assert ai.texts.strip_seg_markers(t) == "가  나  다 "
+    assert chats.summary_for_prompt({"markdown": t}) == "가 [s12, s3] 나 [s7] 다 [s4]"
+    assert xlsx_export._MARK_RE.sub(lambda m: xlsx_export._pages_text(m.group(1), pages, []), t) == "가 (p.2, p.5) 나 (p.9) 다 (p.7)"
+    assert ai.texts.strip_seg_markers('가 [[s1:"not closed 나 [[s2:"x [3]"]]') == '가 [[s1:"not closed 나 '
+    # 예전에 새 번호로 옮기지 못한 표시: 옮긴 글이 든 문단으로. 제 문단에 있거나, 못 찾거나, 여럿이거나, 짧거나, 옮긴 글이 없으면 그대로
+    segs = [{"id": i, "plain": p} for i, p in {"s1": "We used a method [53] was new.", "s2": "Its “detail” level is fine.", "s3": "same [1] words here", "s4": "same [1] words here", "s5": "plain words here"}.items()]
+    move = lambda md: segmarks.relocate(md, lambda: segs)  # noqa: E731
+    assert move('가 [[s9:"a method [53] was",s2]] 나') == '가 [[s1:"a method [53] was",s2]] 나'
+    assert move('[[s9:"plain words here"]] [[s5:"plain words"]]') == '[[s5:"plain words here"]] [[s5:"plain words"]]'
+    # 옮긴 번호가 같은 표시 안의 다른 근거와 겹치면 하나로(옮긴 글은 남긴다)
+    assert move('[[s9:"plain words here",s5:"words here",s2]] [[s5,s9:"plain words"]]') == '[[s5:"plain words here",s2]] [[s5:"plain words"]]'
+    for same in ('[[s2:"“detail” level is"]]', '[[s9:"nowhere [7] at all"]]', '[[s9:"same [1] words here"]]', '[[s5:"plain words here"]]', '[[s9:"plain"]]', "[[s9]]", "[[s9,s5]]", '[[s5:"plain words",s5:"words here"]]'):
+        assert move(same) == same, same
 
 
 def layout_repairs():

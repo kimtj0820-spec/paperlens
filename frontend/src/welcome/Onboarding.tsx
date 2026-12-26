@@ -39,7 +39,7 @@ const TOUR_STEPS: TourStep[] = [
   { id: 'overlay', selector: '[data-sc="view-overlay"]', prefer: 'top' },
   { id: 'select', prefer: 'bottom' },
   { id: 'region', selector: '[data-sc="region"]', prefer: 'top' },
-  { id: 'ai', selector: '.col-ai, [data-sc="ai"]', prefer: 'left' },
+  { id: 'ai', selector: '.col-ai:not(.away), [data-sc="ai"]', prefer: 'left' },
 ]
 
 const sameRect = (a: DOMRect | null, b: DOMRect | null) =>

@@ -155,10 +155,16 @@ function boldLinesToHeads(tokens: Tok[]) {
 const MULTI_RE = /\[\[\s*(P\s*\d+\s*:\s*s\d+(?:\s*[,，、;]\s*(?:P\s*\d+\s*:\s*)?s\d+)*)\s*\]\]/g
 
 /** 문단 근거 하나: 's12' 또는 's12:"그 문장에서 옮긴 짧은 글"'(요약은 근거 문장까지 적는다) */
-const SEG_ITEM = 's\\d+(?:\\s*[:：]\\s*["“”][^"“”\\]\\n]*["“”])?'
+// 옮긴 글 안에는 ']'(인용 [1,2])와 따옴표(“detail”)도 온다: 닫는 따옴표는 뒤에 다음 근거나 ']]'가 오는 첫 따옴표(QUOTE_END).
+// 글이 ']]'나 다음 표시의 시작을 넘지 않게 해, 덜 닫힌 표시가 뒤 표시까지 삼키지 않는다. 서버의 paperlens/segmarks.py와 같은 규칙
+const QUOTE_START = '\\s*[:：]\\s*["“”]'
+const QUOTE_END = `["“”]\\s*(?:[,，、;]\\s*s\\d+(?:${QUOTE_START}|\\s*(?:[,，、;]|\\]\\]|$))|\\]\\]|$)`
+const QUOTE = `(?:(?!${QUOTE_END}|\\]\\]|\\[\\[\\s*s\\d+${QUOTE_START})[^\\n])*`
+const SEG_ITEM = `s\\d+(?:${QUOTE_START}${QUOTE}["“”])?`
 export const SEG_MARK_RE = new RegExp(`\\[\\[\\s*(${SEG_ITEM}(?:\\s*[,，、;]\\s*${SEG_ITEM})*)\\s*\\]\\]`, 'g')
 /** 근거 표시 안의 [문단 번호, 옮긴 글] 목록 */
-export const segItems = (body: string) => [...body.matchAll(/(s\d+)(?:\s*[:：]\s*["“”]([^"“”\]\n]*)["“”])?/g)].map((m) => ({ id: m[1], quote: (m[2] || '').trim() }))
+const SEG_ITEM_RE = new RegExp(`(s\\d+)(?:${QUOTE_START}(${QUOTE})["“”])?`, 'g')
+export const segItems = (body: string) => [...body.matchAll(SEG_ITEM_RE)].map((m) => ({ id: m[1], quote: (m[2] || '').trim() }))
 
 /** 마크다운 → HTML. [[c:N]](API 인용)과 [[s12,s15]]·[[s12:"…"]](문단 번호 근거), [[P2:s12]](여러 논문 대화) 표시는 쪽 번호 칩으로 바꾼다.
  *  칩에는 문단(data-seg)과 근거 문장에서 옮긴 글(data-quote)을 달아 둔다(마우스를 올리면 그 문장, 누르면 그리로 옮겨 가 칠한다) */
@@ -259,7 +265,8 @@ export function renderAnswer(markdown: string, citations: Citation[] = [], looku
     })
 }
 
-/** 쓰는 중인 답의 끝에 아직 덜 온 근거 표시('[[P1:s')는 잠시 감춘다 */
+const PARTIAL_RE = new RegExp(`\\[\\[(?:[^\\]\\n]{0,200}|\\s*s\\d+[^\\]\\n]{0,200}${QUOTE_START}(?:(?!\\]\\]|\\[\\[)[^\\n]){0,400})\\]?$`)
+/** 쓰는 중인 답의 끝에 아직 덜 온 근거 표시('[[P1:s', '[[s12:"see [3] for')는 잠시 감춘다 */
 export function hidePartialMarker(md: string): string {
-  return md.replace(/\[\[[^\]\n]{0,200}\]?$/, '')
+  return md.replace(PARTIAL_RE, '')
 }

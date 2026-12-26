@@ -1,307 +1,342 @@
-// 기능 페이지(frontend/src/welcome/Features.tsx)의 사진 → frontend/public/landing/{ko,en}-ft-*.webp (모두 8:5, 폭 1120).
-// 화면에 보이는 논문은 KAN 샘플뿐이어야 한다: 실제 data 복사본으로 켠 서버에는 돌리지 않는다.
+// 기능 페이지(frontend/src/welcome/Features.tsx)의 영상·사진 → frontend/public/landing/features/{ko,en}-<장면>[-m].{mp4,webp}
+// -m은 휴대폰·좁은 칸용(4:5), 없는 것은 컴퓨터용(8:5). 화면에 보이는 논문은 KAN 샘플뿐이어야 한다: 실제 data 복사본으로 켠 서버에는 돌리지 않는다.
 //
-// 1) 체험판 사진(1~4묶음과 7.1): 빈 폴더로 체험판 시험 서버를 켜고
+// 1) 빈 폴더로 체험판 시험 서버를 켠다(논문은 KAN 샘플뿐, AI는 안 부른다)
 //      .venv\Scripts\python.exe tools\dev\test_server.py <빈 폴더> --demo --fake-ai --build --port 8799
-//      node tools/dev/feature_shots.mjs demo [ko|en …] [사진 이름 …]
-// 2) 설치판 사진(5.3 info, 5.4 folders, 7.2 export): 빈 폴더를 --demo로 한 번 켜 DB를 만든 뒤 끄고, 같은 폴더를 --demo 없이 켜서
-//      .venv\Scripts\python.exe tools\dev\test_server.py <같은 폴더> --fake-ai --build --port 8799
-//      node tools/dev/feature_shots.mjs app [ko|en …] [사진 이름 …]
-// 3) 공유용 그림 og-ko.png·og-en.png(1200×630): 서버 없이 `node tools/dev/feature_shots.mjs og` (위에서 찍은 ft-overlay를 쓴다)
-// 5.5 폴더 추천은 사진이 없다: 가짜 AI의 이유 글이 그대로 보인다.
-// 포트는 환경 변수 PL_URL(기본 http://127.0.0.1:8799). playwright-core는 npx 캐시의 것을 쓴다(check/browser.mjs와 같음), 브라우저는 엣지.
-// 설치판의 저자·연도·핵심 방법은 가짜 AI의 값 대신 샘플 논문의 실제 값(samplePaper.ts)을 답으로 준다.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
+// 2) node tools/dev/feature_shots.mjs [ko|en …] [장면 이름 …]   예: node tools/dev/feature_shots.mjs ko overlay overlay-m (안 쓰면 전부)
+//    네 장면씩 함께 찍는다. 장면을 나눠 두세 개를 함께 돌려도 된다. SHEET=<폴더>를 주면 영상마다 8장을 뽑는다(훑어보기용)
+// 3) 공유용 그림 og-ko.png·og-en.png(1200×630): 서버 없이 `node tools/dev/feature_shots.mjs og` (landing/{ko,en}-ft-overlay.webp를 쓴다)
+// 주소는 환경 변수 PL_URL(기본 http://127.0.0.1:8799). playwright-core는 npx 캐시의 것, 브라우저는 엣지, ffmpeg는 PATH의 것.
+//
+// 화질은 용량보다 먼저다(2026-12-26 사용자). 영상 crf 18 고정, 사진 손실 없는 webp, 찍은 픽셀 그대로(틀은 feature_cam.mjs).
+// - crf 0·16·18·20·23·27을 Edge에서 틀어 원본과 4배로 견줬다: 18까지는 구분이 안 되고, 20부터 글자 둘레에 옅은 얼룩, 23·27은 뚜렷하다.
+// - 글자의 색 테두리(ClearType)를 끈다(--disable-lcd-text + 그림판 alpha): 영상은 색을 반으로 줄여 담아 번진다. 색은 bt709로 바꾸고 파일에 적는다.
+//
+// 영상은 보통 첫 장(=첫 사진)이 결과 모습이고 끝나면 그 자리로 이어진다: 움직임을 끈 사람은 첫 사진만 보기 때문. overlay만 다르다(사용자 결정).
+// 원문 보기 등은 단추 대신 단축키라 언어와 상관없다. 영어 화면은 pl.lang=en. 샘플 논문의 번역은 영어 화면에서도 한국어다(요약과 답만 영어):
+// 그래서 영어 장면은 번역이 주제(overlay·dual·sync)가 아니면 논문을 원문 보기로 찍는다(영어 방문자가 근거 문장을 읽을 수 있게).
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Take, encode, openSample, playwright, still } from './feature_cam.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const OUT = join(ROOT, 'frontend/public/landing/')
-const URL_ = process.env.PL_URL || 'http://127.0.0.1:8799'
-const KAN = join(ROOT, 'frontend/public/sample/kan.pdf')
-
-function playwright() {
-  const dirs = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'npm-cache'), join(homedir(), '.npm')]
-    .filter(Boolean)
-    .map((d) => join(d, '_npx'))
-    .filter(existsSync)
-    .flatMap((d) => readdirSync(d).map((x) => join(d, x, 'node_modules', 'playwright-core')))
-    .filter((d) => existsSync(join(d, 'package.json')))
-  if (!dirs.length) throw new Error('playwright-core가 npx 캐시에 없습니다. npx -y playwright-core --version 을 한 번 돌리세요')
-  const version = (d) => JSON.parse(readFileSync(join(d, 'package.json'), 'utf8')).version
-  dirs.sort((a, b) => version(a).includes('-') - version(b).includes('-') || version(b).localeCompare(version(a), 'en', { numeric: true }))
-  return createRequire(import.meta.url)(dirs[0])
-}
-
-const [mode, ...args] = process.argv.slice(2)
-if (!['demo', 'app', 'og'].includes(mode)) throw new Error('첫 인자는 demo, app, og 가운데 하나 (파일 머리글 참고)')
-const langs = args.filter((a) => /^(ko|en)$/.test(a))
-const only = args.filter((a) => !/^(ko|en)$/.test(a))
+const FEATURES = join(OUT, 'features')
 
 const wait = (p, ms) => p.waitForTimeout(ms)
-const dock = (p) => p.addStyleTag({ content: '.r3-dock{display:none!important}' })
-const scroll = (p, dy) => p.evaluate((dy) => (document.querySelector('.pane-main .pdf-container').scrollTop += dy), dy)
-const drag = async (p, r, x0, y0, x1, y1) => {
-  await p.mouse.move(r.x + x0, r.y + y0)
-  await p.mouse.down()
-  await p.mouse.move(r.x + x1, r.y + y1, { steps: 12 })
-  await p.mouse.up()
-  await wait(p, 500)
-}
-const para = (p, re) => p.locator('.pl-tr').filter({ hasText: re }).first()
-const mid = (y) => ({ x: 85, y, width: 830, height: 518.75 })
-const ARNOLD = /Arnold 표현 정리에서/
-/** Fig. 1 그림을 누른다: 그림 설명 문단(s12)의 바로 위 */
-const clickFig = async (p) => {
-  const cap = p.locator('.pl-tr[data-seg="s12"]')
-  for (let i = 0; i < 6; i++) {
-    const y = (await cap.boundingBox()).y
-    if (Math.abs(y - 480) < 40) break
-    await scroll(p, y - 480)
+const box = async (p, sel) => { const r = await p.locator(sel).first().boundingBox(); return { ...r, cx: r.x + r.width / 2, cy: r.y + r.height / 2 } }
+const pane = '.pane-main .pdf-container'
+const zoom = async (p, n) => { for (let i = 0; i < n; i++) { await p.keyboard.press('='); await wait(p, 200) } await wait(p, 900) }
+// display:none이면 안 된다: '읽던 곳으로'(BackBar)가 아래 막대의 자리를 재서 그 위에 뜨므로, 자리는 남기고 안 보이게만 한다
+const hideDock = (p) => p.addStyleTag({ content: '.r3-dock,.r3-dock *{visibility:hidden!important}' })
+const scrollTo = async (p, top, left) => { await p.evaluate(([s, t, l]) => { const c = document.querySelector(s); c.scrollTop = t; if (l != null) c.scrollLeft = l }, [pane, top, left]); await wait(p, 900) }
+/** at(선택자나 네모를 주는 함수)이 화면 y에 오게 굴린다. 앱이 연 직후 '읽던 자리'로 되돌릴 수 있어 되풀이 */
+const bring = async (p, at, y) => {
+  const get = typeof at === 'function' ? at : () => box(p, at)
+  for (let i = 0; i < 5; i++) {
+    const r = await get()
+    if (Math.abs(r.y - y) < 2) return r
+    await p.evaluate(([s, d]) => (document.querySelector(s).scrollTop += d), [pane, r.y - y])
     await wait(p, 700)
   }
-  const r = await cap.boundingBox()
-  await p.mouse.move(r.x + r.width / 2, r.y - 150)
-  await wait(p, 200)
-  await p.mouse.click(r.x + r.width / 2, r.y - 130)
-  await wait(p, 900)
+  return get()
 }
-
-// ---- 체험판: 샘플 논문의 읽기 화면. [폭, 높이, AI 칸, 할 일 → 자를 네모(없으면 화면 전체)] ----
-const DEMO = {
-  views: [1000, 625, 0, async (p) => { await p.keyboard.press('3'); await wait(p, 1500) }],
-  dual: [1000, 625, 0, async (p) => { await p.keyboard.press('d'); await wait(p, 1800); await dock(p) }],
-  toc: [1000, 625, 0, async (p) => { await dock(p); await p.keyboard.press('c'); await wait(p, 1200) }],
-  jump: [1000, 625, 0, async (p) => {
-    await dock(p)
-    const l = p.locator('.pl-tr .xref[data-xt="fig"]').first()
-    await l.scrollIntoViewIfNeeded()
-    await l.click()
-    await wait(p, 900)
-  }],
-  hover: [1280, 800, 0, async (p) => {
-    await dock(p)
-    const sel = '.pl-tr .xref[data-xt="fig"]'
-    // 앱이 연 직후에 '읽던 자리'로 되돌릴 수 있어 링크가 자리에 올 때까지 다시 굴린다
-    for (let i = 0; i < 4; i++) {
-      const top = await p.evaluate((s) => document.querySelector(s).getBoundingClientRect().top, sel)
-      if (Math.abs(top - 130) < 20) break
-      await scroll(p, top - 130)
-      await wait(p, 900)
+/** root 안에서 글 find가 차지한 네모 */
+const textBox = (p, root, find) => p.evaluate(([root, find]) => {
+  for (const e of document.querySelectorAll(root)) {
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.textContent.indexOf(find)
+      if (i < 0) continue
+      const r = document.createRange()
+      r.setStart(n, i); r.setEnd(n, i + find.length)
+      const q = r.getClientRects()[0]
+      return { x: q.left, y: q.top, width: q.width, height: q.height, cx: q.left + q.width / 2, cy: q.top + q.height / 2 }
     }
-    await p.hover(sel)
-    await p.waitForSelector('.pl-link-pop', { state: 'visible' })
-    await wait(p, 900)
-    const r = await p.locator(sel).first().boundingBox()
-    const q = await p.locator('.pl-link-pop').boundingBox()
-    const h = Math.max(450, q.y + q.height - r.y + 90)
-    return { x: Math.max(0, r.x - 210), y: r.y - 60, width: h * 1.6, height: h }
-  }],
-  overlay: [1280, 800, 0, async (p) => { await dock(p); await scroll(p, 90); await wait(p, 900); return { x: 120, y: 60, width: 1040, height: 650 } }],
-  orig: [1280, 800, 0, async (p) => {
-    await dock(p)
-    await scroll(p, 90)
-    await wait(p, 600)
-    await p.keyboard.press('1')
-    await wait(p, 1300)
-    return { x: 120, y: 60, width: 1040, height: 650 }
-  }],
-  para: [1000, 700, 0, async (p) => {
-    await dock(p)
-    const r = await para(p, ARNOLD).boundingBox()
-    await p.mouse.move(r.x + 60, r.y + 40)
-    await wait(p, 400)
-    await p.locator('.pl-tr-chip:visible').first().click()
-    await wait(p, 600)
-    return mid(r.y - 90)
-  }],
-  sync: [1100, 688, 0, async (p) => {
-    await dock(p)
-    await p.keyboard.press('3')
-    await wait(p, 1500)
-    for (let i = 0; i < 4; i++) { await p.keyboard.press('='); await wait(p, 250) }
-    await wait(p, 700)
-    const r = await p.locator('.tp-seg[data-seg="s4"] .tp-ko').boundingBox()
-    await p.mouse.move(r.x + 180, r.y + 60)
-    await wait(p, 300)
-    await p.mouse.move(r.x + 190, r.y + 62)
-    await wait(p, 1500)
-    return { x: 60, y: 45, width: 1000, height: 625 }
-  }],
-  summary: [1120, 700, 1, async (p, lang) => {
-    await dock(p)
-    await p.addStyleTag({ content: '.pl-quote-flash{animation:none!important;background:rgba(255,194,61,.55)!important}' })
-    await p.evaluate((slow) => {
-      const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes(slow))
-      const chip = [...li.querySelectorAll('button,a,span')].find((e) => !e.children.length && e.textContent.trim() === 'p.2')
-      chip.scrollIntoView({ block: 'center' })
-      chip.click()
-    }, lang === 'ko' ? '10배' : '10x')
-    await wait(p, 1500)
-    return { x: 320, y: 50, width: 800, height: 500 }
-  }],
-  select: [1000, 700, 0, async (p) => {
-    await dock(p)
-    await p.keyboard.press('1')
-    await wait(p, 1200)
-    const a = await p.locator('.textLayer span').filter({ hasText: 'promising alternatives' }).first().boundingBox()
-    await drag(p, a, 2, a.height / 2, a.width * 0.5, a.height / 2 + 22)
-    return mid(a.y - 110)
-  }],
-  figask: [1120, 700, 0, async (p) => {
-    await dock(p)
-    await clickFig(p)
-    const m = await p.locator('.region-mark').boundingBox()
-    return { x: 320, y: Math.max(52, m.y - 60), width: 800, height: 500 }
-  }],
-  card: [1280, 800, 0, async (p, lang) => {
-    await dock(p)
-    const r = await para(p, ARNOLD).boundingBox()
-    await drag(p, r, 4, 12, 420, 36)
-    await p.click('[data-sc="sel-ask"]')
-    await wait(p, 400)
-    await p.keyboard.type(lang === 'ko' ? 'KAN은 MLP와 무엇이 다른가요?' : 'How is a KAN different from an MLP?')
-    await p.keyboard.press('Enter')
-    await wait(p, 3500)
-    return { x: 560, y: r.y - 50, width: 720, height: 450 }
-  }],
-  quote: [1120, 700, 1, async (p) => {
-    await dock(p)
-    await p.keyboard.press('q')
-    await wait(p, 900)
-    const r = await p.locator('.col-ai .md, .col-ai .answer, .col-ai p').first().boundingBox()
-    await drag(p, r, 4, 10, r.width - 60, 34)
-    return { x: 480, y: 50, width: 640, height: 400 }
-  }],
-  hl: [1000, 700, 0, async (p) => {
-    await dock(p)
-    const r = await para(p, ARNOLD).boundingBox()
-    const lh = 20.5
-    await drag(p, r, 4, 10, 640, 10)
-    await wait(p, 400)
-    await p.keyboard.press('h')
-    await wait(p, 1000)
-    await drag(p, r, 90, 10 + lh * 2, 560, 10 + lh * 2)
-    await p.keyboard.press('u')
-    await wait(p, 700)
-    await drag(p, r, 4, 10 + lh * 4, 210, 10 + lh * 4)
-    await wait(p, 300)
-    return mid(r.y - 90)
-  }],
-  memo: [1000, 700, 0, async (p, lang) => {
-    await dock(p)
-    await p.keyboard.press('m')
-    await p.mouse.click(620, 330)
-    await wait(p, 600)
-    await p.keyboard.type(lang === 'ko' ? 'MLP와 다른 점: 활성화 함수가 엣지에 있다' : 'Key difference from MLPs: activations sit on edges')
-    await wait(p, 300)
-    return mid(150)
-  }],
-  note: [1120, 700, 0, async (p) => {
-    await dock(p)
-    await clickFig(p)
-    await p.click('[data-sc="tool-note"]')
-    await wait(p, 1800)
-    return { x: 320, y: 50, width: 800, height: 500 }
-  }],
-  // 설치판에만 있는 기능이지만 메뉴 모양은 체험판과 같고, 번역이 있는 화면은 샘플뿐이라 여기서 찍는다
-  pdfsave: [1000, 625, 0, async (p, lang) => {
-    await p.getByText(lang === 'ko' ? '겹쳐 보기' : 'Overlay', { exact: true }).last().hover()
-    await wait(p, 800)
-    return { x: 100, y: 125, width: 800, height: 500 }
-  }],
-}
-
-// ---- 설치판: 서재 ----
-const api = async (method, path, body) => {
-  const form = body instanceof FormData
-  const r = await fetch(URL_ + path, {
-    method,
-    headers: { 'X-PaperLens': '1', ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
-    body: body && !form ? JSON.stringify(body) : body,
-  })
-  if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${await r.text()}`)
-  return r.json()
-}
-
-/** KAN 한 편만 있는 서재를 그 언어의 폴더와 함께 차린다 */
-async function library(lang) {
-  let lib = await api('GET', '/api/papers')
-  if (!lib.papers.length) {
-    const form = new FormData()
-    form.append('file', new Blob([readFileSync(KAN)], { type: 'application/pdf' }), 'kan.pdf')
-    await api('POST', '/api/papers', form)
-    do {
-      await new Promise((r) => setTimeout(r, 1000))
-      lib = await api('GET', '/api/papers')
-    } while (lib.papers[0].status !== 'ready')
   }
-  if (lib.papers.length !== 1 || !/^KAN/.test(lib.papers[0].title)) throw new Error('KAN 한 편만 있는 시험 폴더가 아닙니다')
-  await api('PUT', '/api/settings', { uiLanguage: lang })
-  for (const f of lib.folders) if (!f.parentId) await api('DELETE', `/api/folders/${f.id}`)
-  const [top, sub, later] = lang === 'ko' ? ['신경망', 'KAN', '읽을 논문'] : ['Neural networks', 'KAN', 'To read']
-  const add = async (name, parent) => {
-    await api('POST', '/api/folders', { name, parent })
-    return (await api('GET', '/api/papers')).folders.find((f) => f.name === name && f.parentId === parent).id
+  throw new Error('글을 못 찾음: ' + find)
+}, [root, find])
+/** 글 find의 왼쪽 끝(end면 오른쪽 끝), 높이 가운데 */
+const textPoint = async (p, root, find, end = false) => { const r = await textBox(p, root, find); return { x: end ? r.x + r.width : r.x, y: r.cy } }
+const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2)
+const FIG = '.pl-tr .xref[data-xt="fig"]'
+const seg = (s) => `.pl-tr[data-seg="${s}"]`
+const REF = seg('s7') + ' .xref:not([data-xt="fig"])' // 참고문헌 [3]
+/** 영어 장면: 시작할 때 원문 보기(단축키 1)로. 링크는 번역 상자 대신 원문 글자를 누른다 */
+const original = async (p, w) => { if (w === WORDS.en) { await p.keyboard.press('1'); await wait(p, 1200) } }
+const figLink = (p, w) => () => (w === WORDS.en ? textBox(p, '.textLayer', 'Fig. 1') : box(p, FIG))
+const refLink = (p, w) => () => (w === WORDS.en ? textBox(p, '.textLayer', '[3]') : box(p, REF))
+const caption = (w) => (w === WORDS.en ? '.textLayer span:has-text("Fig. 1. Multi-Layer")' : seg('s12'))
+const clickFig = async (p, w, y) => {
+  const r = await bring(p, caption(w), y)
+  await p.mouse.move(r.cx, r.y - 150); await wait(p, 200)
+  await p.mouse.click(r.cx, r.y - 130); await wait(p, 900)
+}
+const dockBtn = (p, name) => p.locator('.r3-dock button:visible').filter({ hasText: name }).first().boundingBox()
+
+// 화면 말에 따라 찾을 단추 이름과 적을 글. '10배'는 요약에서 근거를 누를 문장을 찾는 말
+const WORDS = {
+  ko: { overlay: '겹쳐 보기', dual: '원문 나란히', notes: '노트', slow: '10배', think: '활성화 함수가 엣지에 있다' },
+  en: { overlay: 'Overlay', dual: 'Side by side', notes: 'Notes', slow: '10x slower', think: 'Activations sit on the edges' },
+}
+const mid = (b) => [b.x + b.width / 2, b.y + b.height / 2]
+const dualBtn = (p, w) => p.locator('button:visible').filter({ hasText: w.dual }).first().boundingBox()
+/** 원문에서 시작하는 겹쳐 보기만: 끝에 첫 장을 붙여 겹쳐 넘기고, 첫 사진(poster)은 그 직전의 '나란히' 모습 */
+const tail = (t) => { t.poster = t.frames.length - 1; t.cut = t.frames.length - 8; t.frames.push(...Array(12).fill(t.frames[0])) }
+/** 끝의 결과 모습을 앞에도 두어 첫 장(=첫 사진)으로 삼는다. 거기서 처음 장면으로 겹쳐 넘긴다 */
+const lead = (t) => { t.frames.unshift(...t.frames.slice(-36)); t.frames.splice(-28); t.cut = 28 }
+/** 그림 창이 떠 있음 → 참고문헌 [3]에 올리면 그 창으로 → 다시 Fig. 1. 링크에 1초 머물러야 창이 뜬다 */
+const preview = async (t, p, w, up) => {
+  const l = await figLink(p, w)(), k = await refLink(p, w)()
+  // 창은 마우스가 처음 닿은 글자에 맞춰 뜬다: 첫 장과 마지막 장이 이어지게 두 번 다 같은 길로 들어온다
+  const out = up ? [k.cx - 90, k.cy - 40] : [l.cx + 60, l.cy + 2], into = up ? 500 : 300
+  await t.start(...out)
+  await t.move(l.cx, l.cy + 2, into); await t.run(1300)
+  t.frames = []
+  await t.still(1200)
+  await t.move(k.cx, k.cy + 2, 500); await t.run(1300); await t.still(1100)
+  if (up) { await t.move(...out, 300); await t.run(500) } // [3]의 창이 아랫줄의 Fig. 1을 덮으면: 위로 빠져 닫고 간다
+  await t.move(l.cx, l.cy + 2, 500); await t.run(1300); await t.still(400)
+}
+/** (칠해진 근거 문장) ⤳ 요약의 p.2 → 누름 → 논문이 옮겨 감 → 근거 문장이 노랗게 */
+const chipOf = (p, w, down = 150) => p.evaluate(([slow, down]) => {
+  const li = [...document.querySelectorAll('.col-ai li')].find((e) => e.textContent.includes(slow))
+  const c = [...li.querySelectorAll('button,a,span')].find((e) => !e.children.length && e.textContent.trim() === 'p.2')
+  li.scrollIntoView({ block: 'end' })
+  document.querySelector('.col-ai .summary').parentElement.scrollTop += down
+  const r = c.getBoundingClientRect()
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+}, [w.slow, down])
+const summaryPrep = async (p, w, z = 2, left = 146, top = 330) => { await hideDock(p); await original(p, w); await zoom(p, z); await scrollTo(p, top, left) }
+
+/** 참고문헌 [3]을 눌러 간 모습(첫 장) → '읽던 곳으로' → 읽던 자리 → [3]을 누름 → 첫 장과 같은 모습.
+ *  Eq. (1)은 참조 바로 근처라 거의 안 움직인다(식이 누르기 전에도 보인다): 1쪽에서 2쪽 끝으로 가는 [3]을 쓴다 */
+async function jump(p, w, clip, rest, y, touch) {
+  const ref = refLink(p, w)
+  await bring(p, ref, y)
+  if (touch) {
+    const { x } = w === WORDS.en ? await ref() : await box(p, seg('s7')) // 단의 왼쪽 끝(원문은 [3]이 줄 첫머리)
+    await p.evaluate(([s, d]) => (document.querySelector(s).scrollLeft += d), [pane, x - 12]); await wait(p, 900)
   }
-  const topId = await add(top, null)
-  const subId = await add(sub, topId)
-  await add(later, null)
-  const pid = lib.papers[0].id
-  await api('PUT', `/api/papers/${pid}/folders`, { folders: [subId] })
-  return { pid, later }
+  const k = mid(await ref())
+  await p.mouse.click(...k); await wait(p, 4000) // 도착해 잠깐 칠하는 것이 끝날 때까지
+  const back = mid(await p.locator('.back-float button').first().boundingBox())
+  await p.mouse.move(...rest); await wait(p, 300)
+  const t = new Take(p, clip, touch)
+  await t.start(...rest)
+  await t.still(1200)
+  await t.move(...back, 500); await t.click(); await t.run(900); await t.still(800)
+  await t.move(...k, 600); await t.click(); await t.run(900)
+  await t.move(...rest, 500); await t.run(300); await t.still(900)
+  t.cut = t.frames.length - 8; t.frames.push(...Array(8).fill(t.frames[0])) // 도착 직후의 노란 칠이 남아 있다: 첫 장으로 겹쳐 넘긴다
+  return t
 }
 
-const APP = {
-  // 5.3: 서재 줄에 저자·연도·핵심 방법
-  info: [1100, 688, async (p) => {
-    const r = await p.locator('.a-row').first().boundingBox()
-    return { x: r.x + 6, y: r.y - 64, width: 600, height: 375 }
-  }],
-  // 5.4: 논문을 폴더에 끌어다 놓는 중
-  folders: [900, 563, async (p, { later }) => {
-    const row = await p.locator('.a-row').first().boundingBox()
-    const to = await p.locator('.lib-side').getByText(later, { exact: true }).boundingBox()
-    await p.mouse.move(row.x + 200, row.y + row.height / 2)
-    await p.mouse.down()
-    await p.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 20 })
-    await wait(p, 500)
-    return { x: 0, y: 0, width: 640, height: 400 }
-  }],
-  // 7.2: 서재 '⋯' 메뉴의 내보내기
-  export: [900, 563, async (p) => {
-    await p.click('.more-btn')
-    await wait(p, 500)
-    await p.locator('[role="menuitem"]').filter({ hasText: 'Markdown' }).hover()
-    await wait(p, 300)
-    return { x: 260, y: 76, width: 640, height: 400 }
-  }],
+/** 그림 누름 → '노트에 넣기' → 노트에 그림 → 생각을 적음. 빈 노트에서 시작한다. 적는 글은 재생 단추에 가리지 않게 짧게 */
+async function note(t, p, w) {
+  await hideDock(p); await original(p, w); await zoom(p, 2)
+  await p.locator('.col-ai button').filter({ hasText: w.notes }).first().click(); await wait(p, 500)
+  await p.evaluate(() => (document.documentElement.spellcheck = false)) // 브라우저의 맞춤법 빨간 줄은 앱 것이 아니다
+  await p.locator('.col-ai textarea').first().fill(''); await p.mouse.click(600, 30); await wait(p, 1200)
+  await scrollTo(p, 700, 146); const c = await bring(p, caption(w), 600)
+  await t.start(c.cx + 60, c.y + 40)
+  await t.still(600)
+  await t.move(c.cx, c.y - 130, 500); await t.click(); await t.run(400); await t.still(300)
+  const b = await box(p, '[data-sc="tool-note"]')
+  await t.move(b.cx, b.cy, 500); await t.click(); t.from = t.frames.length
+  await t.run(900)
+  for (const ch of w.think) { await p.keyboard.type(ch); await t.tick(); await t.shot() }
+  await t.run(300); await t.still(1400)
 }
 
-const browser = await playwright().chromium.launch({ channel: 'msedge', headless: true })
-const convert = await (await browser.newContext()).newPage()
-/** PNG를 폭 1120의 WebP로 줄여 저장 */
-async function save(name, png) {
-  const b64 = await convert.evaluate(async (b64) => {
-    const img = new Image()
-    img.src = 'data:image/png;base64,' + b64
-    await img.decode()
-    const c = document.createElement('canvas')
-    c.width = 1120
-    c.height = 700
-    const g = c.getContext('2d')
-    g.imageSmoothingQuality = 'high'
-    g.drawImage(img, 0, 0, 1120, 700)
-    return c.toDataURL('image/webp', 0.84).split(',')[1]
-  }, png.toString('base64'))
-  writeFileSync(join(OUT, name + '.webp'), Buffer.from(b64, 'base64'))
-  console.log(name)
+/** 대조 보기: 번역 문장에 올림 → 원문의 짝 표시 → 다른 문장 → 표시도 옮겨 감 → 처음 문장(=첫 장).
+ *  번역 칸이 스크롤되면 원문도 따라 움직이므로 원문을 먼저 맞추고 번역 칸을 맞춘 뒤 올린다. 휴대폰은 위(원문)·아래(번역) */
+async function sync(p, z, clip, at, touch) {
+  await hideDock(p); await p.keyboard.press('3'); await wait(p, 1500); await zoom(p, z)
+  for (let i = 0; i < 3; i++) {
+    const e = await textPoint(p, '.textLayer', at.en.find)
+    await p.evaluate(([s, x, y]) => document.querySelector(s).scrollBy(x, y), [pane, e.x - at.en.x, e.y - at.en.y])
+    await wait(p, 900)
+  }
+  const ko = '.tp-seg[data-seg="s7"] .tp-ko'
+  const a0 = await textPoint(p, ko, '보편 근사')
+  await p.evaluate((d) => (document.querySelector('.tp-scroll').scrollTop += d), a0.y - at.ko); await wait(p, 1200)
+  const a = await textPoint(p, ko, '보편 근사'), b = await textPoint(p, ko, '보듯')
+  const t = new Take(p, clip, touch)
+  await t.start(a.x, a.y)
+  await p.mouse.move(a.x + 6, a.y); await wait(p, 600); await t.to(a.x + 6, a.y)
+  // 휴대폰은 손가락을 끌지 않고 눌러 옮긴다
+  const go = async (q) => {
+    if (!touch) return t.move(q.x, q.y, 800)
+    await t.cursor(q.x, q.y); await t.ring(1); await t.run(200); await p.mouse.move(q.x, q.y); await t.run(200); await t.ring(0)
+  }
+  await t.still(1300)
+  await go(b); await t.still(1500)
+  await go({ x: a.x + 6, y: a.y }); await t.run(200); await t.still(700)
+  return t
+}
+
+/** 컴퓨터: 원문의 두 줄짜리 문장을 끌어 고름 → '쉽게 설명' → 문장 옆에 답 카드. 'MLP'가 든 문장이라야 샘플에 적어 둔 답만 나온다
+ *  (다른 문장은 "웹 샘플 체험용 즉시 응답입니다…"가 붙는다: samplePaper.ts의 topicOf) */
+async function ask(p, w) {
+  await hideDock(p); await p.keyboard.press('1'); await wait(p, 1200); await scrollTo(p, 250, 0)
+  const a = await textPoint(p, '.textLayer', 'While MLPs'), b = await textPoint(p, '.textLayer', '("weights").', true)
+  const right = await p.locator('.textLayer span').filter({ hasText: 'While MLPs' }).first().boundingBox()
+  const t = new Take(p, { x: 108, y: 62, width: 880, height: 550 })
+  await t.start(a.x + 120, a.y + 90)
+  await t.still(700)
+  await t.move(a.x, a.y, 500)
+  await t.drag([[right.x + right.width, a.y], [b.x, b.y]], 1100); await t.run(300); await t.still(400)
+  await t.move(...mid(await p.locator('[data-sc="sel-explain"]').boundingBox()), 500); await t.click()
+  await t.run(1200); await t.still(1800)
+  lead(t); return t
+}
+/** 휴대폰: 같은 뜻의 문장이 두 단 본문에 있다(초록은 한 줄이 화면보다 넓다). 끌어 고름 → '쉽게 설명' → 답 카드.
+ *  카드와 문장을 합치면 4:5보다 길어, 카드 아래 '이어 묻기' 칸은 찍는 자리 밖에 둔다 */
+async function askPhone(p) {
+  await hideDock(p); await p.keyboard.press('1'); await wait(p, 1200); await zoom(p, 7)
+  const line = () => box(p, '.textLayer span:has-text("However, while MLPs")')
+  for (let i = 0; i < 3; i++) {
+    const r = await line()
+    await p.evaluate(([s, x, y]) => document.querySelector(s).scrollBy(x, y), [pane, r.x - 20, r.cy - 150])
+    await wait(p, 900)
+  }
+  const a = await textPoint(p, '.textLayer', 'However, while'), b = await textPoint(p, '.textLayer', 'in Fig. 1.', true)
+  const right = await line()
+  const t = new Take(p, { x: 0, y: 100, width: 390, height: 488 }, true)
+  await t.start(200, 27)
+  await t.still(800)
+  await t.move(a.x + 1, a.y)
+  await t.drag([[right.x + right.width - 2, a.y], [b.x - 1, b.y]], 1100); await t.run(300); await t.still(500)
+  await t.move(...mid(await p.locator('[data-sc="sel-explain"]').boundingBox())); await t.click()
+  await t.run(1200); await t.still(1800)
+  lead(t); return t
+}
+
+// 이름: [화면 폭, 높이, {dsf, ai}, 할 일 → 찍은 Take(영상) 또는 자를 네모(사진)]
+const SCENES = {
+  // 2.1: 원문 → '겹쳐 보기' 누름 → 번역 → 뜬 막대에서 '원문 나란히' 누름 → 두 칸.
+  // 나란히를 켜면 앱이 폭에 맞춰 56%로 줄인다: 미리 배율을 직접 바꿔 두면(= 한 번 = 120%) 그대로라 칸마다 한 단이 크게 보인다(dual도 같음).
+  // '겹쳐 보기' 단추는 0.12초 머물면 막대가 뜬다
+  overlay: [900, 640, { dsf: 2 }, async (p, w) => {
+    await zoom(p, 1); await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 540, 63)
+    const k = mid(await dockBtn(p, w.overlay))
+    const t = new Take(p, { x: 7, y: 86, width: 886, height: 554 })
+    await t.start(690, 480)
+    await t.still(900)
+    await t.move(...k, 500); await t.click(); await t.run(500); await t.still(900)
+    await t.move(...mid(await dualBtn(p, w)), 350); await t.click(); await t.run(700)
+    await t.move(690, 556, 450)
+    // 원문 칸의 가로 자리는 한 번 굴려야 번역 칸을 따라온다
+    for (let i = 0; i < 24; i++) { await p.mouse.wheel(0, Math.round(5 * Math.sin((Math.PI * (i + 0.5)) / 24))); await t.tick(); await t.shot() }
+    await t.run(200); await t.still(1500)
+    tail(t); return t
+  }],
+  // 390 폭에 두 칸이 안 들어가 컴퓨터 화면을 찍으며 찍는 자리를 옮긴다: 한 단만 크게 보다가, 두 칸이 되면 가운데(원문 반, 번역 반)
+  'overlay-m': [900, 640, {}, async (p, w) => {
+    await zoom(p, 1); await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 540, 0)
+    const k = mid(await dockBtn(p, w.overlay))
+    let from = 0
+    const t = new Take(p, () => { const q = from ? Math.min(1, (t.frames.length - from) / 18) : 0; return { x: Math.round(95 + ease(q) * 160), y: 152, width: 390, height: 488 } }, true)
+    await t.start(892, 300)
+    await t.still(1000)
+    await t.move(...k); await t.click(); await p.mouse.move(...k); await t.run(500); await t.still(1000)
+    await t.move(...mid(await dualBtn(p, w))); await t.click(); from = t.frames.length
+    await p.mouse.move(470, 300); await t.run(700) // 번역 칸의 왼쪽 여백: 굴리는 동안에도 문단에 안 닿는다(닿으면 테두리와 '원문' 표가 뜬다)
+    for (let i = 0; i < 24; i++) { await p.mouse.wheel(i < 21 ? 3 : 0, Math.round(5 * Math.sin((Math.PI * (i + 0.5)) / 24))); await t.tick(); await t.shot() }
+    await t.run(200); await t.still(1700)
+    tail(t); return t
+  }],
+  // 원문에서는 [3]이 Fig. 1보다 세 줄 위라 위쪽 기준을 [3]으로
+  preview: [900, 625, {}, async (p, w) => {
+    await hideDock(p); await original(p, w)
+    const top = await bring(p, w === WORDS.en ? refLink(p, w) : figLink(p, w), 150)
+    const t = new Take(p, { x: 98, y: top.y - (w === WORDS.en ? 40 : 48), width: 800, height: 500 }) // 원문은 Fig. 1이 세 줄 아래라 그 창이 더 아래까지
+    await preview(t, p, w, w === WORDS.en); return t
+  }],
+  'preview-m': [400, 700, {}, async (p, w) => {
+    await hideDock(p); await original(p, w); await zoom(p, 7); await scrollTo(p, 560, 70)
+    const top = await bring(p, w === WORDS.en ? refLink(p, w) : figLink(p, w), 104)
+    const t = new Take(p, { x: 5, y: top.y - (w === WORDS.en ? 10 : 42), width: 390, height: 488 })
+    await preview(t, p, w, true); return t
+  }],
+  // 1.2: '겹쳐 보기'에 올리면 뜨는 막대에서 '원문 나란히' → 두 칸 → 함께 스크롤.
+  // 찍는 폭이 886이라 2배(1772)로도 보이는 폭 840의 두 배를 넘는다
+  dual: [900, 640, { dsf: 2 }, async (p, w) => {
+    await zoom(p, 1); await scrollTo(p, 470, 63)
+    const k = await dockBtn(p, w.overlay)
+    const t = new Take(p, { x: 7, y: 86, width: 886, height: 554 })
+    await t.start(640, 480)
+    await t.still(700)
+    await t.move(k.x + k.width / 2, k.y + k.height / 2, 500); await t.run(350)
+    const o = await dualBtn(p, w)
+    await t.move(o.x + o.width / 2, o.y + o.height / 2, 350); await t.click(); await t.run(700)
+    await t.move(690, 556, 450) // 번역 칸의 빈 곳: 문단에 올리면 테두리가 뜬다
+    for (let i = 0; i < 36; i++) { await p.mouse.wheel(0, Math.round(7 * Math.sin((Math.PI * (i + 0.5)) / 36))); await t.tick(); await t.shot() }
+    await t.run(300); await t.still(1400)
+    lead(t); return t
+  }],
+  // 좁은 칸에는 두 칸이 함께 안 들어간다: 가운데(반씩) → 원문 → 번역으로 찍는 자리를 옮긴다
+  'dual-m': [900, 640, {}, async (p) => {
+    await zoom(p, 1); await scrollTo(p, 640, 63); await p.keyboard.press('d'); await wait(p, 1800); await hideDock(p)
+    await p.mouse.move(700, 600); await p.mouse.wheel(0, 2); await wait(p, 900) // 굴려야 원문 칸이 번역 칸의 가로 자리를 따라온다
+    const at = [[0, 255], [900, 255], [1600, 31], [2900, 31], [3800, 482], [5200, 482], [5900, 255]]
+    const x = (ms) => { const i = at.findIndex((a) => a[0] > ms); if (i < 1) return 255; const [a, b] = [at[i - 1], at[i]]; return Math.round(a[1] + (b[1] - a[1]) * ease((ms - a[0]) / (b[0] - a[0]))) }
+    const t = new Take(p, (ms) => ({ x: x(ms), y: 62, width: 390, height: 488 }), true)
+    await t.start(890, 30); await t.run(5900); return t
+  }],
+  // 2.4
+  sync: [900, 625, {}, (p) => sync(p, 6, { x: 44, y: 98, width: 832, height: 520 }, { en: { find: 'Kolmogorov-Arnold Networks (KANs). Whereas', x: 62, y: 205 }, ko: 215 })],
+  'sync-m': [390, 700, {}, (p) => sync(p, 7, { x: 0, y: 160, width: 390, height: 488 }, { en: { find: 'Kolmogorov-Arnold Networks (KANs). Whereas', x: 16, y: 200 }, ko: 500 }, true)],
+  // 1.3
+  jump: [1000, 625, {}, async (p, w) => { await hideDock(p); await original(p, w); return jump(p, w, { x: 112, y: 80, width: 776, height: 486 /* 3배가 짝수여야 사진과 영상 크기가 같다 */ }, [470, 500], 300) }],
+  'jump-m': [390, 700, {}, async (p, w) => { await hideDock(p); await original(p, w); await zoom(p, 7); return jump(p, w, { x: 0, y: 100, width: 390, height: 488 }, [200, 27], 340, true) }],
+  // 3.1. 누르면 근거 문장 옆에 '읽던 곳으로'가 함께 뜬다
+  // 한국어는 넓은 창에서 '읽던 곳으로'가 칠의 왼쪽(찍는 자리 밖)에 뜬다: 창을 좁히고 키워 칠의 아래에 뜨게 한다
+  summary: [1120, 600, { ai: 1 }, async (p, w) => {
+    const ko = w === WORDS.ko
+    if (ko) { await p.setViewportSize({ width: 940, height: 600 }); await wait(p, 1500) }
+    await summaryPrep(p, w, ko ? 4 : 2, ko ? 305 : 146, ko ? 370 : 330) // 370: 누르기 전 화면에 폭이 넓은 초록 끝줄이 반쯤 걸치지 않게
+    const c = await chipOf(p, w, ko ? 158 : 150); await wait(p, 300) // 158: '다시 만들기' 단추가 아래 가장자리에 안 걸리게
+    const t = new Take(p, ko ? { x: 140, y: 59, width: 800, height: 500 } : { x: 320, y: 54, width: 800, height: 500 }) // 영어는 '읽던 곳으로'가 칸 맨 위(y 59)에 뜬다
+    await t.start(c.x - 130, c.y - 110)
+    await t.run(200); await t.still(800)
+    await t.move(c.x, c.y, 700); await t.click(); await t.run(700); await t.run(400); await t.still(1500)
+    lead(t)
+    return t
+  }],
+  // 창 폭 940에서 논문을 끝까지 오른쪽으로 밀어 두면 '읽던 곳으로'가 칠의 아래에 뜬다. 넓은 창에서는 칠의 왼쪽에 떠서 둘이 390에 안 담긴다
+  'summary-m': [940, 600, { ai: 1 }, async (p, w) => {
+    await summaryPrep(p, w, 4, 9999)
+    const c = await chipOf(p, w); await wait(p, 300)
+    // 좁은 칸에는 요약과 논문이 함께 안 들어간다: 누른 뒤 찍는 자리를 논문 쪽으로 옮긴다. 이 장면의 첫 사진은 요약이다
+    let from = 0
+    const t = new Take(p, () => { const k = from ? Math.min(1, (t.frames.length - from) / 18) : 0; return { x: 550 - ease(k) * 429, y: 74 - ease(k) * (w === WORDS.en ? 20 : 8), width: 390, height: 488 } })
+    await t.start(c.x - 90, c.y - 110)
+    await t.run(100); await t.still(1100)
+    await t.move(c.x, c.y, 600); await t.click(); from = t.frames.length
+    await t.run(1200); await t.still(1600)
+    t.cut = t.frames.length; t.frames.push(...t.frames.slice(0, 28)) // 끝나면 첫 장(요약)으로
+    return t
+  }],
+  // 3.2
+  ask: [1000, 700, {}, ask],
+  'ask-m': [390, 700, {}, askPhone],
+  // 3.3: 처음부터 멈춘 사진
+  figure: [1000, 625, {}, async (p, w) => { await hideDock(p); await original(p, w); await clickFig(p, w, 440); return { x: 112, y: 94, width: 776, height: 485 } }],
+  'figure-m': [1000, 700, {}, async (p, w) => { await hideDock(p); await original(p, w); await clickFig(p, w, 460); return { x: 500, y: 90, width: 390, height: 488 } }],
+  // 4.3
+  note: [1120, 700, { ai: 1 }, async (p, w) => { const t = new Take(p, { x: 320, y: 198, width: 800, height: 500 }); await note(t, p, w); lead(t); return t }],
+  'note-m': [1120, 700, { ai: 1 }, async (p, w) => {
+    // 그림을 넣는 순간 찍는 자리를 논문에서 노트로 옮긴다
+    const t = new Take(p, () => { const k = t.from ? Math.min(1, (t.frames.length - t.from) / 18) : 0; return { x: 322 + ease(k) * 408, y: 208, width: 390, height: 488 } })
+    await note(t, p, w); lead(t); return t
+  }],
 }
 
 /** 공유용 그림: 왼쪽에 로고와 한 줄, 오른쪽에 겹쳐 보기 사진. 밝은 화면 색 */
-async function og(lang) {
+async function og(browser, lang) {
   const data = (path, type) => `data:${type};base64,` + readFileSync(join(ROOT, path)).toString('base64')
   const logo = readFileSync(join(ROOT, 'frontend/src/welcome/SiteChrome.tsx'), 'utf8')
     .match(/<svg width="24"[\s\S]*?<\/svg>/)[0]
@@ -326,51 +361,35 @@ async function og(lang) {
   if (png.length > 300 * 1024) throw new Error('300KB를 넘음')
   await p.context().close()
 }
-if (mode === 'og') {
-  for (const lang of langs.length ? langs : ['ko', 'en']) await og(lang)
-  await browser.close()
-  process.exit()
-}
 
-const shots = mode === 'demo' ? DEMO : APP
-const names = Object.keys(shots).filter((n) => !only.length || only.includes(n))
-for (const lang of langs.length ? langs : ['ko', 'en']) {
-  const lib = mode === 'app' ? await library(lang) : null
-  const one = async (n) => {
-    const [width, height, ...rest] = shots[n]
-    const fn = rest.at(-1)
-    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, locale: lang === 'ko' ? 'ko-KR' : 'en-US', colorScheme: 'light' })
-    await ctx.addInitScript(
-      ([lang, ai]) => {
-        for (const [k, v] of [['pl.onboarded.v1', '1'], ['pl.aha.dismissed.v1', '1'], ['pl.barHint', '1'], ['pl.lang', lang], ['pl.aiOpen', ai], ['pl.theme', 'light']]) localStorage.setItem(k, v)
-      },
-      [lang, String(mode === 'demo' ? rest[0] : 0)],
-    )
-    const p = await ctx.newPage()
-    p.setDefaultTimeout(10000)
+const args = process.argv.slice(2)
+const langs = args.filter((a) => /^(ko|en)$/.test(a))
+if (!langs.length) langs.push('ko', 'en')
+const only = args.filter((a) => !/^(ko|en)$/.test(a))
+const isOg = only[0] === 'og'
+const bad = only.filter((n) => !isOg && !SCENES[n])
+if (bad.length) throw new Error(`없는 장면: ${bad.join(' ')} (있는 것: og, ${Object.keys(SCENES).join(' ')})`)
+
+// --disable-lcd-text: 글자 가장자리의 색 테두리(ClearType)를 끈다(영상에서 번진다). og는 예전 그대로
+const browser = await playwright().chromium.launch({ channel: 'msedge', headless: true, args: isOg ? [] : ['--disable-lcd-text'] })
+if (isOg) {
+  for (const lang of langs) await og(browser, lang)
+} else {
+  mkdirSync(FEATURES, { recursive: true })
+  const one = async ([lang, name]) => {
+    const [width, height, opt, fn] = SCENES[name], id = `${lang}-${name}`
+    let p
     try {
-      if (mode === 'demo') {
-        await p.goto(URL_ + '/#/paper/sample')
-        await p.mouse.move(width / 2, 27) // 위 띠의 빈 곳(화면 가운데면 그 문단에 마우스 올림 표시가 찍힌다)
-        await p.waitForSelector('.pl-tr-layer .pl-tr', { timeout: 30000 })
-        await wait(p, 1300)
-      } else {
-        const info = { method: 'KAN (learnable activations on edges)', keywords: ['Kolmogorov-Arnold Networks', 'MLP'], authors: 'Ziming Liu, Yixuan Wang, Sachin Vaidya et al.', year: '2024' }
-        await p.route('**/api/method-names', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ methods: { [lib.pid]: info } }) }))
-        await p.goto(URL_ + '/#/')
-        await p.getByText('Ziming Liu', { exact: false }).first().waitFor()
-        await p.addStyleTag({ content: 'footer:has(> code) { display: none !important }' }) // 저장 폴더 경로(윈도우 사용자 이름)가 찍히지 않게
-        await wait(p, 1000)
-      }
-      const clip = await fn(p, mode === 'demo' ? lang : lib)
-      await save(`${lang}-ft-${n}`, await p.screenshot(clip ? { clip } : {}))
-    } catch (e) {
-      console.log(lang, n, '실패:', e.message.split('\n')[0])
-      process.exitCode = 1
-    }
-    await ctx.close()
+      p = await openSample(browser, { width, height, dsf: 3, lang, ...opt })
+      const r = await fn(p, WORDS[lang])
+      if (r instanceof Take) {
+        await encode(r.frames, join(FEATURES, id), { cut: r.cut, poster: r.poster })
+        if (process.env.SHEET) for (let i = 0; i < 8; i++) writeFileSync(join(process.env.SHEET, `${id}-${i}.png`), r.frames[Math.floor((i / 7.01) * r.frames.length)])
+      } else await still(await p.screenshot({ clip: r }), join(FEATURES, id))
+    } catch (e) { console.log(id, '실패:', e.message.split('\n')[0]); process.exitCode = 1 }
+    await p?.context().close()
   }
-  // 설치판은 언어·폴더가 서버에 하나라 언어마다 차례로, 그 안에서는 넷씩 함께
-  for (let i = 0; i < names.length; i += 4) await Promise.all(names.slice(i, i + 4).map(one))
+  const jobs = langs.flatMap((l) => (only.length ? only : Object.keys(SCENES)).map((n) => [l, n]))
+  for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(one))
 }
 await browser.close()

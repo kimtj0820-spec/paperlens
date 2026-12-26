@@ -6,8 +6,9 @@ import type { Block, Structure, Translation } from '../shared/types'
 
 export type XrefType = 'fig' | 'table' | 'eq' | 'sec' | 'alg' | 'ref'
 /** 이동할 곳: 문단(깜박여 표시)과, PDF에서 화면 맨 위에 둘 지점(쪽, y pt) */
-/** seg: 이동할 문단(캡션·식·제목), page·y: 원문에서 보여 줄 지점(pt), view: 번역 칸에서 보여 줄 문단(그림이면 캡션 위의 그림) */
-export type XrefTarget = { seg: string; page: number; y: number; x?: number; view?: string }
+/** seg: 이동할 문단(캡션·식·제목), page·y: 원문에서 보여 줄 지점(pt), view: 번역 칸에서 보여 줄 문단(그림이면 캡션 위의 그림),
+ *  y1: 문단의 한 부분이면 그 아래 끝(여럿이 한 문단인 참고문헌 항목, 본문 속 식), box: 영역을 이미 알면(노트의 그림) */
+export type XrefTarget = { seg: string; page: number; y: number; x?: number; view?: string; y1?: number; box?: number[] }
 /** supCites: 참고문헌 목록이 위첨자 번호('¹ Marburg, S. …')로 시작하는 논문에서, 위첨자 숫자만 쓴 인용이 있을 수 있는 문단
  *  (저자·제목·메타·참고문헌 문단은 빼다: 저자 이름 뒤 '¹'은 소속 번호) */
 export type XrefIndex = { get: (type: XrefType, key: string) => XrefTarget | null; size: number; supCites?: Set<string> }
@@ -604,12 +605,18 @@ export function buildXrefIndex(structure: Structure | null): XrefIndex {
     while ((m = re.exec(text))) {
       const pieceIdx = (text.slice(0, m.index).match(/<m>/g) || []).length - 1
       const mb = s.mb && s.mb.length === (text.match(/<m>/g) || []).length ? s.mb[pieceIdx] : null
-      putEq(m[1], mb ? { seg: s.id, page: mb[0], y: Math.max(0, mb[2] - 6), x: mb[1] } : { seg: s.id, page: first.page, y: first.bbox[1], x: first.bbox[0] })
+      putEq(m[1], mb ? { seg: s.id, page: mb[0], y: Math.max(0, mb[2] - 6), x: mb[1], y1: mb[4] } : { seg: s.id, page: first.page, y: first.bbox[1], x: first.bbox[0] })
     }
   }
   for (const [type, key, t] of weak) put(type, key, t)
   // 'Fig. 2.1'·'Fig. 2.2'로만 나뉜 그림(표): 'Fig. 2'가 따로 없으면 첫 조각으로
   for (const type of ['fig', 'table'] as const) for (const [k, t] of [...maps[type]]) put(type, /^(\d+)\.\d+$/.exec(k)?.[1] || '', t)
+  // 참고문헌 여럿이 한 문단이면 항목은 다음 항목 앞까지
+  const refs = [...new Set(maps.ref.values())].sort((a, b) => a.page - b.page || a.y - b.y)
+  refs.forEach((r) => {
+    const next = refs.find((n) => n.seg === r.seg && n.page === r.page && n.y > r.y + 1 && n.x === r.x)
+    if (next) r.y1 = next.y
+  })
   const size = maps.fig.size + maps.table.size + maps.eq.size + maps.sec.size + maps.alg.size + maps.ref.size
   return {
     get: (type, key) => maps[type]?.get(key) || maps[type]?.get(key.toUpperCase()) || maps[type]?.get(key.toLowerCase()) || null,

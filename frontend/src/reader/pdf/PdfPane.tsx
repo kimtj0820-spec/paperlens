@@ -5,7 +5,8 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
-import { boxNodes, flashSourceSentence, flashTranslatedSentence, layerNodes, markSourceSentence, sentenceBox } from '../citeflash'
+import type { BackTo } from '../backspot'
+import { boxNodes, firstRun, flashRects, layerNodes, markSourceSentence, sentenceBox, sourceRects, translatedRects } from '../citeflash'
 import { BODY_KINDS, type TourCandidate } from '../tourtarget'
 import { attachLinkPreview, makePreviewer, xrefAt } from '../linkpreview'
 import { figureAt } from './figmenu'
@@ -14,7 +15,7 @@ import { BULB_SVG, QUESTION_SVG } from '../../shared/icons'
 import { isExplain, isPaint, koClientRects, koMarkAt, koPartsOf, MARK_COLORS, pdfRectsOf, scheduleKoMarks, segUnderRect, SKIP_KINDS } from '../marks/marks'
 import { askGoBack, askMore, jumpToQuote, paintAsk } from './askcard'
 import { OverlayEngine } from './overlay'
-import { nearest, pageOf } from './pagedom'
+import { nearest, pageOf, seenSpan, textLayerLang } from './pagedom'
 import type { PdfHandle, Props } from './panetypes'
 import { collectOverlayPdf } from './pdfexport'
 import { pdfLinks } from './pdflinks'
@@ -33,6 +34,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 export const PDF_CACHE = 'pl-pdf'
 const pidOf = (pdfUrl: string) => pdfUrl.match(/\/api\/papers\/([^/]+)\/pdf/)?.[1] || ''
 const VIEW_REF_PX = 60 // 현재 위치를 셀 때 기준으로 삼는, 화면 위에서 내려온 거리
+const FIT_PAD_PX = 40 // '폭 맞춤'에서 가장 넓은 쪽의 좌우 여백을 더한 폭
+const PX_PER_PT = 96 / 72 // pdf.js 배율 1에서 PDF 1pt의 px
+/** 펼친 질문 카드의 left: 쪽 안에서, 쪽이 칸보다 넓으면 보이는 구간(--see-l~--see-r, fitCards) 안으로. 없으면 쪽 전체가 구간이다 */
+const cardLeft = (x: string) => `min(calc(100% - var(--memo-w)), max(var(--see-l, 0px), min(${x}, calc(var(--see-r, 100%) - var(--memo-w)))))`
 const ASK_OUT_PX = 18 // 접은 질문 표시(36px)가 쪽 오른쪽 밖으로 나가도 되는 폭(여백이 좁아도 글을 가리지 않게, 반까지)
 
 export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref) {
@@ -74,6 +79,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     eng.setStructure(props.structure)
     eng.xrefs = props.xrefs || null
     eng.setTranslations(props.translations)
+    if (pdfViewer.current?.currentScaleValue === 'page-width') applyScale('page-width') // 쪽 폭을 이제 알았다
     paintAll()
     paintAllTr()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,6 +118,29 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     const div = pageDivOf(pageNum)
     const dims = pageDims(pageNum)
     return div && dims ? div.clientWidth / dims.w : 1
+  }
+
+  /** 배율 바꾸기. '폭 맞춤'은 논문에서 가장 넓은 쪽을 칸에 맞춘다(pdf.js는 지금 보는 쪽에 맞춰, 폭이 섞인 논문은 넓은 쪽이 칸을 넘쳤다).
+   *  저장·보고하는 값은 그대로 'page-width'라 칸 크기가 바뀌면 다시 맞춘다 */
+  const fitting = useRef(false)
+  function applyScale(v: string) {
+    const viewer: any = pdfViewer.current
+    if (!viewer?.pagesCount) return
+    if (v !== 'page-width') {
+      viewer.currentScaleValue = v
+      return
+    }
+    // 아직 받지 않은 쪽은 pdf.js가 첫 쪽 크기로 잡아 두므로 분석 자료의 폭을 함께 본다
+    // shortcut: 분석 자료가 없는 논문은 받은 쪽까지만 안다. 폭이 섞인 그런 논문이 문제 되면 pagerendered에서 다시 맞춘다
+    let widest = 0
+    for (let i = 0; i < viewer.pagesCount; i++) {
+      const pv = viewer.getPageView(i)
+      widest = Math.max(widest, pageDims(i + 1)?.w || 0, pv?.pdfPage ? pv.width / pv.scale / PX_PER_PT : 0)
+    }
+    fitting.current = true
+    viewer.currentScale = Math.max(0.1, (containerRef.current!.clientWidth - FIT_PAD_PX) / (widest * PX_PER_PT))
+    viewer._currentScaleValue = v // pdf.js는 숫자로 적어 둔다
+    fitting.current = false
   }
 
   const exactTimer = useRef<any>(null)
@@ -381,7 +410,23 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     layer.querySelectorAll(':scope > .pl-memo').forEach((el) => {
       if (!keep.has(el)) el.remove()
     })
+    fitCards()
     paintMemoLinks(pageNum)
+  }
+
+  /** 펼친 질문 카드가 읽기 칸의 보이는 부분에 들게, 카드가 있는 쪽마다 보이는 가로 구간을 CSS에 알린다(옆으로 밀기·배율·칸 너비가 바뀔 때) */
+  function fitCards() {
+    const c = containerRef.current
+    if (!c) return
+    const pane = { left: c.getBoundingClientRect().left + c.clientLeft, width: c.clientWidth }
+    c.querySelectorAll<HTMLElement>('.pl-memo-layer:has(> .pl-ask:not(.folded))').forEach((layer) => {
+      const see = seenSpan(layer.getBoundingClientRect(), pane)
+      const [l, r] = see ? see.map((v) => `${v}px`) : ['', '']
+      if (layer.style.getPropertyValue('--see-l') === l && layer.style.getPropertyValue('--see-r') === r) return
+      layer.style.setProperty('--see-l', l)
+      layer.style.setProperty('--see-r', r)
+      paintMemoLinks(Number(pageOf(layer)?.dataset.pageNumber))
+    })
   }
 
   /** 덮인 문단의 짝인 번역 글을 아직 모르면(처음, 다시 번역해 글이 바뀜) 찾게 한다(같은 표시·같은 번역 글은 Reader가 한 번만 묻는다) */
@@ -517,7 +562,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
         const fw = m.kind === 'ask' ? '38px' : '26px' // 접은 표시 크기 + 여유
         const x = `${(m.x * 100).toFixed(3)}%`
         // 접은 물음표는 문단 바깥 여백에 두므로, 오른쪽 여백이 좁으면 쪽 밖으로 반까지 나가도 된다(x는 0~1이라 왼쪽은 쪽 끝까지)
-        el.style.left = `min(${x}, calc(100% - ${m.kind === 'ask' && folded ? `${ASK_OUT_PX}px` : folded ? fw : 'var(--memo-w)'}))`
+        el.style.left = m.kind === 'ask' && !folded ? cardLeft(x) : `min(${x}, calc(100% - ${folded ? (m.kind === 'ask' ? `${ASK_OUT_PX}px` : fw) : 'var(--memo-w)'}))`
         el.style.top = `min(${(m.y * 100).toFixed(3)}%, calc(100% - ${fw}))`
       }
     }
@@ -662,6 +707,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       maxCanvasPixels: 2 ** 25,
     } as any)
     linkService.setViewer(viewer)
+    linkService.goToDestination = async () => {} // 논문 안 링크는 onClick이 옮긴다(goLink: 떠난 자리를 쌓고 '읽던 곳으로'를 띄운다)
     pdfViewer.current = viewer
     let destroyed = false
     let restored = false
@@ -715,10 +761,18 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
 
     bus.on('pagesinit', () => {
       const init = propsRef.current.initial
-      viewer.currentScaleValue = init?.scale || 'page-width'
+      applyScale(init?.scale || 'page-width')
       propsRef.current.onPages(viewer.pagesCount)
       if (init && init.page > 0 && init.page <= viewer.pagesCount) restorePosition(init)
       else restored = true
+      // pdf.js는 아직 안 받은 쪽을 첫 쪽 크기로 잡아 둔다(disableAutoFetch). 크기가 다른 쪽은 미리 받아 두어야
+      // 멀리 옮겨 갈 때 지나는 쪽의 높이가 바뀌면서 도착 자리가 밀리지 않는다
+      const sizes = propsRef.current.structure?.pages || []
+      sizes.forEach((s, i) => {
+        if (Math.abs(s.w - sizes[0].w) < 1 && Math.abs(s.h - sizes[0].h) < 1) return
+        const pv = viewer.getPageView(i)
+        viewer.pdfDocument?.getPage(i + 1).then((p) => !destroyed && pv && !pv.pdfPage && pv.setPdfPage(p)).catch(() => {})
+      })
     })
 
     // 칸 크기가 바뀌면(창 크기, 대조 막대, AI 패널) '폭 맞춤' 같은 배율을 다시 계산한다.
@@ -729,7 +783,8 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       if (!w || Math.abs(w - lastWidth) < 2) return
       lastWidth = w
       const v = String(viewer.currentScaleValue || '')
-      if (viewer.pagesCount && ['page-width', 'page-fit', 'auto'].includes(v)) viewer.currentScaleValue = v
+      if (['page-width', 'page-fit', 'auto'].includes(v)) applyScale(v)
+      fitCards()
     })
     ro.observe(container)
     bus.on('pagerender', (e: any) => paintTr(e.pageNumber, true))
@@ -742,7 +797,22 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       if (!propsRef.current.overlay || e.cssTransform || e.isDetailView) return
       paintTr(e.pageNumber, false)
     })
-    bus.on('textlayerrendered', (e: any) => paintPage(e.pageNumber))
+    bus.on('textlayerrendered', (e: any) => {
+      // 링크를 붙이고(pdf.js) 문장을 칠하기 전에 여기서 바로: 둘 다 글자 층의 폭을 잰다
+      if (e.source.textLayer) e.source.textLayer.div.lang = textLayerLang(viewerRef.current!.lang)
+      paintPage(e.pageNumber)
+    })
+    // 쪽 밖까지 뻗은 링크 칸은 종이 끝까지만: pdf.js가 글 속 웹 주소에 붙이는 링크가 글자 층의 폭을 따라 종이를 넘어, 옆으로 밀리는 빈자리를 만들었다
+    bus.on('linkannotationsadded', (e: any) =>
+      pageDivOf(e.pageNumber)
+        ?.querySelectorAll<HTMLElement>('.annotationLayer > .linkAnnotation')
+        .forEach((s) => {
+          const left = Math.min(100, parseFloat(s.style.left))
+          if (left + parseFloat(s.style.width) <= 100) return
+          s.style.left = `${left}%`
+          s.style.width = `${100 - left}%`
+        }),
+    )
     // pdf.js는 배율을 바꿀 때 쪽 안의 다른 층을 지운다. 지워지는 즉시 다시 붙여 원문이 깜박이지 않게 한다.
     const mo = new MutationObserver((records) => {
       const seen = new Set<HTMLElement>()
@@ -763,7 +833,8 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
         if (div) mo.observe(div, { childList: true })
       }
     })
-    bus.on('scalechanging', (e: any) => propsRef.current.onScale(e.scale, e.presetValue || String(e.scale)))
+    bus.on('scalechanging', fitCards)
+    bus.on('scalechanging', (e: any) => propsRef.current.onScale(e.scale, fitting.current ? 'page-width' : e.presetValue || String(e.scale)))
     bus.on('updatefindmatchescount', (e: any) => {
       propsRef.current.onFindStatus({ current: e.matchesCount?.current || 0, total: e.matchesCount?.total || 0, state: 'count' })
     })
@@ -829,6 +900,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     const inputEvs = ['wheel', 'pointerdown', 'keydown', 'touchstart', 'touchmove'] as const
     inputEvs.forEach((ev) => container.addEventListener(ev, onInput, { passive: true }))
     const onScroll = () => {
+      fitCards()
       if (raf) return
       raf = requestAnimationFrame(() => {
         raf = 0
@@ -1019,6 +1091,11 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
         propsRef.current.onPlaceMemo?.(Number(pageDiv.dataset.pageNumber), f((ev.clientX - pr.left) / pr.width), f((ev.clientY - pr.top) / pr.height))
         return
       }
+      const link = target.closest<HTMLElement>('.annotationLayer section[data-internal-link]')
+      if (link) {
+        lastInput.current = -1000 // 따라가는 칸(원문 나란히의 왼쪽)에서 눌렀으면, 옮겨 가는 다른 칸을 이 칸 자리로 되돌리지 않게
+        return void goLink(link)
+      }
       const sel = window.getSelection()
       if (sel && !sel.isCollapsed) return
       if (target.closest('a, .annotationLayer section')) return
@@ -1115,7 +1192,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       const box = new DOMRect(pr.left + hit.box[0] * sx, pr.top + hit.box[1] * sy, (hit.box[2] - hit.box[0]) * sx, (hit.box[3] - hit.box[1]) * sy)
       p.onFigure(hit, new DOMRect(ev.clientX - 1, ev.clientY - 10, 2, 20), box)
     }
-    const { pdfRefAt, onLinkOver, onLinkLeave, findLink } = pdfLinks(propsRef, pdfViewer, blockAt)
+    const { pdfRefAt, onLinkOver, onLinkLeave, findLink, goLink } = pdfLinks(propsRef, pdfViewer, blockAt)
     const linkPop = attachLinkPreview(container, findLink, preview)
     eventBus.current?.on('scalechanging', linkPop.close)
     // 질문 카드 답의 근거 칩: AI 패널처럼 근거 문장을 미리 보고, 누르면 그리로
@@ -1172,7 +1249,8 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       const out = d.el.classList.contains('pl-ask') && d.el.classList.contains('folded') ? ASK_OUT_PX : 0
       const left = Math.min(Math.max(0, ev.clientX - d.dx - pr.left), Math.max(0, pr.width - d.el.offsetWidth + out))
       const top = Math.min(Math.max(0, ev.clientY - d.dy - pr.top), Math.max(0, pr.height - d.el.offsetHeight))
-      d.el.style.left = `${(100 * left) / pr.width}%`
+      const x = `${(100 * left) / pr.width}%`
+      d.el.style.left = d.el.classList.contains('pl-ask') && !d.el.classList.contains('folded') ? cardLeft(x) : x
       d.el.style.top = `${(100 * top) / pr.height}%`
       paintMemoLinks(Number(d.page.dataset.pageNumber))
     }
@@ -1355,26 +1433,87 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     return sentenceBox(layerNodes(layer, boxes), n)
   }
 
+  /** 근거 문장의 화면 자리(rects)와 그 쪽(host). 다음 쪽으로 이어진 문장은 쪽마다 하나씩.
+   *  겹쳐 보기면 번역 상자의 짝인 문장, 아니면 원문 글자 층. 못 찾으면 null, 그 쪽을 아직 그리지 않았으면 undefined */
+  function quoteRects(seg: string, quote: string): { host: HTMLElement; rects: DOMRect[] }[] | null | undefined {
+    const p = propsRef.current
+    const blocks = index.current.bySeg.get(seg)
+    if (!blocks) return undefined
+    const pages = [...new Set(blocks.map((b) => b.page))]
+    const byHost = (hosts: (HTMLElement | null)[], rects: DOMRect[][] | null) => {
+      if (!rects) return null
+      const out = hosts.flatMap((host, i) => (host && firstRun(rects[i]) ? [{ host, rects: rects[i] }] : []))
+      return out.length ? out : undefined
+    }
+    if (p.overlay && !p.peek) {
+      // 문장 차례를 세려면 번역 글이 다 있어야 한다. 아직 그리지 않은 쪽의 상자는 화면 밖에 만들어 센다
+      const boxes = pages.flatMap((n) => {
+        let layer = pageDivOf(n)?.querySelector<HTMLElement>(':scope > .pl-tr-layer')
+        if (!layer) engineRef().render((layer = document.createElement('div')), n, scaleOf(n), true, true)
+        return [...layer.querySelectorAll<HTMLElement>(`.pl-tr[data-seg="${seg}"]:not(.reveal) .pl-tr-text`)]
+      })
+      if (boxes.length) return byHost(boxes.map((b) => b.closest<HTMLElement>('.page')), translatedRects(boxes, p.structure?.segments.find((s) => s.id === seg)?.plain || '', quote))
+    }
+    const hosts = pages.map(pageDivOf)
+    const layers = hosts.map((h) => h?.querySelector(':scope > .textLayer'))
+    const nodes = layers.map((layer, i) => {
+      const dims = pageDims(pages[i])
+      return layer && dims ? layerNodes(layer, blocks.filter((b) => b.page === pages[i]).map((b) => [b.bbox[0] / dims.w, b.bbox[1] / dims.h, b.bbox[2] / dims.w, b.bbox[3] / dims.h])) : []
+    })
+    return byHost(hosts, sourceRects(nodes, quote)) || (layers.every((l) => l?.childElementCount) ? null : undefined)
+  }
+  // 스크롤마다 글자 층을 훑지 않게, 한 번 찾은 문장 자리는 쪽 비율로 둔다(배율·보기가 바뀌면 다시 찾는다)
+  const quoteAt = useRef<{ key: string; page: HTMLElement; r: number[] | null } | null>(null)
+  const moves = useRef(0) // 다른 곳으로 옮겨 가면 근거 문장을 따라가던 것(flashQuote)을 그친다
+  /** 근거 문장을 감싼 네모(화면). 못 찾으면 null, 아직 그리지 않았으면 undefined */
+  function quoteBox(seg: string, quote: string) {
+    const p = propsRef.current
+    const key = [seg, quote, p.overlay && !p.peek, p.revealed?.includes(seg), pdfViewer.current?.currentScale].join('|')
+    if (quoteAt.current?.key !== key || !quoteAt.current.page.isConnected) {
+      const q = quoteRects(seg, quote)
+      const page = q ? q[0].host : q === null && pageDivOf(index.current.bySeg.get(seg)![0].page)
+      if (!page) return undefined
+      const h = page.getBoundingClientRect()
+      const b = firstRun(q?.[0].rects || [])
+      quoteAt.current = { key, page, r: b && [(b.left - h.left) / h.width, (b.top - h.top) / h.height, b.width / h.width, b.height / h.height] }
+    }
+    const { page, r } = quoteAt.current
+    const h = page.getBoundingClientRect()
+    return r && new DOMRect(h.left + r[0] * h.width, h.top + r[1] * h.height, r[2] * h.width, r[3] * h.height)
+  }
+
   useImperativeHandle(ref, () => ({
     goToPage(page: number) {
+      moves.current++
       const v = pdfViewer.current
       if (!v || page < 1 || page > v.pagesCount) return
       const div = v.getPageView(page - 1)?.div
       if (div && containerRef.current) containerRef.current.scrollTo({ top: div.offsetTop - 8, behavior: 'auto' })
       else v.currentPageNumber = page
     },
-    targetRect(seg: string, page: number, y: number) {
-      const blocks = (index.current.bySeg.get(seg) || []).filter((b) => b.page === page)
-      const dims = pageDims(page)
-      const div = pdfViewer.current?.getPageView(page - 1)?.div as HTMLElement | undefined
-      if (!blocks.length || !dims || !div) return null
-      const b = blocks.find((x) => x.bbox[1] - 2 <= y + 8 && x.bbox[3] >= y + 8) || blocks[0]
-      const r = div.getBoundingClientRect()
-      const sx = r.width / dims.w
-      const sy = r.height / dims.h
-      return new DOMRect(r.left + b.bbox[0] * sx, r.top + b.bbox[1] * sy, (b.bbox[2] - b.bbox[0]) * sx, (b.bbox[3] - b.bbox[1]) * sy)
+    backSpot(to: BackTo) {
+      const container = containerRef.current
+      /** 쪽 안의 pt 네모들을 화면 자리로 */
+      const onScreen = (page: number, boxes: number[][]) => {
+        const dims = pageDims(page)
+        const r = pageDivOf(page)?.getBoundingClientRect()
+        if (!dims || !r) return []
+        const [sx, sy] = [r.width / dims.w, r.height / dims.h]
+        return boxes.map((b) => new DOMRect(r.left + b[0] * sx, r.top + b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy))
+      }
+      const [spot] = onScreen(to.page, [to.box])
+      if (!container || !spot) return null
+      const quote = to.quote ? quoteBox(to.seg, to.quote) : null
+      const c = container.getBoundingClientRect()
+      return {
+        target: quote || spot,
+        blocks: [to.page - 1, to.page, to.page + 1].flatMap((p) => onScreen(p, (index.current.byPage.get(p) || []).map((b) => b.bbox))),
+        pane: { left: c.left, top: c.top, right: c.left + container.clientWidth, bottom: c.top + container.clientHeight },
+        exact: quote !== undefined,
+      }
     },
     goToSeg(seg: string) {
+      moves.current++
       const v = pdfViewer.current
       const container = containerRef.current
       const blocks = index.current.bySeg.get(seg)
@@ -1394,7 +1533,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       pdfViewer.current?.decreaseScale()
     },
     setScale(v: string) {
-      if (pdfViewer.current) pdfViewer.current.currentScaleValue = v
+      applyScale(v)
     },
     find(query: string, opts = {}) {
       const bus = eventBus.current
@@ -1419,6 +1558,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       eventBus.current?.dispatch('findbarclose', { source: null })
     },
     goToPoint(page: number, y: number, flash?: string, x?: number) {
+      moves.current++
       const v = pdfViewer.current
       const container = containerRef.current
       const dims = pageDims(page)
@@ -1437,6 +1577,7 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       if (flash) flashSegment(flash)
     },
     goToView(page: number, offset: number, x?: number) {
+      moves.current++
       const v = pdfViewer.current
       const container = containerRef.current
       if (!v || !container || page < 1 || page > v.pagesCount) return
@@ -1466,30 +1607,32 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
     preview,
     showCards,
     flashQuote(seg: string, quote: string) {
-      const blocks = index.current.bySeg.get(seg)
-      if (!blocks?.length) return
-      const page = blocks[0].page
-      const src = propsRef.current.structure?.segments.find((s) => s.id === seg)?.plain || ''
+      if (!index.current.bySeg.get(seg)?.length) return
       let tries = 0
+      const from = performance.now()
+      const move = moves.current
+      let top = -1
+      // 멈춘 뒤에도 문장이 화면 밖이면(긴 문단의 아래쪽, 다음 단·다음 쪽) 그 문장으로
+      const follow = () => {
+        const c = containerRef.current
+        if (!c || lastInput.current > from || moves.current !== move) return
+        if (c.scrollTop !== top) {
+          top = c.scrollTop
+          return void setTimeout(follow, 150)
+        }
+        const r = quoteBox(seg, quote)
+        const box = c.getBoundingClientRect()
+        if (r && (r.top < box.top || r.top > box.bottom - 40)) c.scrollTo({ top: Math.max(0, top + r.top - box.top - Math.min(48, c.clientHeight * 0.06)), behavior: 'smooth' })
+      }
       // 옮겨 간 쪽이 그려지기를 기다린다(겹쳐 보기면 번역 상자 층, 아니면 글자 층)
       const go = () => {
-        const div = pageDivOf(page)
-        const layer = div?.querySelector(':scope > .textLayer')
-        const overlay = propsRef.current.overlay
-        if (!div || !(overlay ? div.querySelector(':scope > .pl-tr-layer') : layer?.childElementCount)) {
-          if (tries++ < 30) setTimeout(go, 150)
-          else flashSegment(seg)
-          return
+        const q = quoteRects(seg, quote)
+        if (q === undefined && tries++ < 30) setTimeout(go, 150)
+        else if (!q) flashSegment(seg)
+        else {
+          q.forEach((x) => flashRects(x.host, x.rects))
+          follow()
         }
-        const box = overlay ? div.querySelector(`.pl-tr[data-seg="${seg}"]:not(.reveal) .pl-tr-text`) : null
-        let ok = false
-        if (box) ok = flashTranslatedSentence(box, div, src, quote)
-        else if (layer) {
-          const dims = pageDims(page)
-          const boxes = dims ? blocks.filter((b) => b.page === page).map((b) => [b.bbox[0] / dims.w, b.bbox[1] / dims.h, b.bbox[2] / dims.w, b.bbox[3] / dims.h]) : []
-          ok = flashSourceSentence(layerNodes(layer, boxes), div, quote)
-        }
-        if (!ok) flashSegment(seg)
       }
       setTimeout(go, 300)
     },

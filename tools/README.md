@@ -16,7 +16,7 @@
 | `build.py` | 도구가 함께 쓰는 화면 빌드(`build_static_zip`) |
 | `export_feedback.py` | 피드백 게시판 자료를 내보내기 |
 
-그 밖: `fake_ai.py`(가짜 AI와 막기), `nosync.py`(시험 DB 빠르게), `landing_shots.js`(소개 화면 사진), `feature_shots.mjs`(기능 페이지 사진과 공유 그림 og, 포트는 `PL_URL`).
+그 밖: `fake_ai.py`(가짜 AI와 막기), `nosync.py`(시험 DB 빠르게), `landing_shots.js`(소개 화면 사진), `feature_shots.mjs`(기능 페이지의 영상·사진과 공유 그림 og, 포트는 `PL_URL`), `feature_cam.mjs`(그 촬영 틀: 시간을 멈추고 한 장씩 찍어 ffmpeg로 묶음).
 
 ## 전체 확인 (`dev/check/`)
 

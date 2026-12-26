@@ -16,6 +16,7 @@ SITE = "https://paperlens-ai.com"  # canonical·og:url·hreflang은 어느 주�
 MIN_FAQ = 7  # 첫 화면(/, /en)의 FAQ 수. 질문을 더하면 올린다
 MIN_TEXT = 300  # <main> 안의 글자 수
 MIN_TEXT_OF = {}  # MIN_TEXT보다 적어도 되는 페이지의 최소 글자 수(지금은 없음)
+FEATURES = 34  # 기능 페이지의 기능 수
 
 NAVER = "naver2cebd1bc01e3e9ee9b388fa92ff8005c.html"  # 네이버 소유 확인 파일(frontend/public). 공개 페이지 목록에는 없다
 
@@ -25,6 +26,15 @@ PAGES = [
     for line in LIST.read_text(encoding="utf-8").splitlines()
     if re.match(r"\s*\{ path: '", line)
 ]
+
+
+def features(lang: str) -> list[str]:
+    """i18n의 'ft.items'에 적힌 이름과 설명(기능 페이지 본문에 모두 있어야 한다)"""
+    s = (LIST.parents[1] / f"i18n/{lang}/features.ts").read_text(encoding="utf-8")
+    rows = re.findall(r"^\s*'\d\.\d': \[(.*)\],$", s, re.M)
+    words = [a or b for row in rows for a, b in re.findall(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"", row)]
+    assert len(words) == FEATURES * 2, f"{lang} features.ts에서 읽은 글이 {len(words)}개"
+    return words
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -61,7 +71,7 @@ class Page(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
-        if tag not in ("meta", "link", "img", "br", "input", "hr"):
+        if tag not in ("meta", "link", "img", "br", "input", "hr", "source"):
             self.open.append(tag)
         if "id" in a:
             self.ids.add(a["id"])
@@ -76,7 +86,8 @@ class Page(HTMLParser):
         elif tag == "link" and a.get("rel") == "alternate":
             self.alternate[a.get("hreflang", "")] = a.get("href", "")
         else:
-            self.links += [a[k] for k in ("href", "src") if a.get(k)]
+            self.links += [a[k] for k in ("href", "src", "poster") if a.get(k)]
+            self.links += [c.split()[0] for c in a.get("srcset", "").split(",") if c.strip()]
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
@@ -133,6 +144,11 @@ def check(base: str) -> list[str]:
             if pair:
                 langs["x-default"] = langs["en"]
             need(g.alternate == langs, path, f"hreflang이 {langs}가 아니라 {g.alternate}")
+        for path, p in by_path.items():
+            if path.endswith("/features") and path in pages:
+                missing = [w for w in features(p["lang"]) if w not in pages[path].text]
+                need(not missing, path, f"본문에 없는 기능 글 {len(missing)}개: {missing[:3]}")
+                print(f"{path}: 기능 {FEATURES}개의 이름·설명 {FEATURES * 2 - len(missing)}/{FEATURES * 2}")
         for what, of in (("제목", lambda g: g.title), ("설명", lambda g: g.meta.get("description", ""))):
             seen: dict[str, str] = {}
             for path, g in pages.items():

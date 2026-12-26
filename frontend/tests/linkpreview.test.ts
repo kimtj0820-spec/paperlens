@@ -1,7 +1,7 @@
 // 링크 미리보기(src/reader/linkpreview.ts)의 종류 판별·참고문헌 항목 경계·그림/표 영역 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { areaKind, citeGroup, eqGroup, supGroup, destKind, EQ_PAD, equationBox, figureBox, linesOf, orderLines, padBox, refEntry, textKind, type Line } from '../src/reader/linkpreview.ts'
+import { areaKind, citeGroup, eqGroup, supGroup, destKind, EQ_PAD, equationBox, figureBox, linesOf, linkJump, orderLines, padBox, refEntry, textKind, type Line } from '../src/reader/linkpreview.ts'
 import { figureAt } from '../src/reader/pdf/figmenu.ts'
 import { buildXrefIndex } from '../src/reader/xref.ts'
 import type { Structure } from '../src/shared/types.ts'
@@ -221,6 +221,39 @@ test('대상 자리의 문서 구조로 종류를 정한다(References 제목 �
   assert.equal(areaKind(st, { page: 1, x: 60, y: 98 }), 'table')
   assert.equal(areaKind(st, { page: 1, x: 60, y: 430 }), 'ref')
   assert.equal(areaKind(st, { page: 1, x: 60, y: 300 }), null)
+})
+
+test('PDF 링크를 누르면 옮겨 갈 곳: 번호를 알면 색인 자리, 모르면 도착점 자리', () => {
+  const st = doc(
+    [
+      block('f1', 'figure', [50, 100, 550, 300]),
+      block('c1', 'caption', [50, 310, 550, 330]),
+      block('e1', 'formula', [50, 400, 550, 430]),
+      block('t1', 'text', [50, 440, 550, 500]),
+      block('h1', 'heading', [50, 520, 300, 535]),
+      block('r1', 'reference', [50, 540, 550, 560]),
+      block('r2', 'reference', [50, 560, 550, 580]),
+    ],
+    [
+      seg('c1', 'caption', 'Fig. 1. Mesh.'),
+      seg('e1', 'formula', 'a = b (3)'),
+      seg('t1', 'text', 'Body.'),
+      seg('h1', 'heading', 'References'),
+      seg('r1', 'reference', 'Adams, R., 2019. Title.'),
+      seg('r2', 'reference', 'Kim, S., 2020. Title.'),
+    ],
+  )
+  const go = (name: string, text: string, y: number, page = 1) => {
+    const j = linkJump(st, buildXrefIndex(st), { at: { page, x: 50, y }, name, text })
+    return [j.seg, j.page, j.y]
+  }
+  assert.deepEqual(go('fig1', 'Fig. 1', 310), ['c1', 1, 100]) // 도착점은 캡션이어도 그림 맨 위부터
+  assert.deepEqual(go('fig9001', 'Fig.', 305), ['c1', 1, 100]) // 번호 없이 'Fig.'만 덮은 링크
+  assert.deepEqual(go('fd3', '3)', 390), ['e1', 1, 400])
+  assert.deepEqual(go('fd3', '3)', 90, 2), ['', 2, 90]) // 짐작한 번호는 도착점과 쪽이 다르면 믿지 않는다
+  assert.deepEqual(go('fd3', 'Eq. (3)', 90, 2), ['e1', 1, 400]) // 글자가 말한 번호는 믿는다
+  assert.deepEqual(go('b0010', 'Kim, 2020', 559), ['r2', 1, 559]) // 앞 항목 아래 끝에 걸친 도착점
+  assert.deepEqual(go('aff1', 'a', 436), ['t1', 1, 436])
 })
 
 test('식: 한 수식 블록에 번호가 여럿이면 그 번호 줄 둘레만, 번호를 모르면 대상 자리 아래의 식', () => {

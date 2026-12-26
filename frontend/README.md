@@ -41,7 +41,8 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 | `src/welcome/prerender.tsx` | 페이지 하나를 HTML로(제목·설명·canonical·hreflang·og·본문). 빌드 끝에 `vite.config.ts`의 `publicPages()`가 부른다 |
 | `src/welcome/SiteChrome.tsx` | 공통 머리글·아래 줄. 문구는 `i18n/{ko,en}/site.ts`(`st.`) |
 | `src/welcome/Landing.tsx` | 첫 화면. 제목·설명·문구는 `i18n/{ko,en}/landing.ts`(`lp.`), 모양은 `styles/landing.css` |
-| `src/welcome/Features.tsx` | 기능 페이지(목록과 따라오는 사진 칸). 차례·표시·사진 이름은 `FEATURES`, 글은 `i18n/{ko,en}/features.ts`(`ft.`), 모양은 `styles/features.css`, 사진은 `public/landing/{ko,en}-ft-*.webp`(`tools/dev/feature_shots.mjs`, KAN 샘플만) |
+| `src/welcome/Features.tsx` | 기능 페이지: 묶음 8개 탭(`#g1`~`#g8`)과 큰 기능의 그림·영상. 설치판 표시·파일 이름·탭 차례는 `APP`·`BIG`·`PICKS`, 글은 `i18n/{ko,en}/features.ts`(`ft.`), 모양은 `styles/features.css` |
+| `src/welcome/FeatureMedia.tsx` | 큰 그림 한 칸(첫 사진·영상·재생 단추). 파일은 `public/landing/features/{ko,en}-<이름>[-m].{webp,mp4}`(`-m`은 폭 700 이하). `public/landing/{ko,en}-ft-overlay.webp`는 공유 그림(`feature_shots.mjs og`)에만 쓴다 |
 | `src/welcome/InfoPage.tsx` | 소개·개인정보처리방침·이용약관(한국어만). 제목·설명은 `INFO_META` |
 | `public/naver2cebd1bc01e3e9ee9b388fa92ff8005c.html` | 네이버 서치어드바이저 소유 확인. 고치거나 지우지 않는다(목록·`sitemap.xml`에도 넣지 않는다) |
 | `public/boot.js` | 화면보다 먼저 돈다: 앱 주소면 첫 화면을 숨김, 저장된 밝기, 고른 언어의 짝 주소로 |

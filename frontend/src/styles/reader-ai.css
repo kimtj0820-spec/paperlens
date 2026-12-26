@@ -658,7 +658,13 @@
   background-color: rgb(255 255 0);
   box-shadow: 0 2px 10px rgb(255 255 0);
 }
-/* 참조를 누른 뒤 읽던 자리로 돌아가는 단추(도구 막대 왼쪽 위) */
+/* 참조를 누른 뒤 읽던 자리로 돌아가는 단추: 옮겨 간 곳 옆에 떠 있다(자리는 BackBar.tsx가 transform으로) */
+.back-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20; /* 칸 이름(15) 위, 겹쳐 뜬 목차(28)·아래 막대(40) 아래 */
+}
 /* '읽던 곳으로': 눈에 띄도록 파란 글씨와, 파란 테두리 위를 밝은 줄이 계속 돈다(--xb-angle).
    움직임을 줄이도록 한 PC(윈도우 '애니메이션 효과' 끔)에서는 돌지 않고 파란 테두리로 남는다 */
 @property --xb-angle {

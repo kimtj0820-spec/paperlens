@@ -1,18 +1,14 @@
-/* ---------- 기능 페이지(Features.tsx: /features, /en/features) ---------- */
-.landing:has(.ft-main) { overflow-x: clip; } /* hidden이면 따라오는 칸(sticky)이 안 붙는다 */
-.ft-main { max-width: 1140px; margin: 0 auto; padding: 36px 20px 56px; }
+/* ---------- 기능 페이지(Features.tsx·FeatureMedia.tsx: /features, /en/features) ---------- */
+.landing:has(.ft-main) { overflow-x: clip; } /* hidden이면 머리글(sticky)이 안 붙는다 */
+.ft-main { max-width: 1160px; margin: 0 auto; padding: 0 20px 56px; }
 .ft-main ul { list-style: none; margin: 0; padding: 0; }
-.ft-main [id] { scroll-margin-top: 76px; }
+.ft-main h1, .ft-main h2 { font-family: var(--font-serif); letter-spacing: -0.02em; text-wrap: balance; }
 .ft-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ft-hero { max-width: 820px; }
-.ft-hero h1 { margin: 0 0 10px; font-family: var(--font-serif); font-size: clamp(28px, 4vw, 38px); line-height: 1.25; letter-spacing: -0.025em; font-weight: 700; }
-.ft-lead { margin: 0 0 10px; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
-.ft-main h2 { font-family: var(--font-serif); font-size: 20px; line-height: 1.3; font-weight: 700; }
-.ft-name { font-size: 14px; font-weight: 600; }
-.ft-star .ft-name { font-weight: 700; }
-.ft-desc { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.ft-hero { max-width: 860px; padding: 26px 0 18px; }
+.ft-hero h1 { margin: 0 0 8px; font-size: clamp(27px, 3.4vw, 36px); line-height: 1.25; }
+.ft-lead { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink-2); }
 /* 표시: 체크+'웹'은 파랑 글자, 내려받기+'설치판'은 테두리 상자. 색이 없어도 그림과 상자로 갈린다 */
-.ft-mark { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; flex: none; position: relative; }
+.ft-mark { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; flex: none; }
 .ft-mark svg { font-size: 12px; flex: none; }
 .ft-mark.web { color: var(--navy); }
 .ft-mark.app { color: var(--ink-2); border-color: var(--line-strong); background: var(--surface); }
@@ -20,65 +16,86 @@
 .ft-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0 0; }
 .ft-legend .ft-mark { font-size: 12.5px; height: 24px; }
 .ft-legend .web { padding-left: 0; }
-/* 목차 */
-.ft-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 0; }
-.ft-toc a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink-2); text-decoration: none; font-size: 13.5px; }
-.ft-toc a:hover { color: var(--ink); background: var(--shelf); }
-.ft-toc i { font-style: normal; font-size: 12px; color: var(--ink-2); margin-left: 5px; }
-/* 사진: 모두 8:5. 사진은 어두운 화면에서도 희어서 위에 얹는 색은 고정 */
-.ft-shot { display: block; position: relative; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 10px; border: 1px solid var(--line-strong); background: #fff; }
-.ft-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
-/* 작은 사진은 볼 곳을 키운다: --k 0(그대로)~1(다 키움) */
-.ft-shot:not(.ft-split) img { transform: scale(calc(1 + (var(--z, 1) - 1) * var(--k, 0))); transform-origin: var(--fx, 0) var(--fy, 0); }
-.ft-split img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 50%); }
-.ft-split::after { content: ''; position: absolute; inset: 0 auto 0 50%; width: 2px; margin-left: -1px; background: #0067c0; }
-.ft-shot b { position: absolute; z-index: 1; bottom: 8px; right: calc(50% + 8px); padding: 3px 7px; border-radius: 5px; background: #0067c0; color: #fff; font-size: 11px; line-height: 1.2; font-weight: 600; }
-.ft-shot b + b { right: auto; left: calc(50% + 8px); }
-.ft-photo { display: block; border-radius: 10px; cursor: zoom-in; }
-.ft-photo:hover .ft-shot { border-color: var(--navy); }
-/* 목록과 따라오는 사진 칸. ft-on은 화면을 그린 뒤 붙는다(없으면 줄 아래 사진) */
-.ft-d-cols { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 32px; align-items: start; margin-top: 26px; }
-.ft-d h2 { margin: 0 0 4px; }
-.ft-d section { margin-bottom: 24px; }
-.ft-d .ft-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; border-top: 1px solid var(--line); }
-.ft-d-row { display: flex; flex-direction: column; padding: 7px 10px; color: inherit; text-decoration: none; }
-.ft-d-inline { grid-column: 1 / -1; padding: 2px 10px 12px; --k: 0.5; }
-.ft-d-view { display: none; }
-@media (min-width: 1000px) {
-  .ft-on .ft-d-inline { display: none; }
-  .ft-on .ft-d-view { display: block; position: sticky; top: 76px; }
-  .ft-on .ft-item.ft-now { background: var(--navy-wash); box-shadow: inset 3px 0 0 var(--navy-fill); }
-  .ft-on .ft-mark { margin-right: 8px; }
+/* 탭 막대. 자바스크립트가 없으면 목차 링크 */
+.ft-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ft-tabs a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink-2); text-decoration: none; font-size: 14.5px; font-weight: 500; line-height: 1.2; }
+.ft-tabs a:hover { color: var(--ink); background: var(--shelf); }
+.ft-tabs i { font-style: normal; font-size: 12.5px; margin-left: 6px; }
+.ft-tabs [aria-selected='true'], .ft-tabs [aria-selected='true']:hover { background: #0067c0; border-color: #0067c0; color: #fff; font-weight: 700; }
+/* --ft-tabs는 Features.tsx가 잰 탭 막대 높이: #g3으로 오면 머리글 아래에 탭 막대까지 보인다 */
+.ft-panel { margin-top: 16px; scroll-margin-top: calc(76px + var(--ft-tabs, 40px) + 16px); }
+.ft-main h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; font-weight: 700; }
+/* 사진·영상 칸: 8:5, 좁은 화면은 390:488. 사진은 어두운 화면에서도 희다 */
+.ft-media { position: relative; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--line-strong), 0 18px 40px -28px rgba(0, 0, 0, 0.45); }
+.ft-media img, .ft-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ft-on .ft-media video { opacity: 0; cursor: pointer; }
+.ft-on .ft-media video.ready { opacity: 1; }
+.ft-media:has(video) picture { cursor: pointer; }
+/* 멈춰 있을 때는 크고 파란 '재생', 움직일 때는 같은 자리에 작은 '멈춤'. 사진의 가운데를 가리지 않게 오른쪽 아래에 */
+.ft-play { position: absolute; z-index: 1; right: 16px; bottom: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 54px; padding: 0 24px 0 18px; border: 2px solid #fff; border-radius: 12px; background: #0067c0; color: #fff; font-family: var(--font-ui); font-size: 18px; font-weight: 600; line-height: 1; cursor: pointer; box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.55); }
+.ft-play svg { font-size: 24px; }
+.ft-play:hover { background: #1975c5; }
+.ft-play.on { height: 36px; padding: 0 12px 0 9px; gap: 5px; border: 0; border-radius: 9px; background: rgba(32, 32, 32, 0.78); font-size: 13.5px; box-shadow: none; }
+.ft-play.on svg { font-size: 16px; }
+.ft-play:focus-visible { outline: 3px solid #ffc23d; }
+/* 큰 기능 단추와 작은 목록 */
+.ft-picks { display: grid; gap: 6px; align-content: start; }
+.ft-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; align-content: start; width: 100%; padding: 9px 8px 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font-family: var(--font-ui); text-align: left; }
+button.ft-pick { cursor: pointer; }
+button.ft-pick:hover { background: var(--shelf); }
+.ft-pick strong { font: 700 16px/1.3 var(--font-serif); }
+.ft-pick .ft-desc { grid-row: 2; grid-column: 1 / -1; font-size: 13.5px; line-height: 1.45; }
+.ft-pick[aria-pressed='true'], .ft-pick[aria-pressed='true']:hover { border-color: #0067c0; box-shadow: inset 0 0 0 1px #0067c0; background: var(--navy-wash); }
+.ft-desc { color: var(--ink-2); }
+.ft-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.ft-list strong { font-size: 14.5px; font-weight: 600; }
+.ft-list .ft-desc { grid-row: 2; font-size: 13.5px; line-height: 1.5; }
+.ft-list .ft-mark { grid-row: 1 / span 2; grid-column: 2; }
+.ft-plain .ft-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
+/* 자바스크립트가 없을 때: 큰 그림은 단추 모양의 글 아래에 차례로 */
+.ft-picks noscript .ft-media { max-width: 840px; margin: 8px 0 14px; }
+/* 큰 기능이 있는 묶음: 왼쪽 큰 그림, 오른쪽 단추와 목록 */
+.ft-on .ft-one { display: grid; grid-template: 'stage picks' auto 'stage rest' 1fr / 840px minmax(0, 1fr); gap: 0 26px; align-items: start; }
+.ft-stage { grid-area: stage; }
+.ft-on .ft-picks { grid-area: picks; }
+.ft-on .ft-one > .ft-list { grid-area: rest; margin-top: 8px; }
+.ft-on .ft-one > .ft-list li:first-child { border-top: 0; }
+/* 그리기 전(찍어 둔 HTML): 8묶음이 길게 펼쳐졌다 접히지 않게 첫 묶음과 주소의 묶음만 */
+@media (scripting: enabled) {
+  .ft-main:not(.ft-on) .ft-panel:not(:first-of-type):not(:target), .ft-main:not(.ft-on) .ft-panel h2 { display: none; }
 }
-.ft-d-view .ft-shot { box-shadow: var(--shadow-page); }
-.ft-d-words { display: flex; flex-direction: column; gap: 6px; padding: 24px 28px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
-.ft-d-words strong { font-family: var(--font-serif); font-size: 22px; line-height: 1.3; color: var(--ink); }
-.ft-d-words span { font-size: 15px; color: var(--ink-2); }
-.ft-d-cap { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); }
-.ft-d-cap strong { color: var(--ink); margin-right: 8px; }
-.ft-d-cap .ft-mark { margin-left: 4px; vertical-align: middle; }
 /* 맨 아래 */
-.ft-end { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 24px; margin-top: 48px; padding: 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); }
+.ft-end { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 24px; margin-top: 44px; padding: 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); }
 .ft-end h2, .ft-end p { margin: 0; }
 .ft-end div p { margin-top: 4px; font-size: 14px; color: var(--ink-2); }
 .ft-end-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .ft-fine { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
-/* 사진 크게 보기 */
-.ft-zoom { width: min(1100px, calc(100vw - 32px)); max-width: none; padding: 12px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--ink); }
-.ft-zoom::backdrop { background: rgba(0, 0, 0, 0.55); }
-.ft-zoom form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.ft-zoom p { margin: 0; font-weight: 600; }
 /* 좁은 화면 */
-@media (max-width: 999px) {
-  .ft-d-cols { grid-template-columns: 1fr; }
+@media (max-width: 1159px) {
+  .ft-on .ft-one { grid-template: 'picks' auto 'stage' auto 'rest' auto / minmax(0, 1fr); gap: 14px 0; }
+  .ft-on .ft-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ft-on .ft-picks li, .ft-on .ft-pick { height: 100%; }
+  .ft-on .ft-one > .ft-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 0; }
+  .ft-on .ft-one > .ft-list li:nth-child(2) { border-top: 0; }
+}
+@media (max-width: 1000px) {
+  .ft-plain .ft-list { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 860px) {
-  .ft-main [id] { scroll-margin-top: 104px; }
+  .ft-panel { scroll-margin-top: calc(104px + var(--ft-tabs, 40px) + 16px); }
 }
 @media (max-width: 700px) {
-  .ft-main { padding: 24px 14px 40px; }
-  .ft-toc { display: grid; grid-template-columns: 1fr 1fr; }
-  .ft-toc a { min-height: 38px; justify-content: space-between; }
+  .ft-main { padding: 0 14px 40px; }
+  .ft-hero { padding: 20px 0 16px; }
+  .ft-tabs a { min-height: 40px; padding: 0 11px; font-size: 14px; }
+  .ft-media { aspect-ratio: 390 / 488; }
+  .ft-picks noscript .ft-media { aspect-ratio: 8 / 5; }
+  .ft-play { right: 12px; bottom: 12px; }
+  .ft-on .ft-one { gap: 8px 0; }
+  .ft-on .ft-picks, .ft-on .ft-one > .ft-list, .ft-plain .ft-list { grid-template-columns: minmax(0, 1fr); }
+  .ft-on .ft-picks li, .ft-on .ft-pick { height: auto; }
+  .ft-on .ft-one > .ft-list li:nth-child(2) { border-top: 1px solid var(--line); }
+  .ft-picks li > .ft-media { margin: 8px 0 6px; }
   .ft-end { grid-template-columns: 1fr; padding: 18px; margin-top: 32px; }
 }
 @media (max-width: 480px) {

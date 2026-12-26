@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { ApiError, cropUrl, downloadBlob, get, send, sendForBlob, stream } from '../shared/api'
 import { AiPanel } from './AiPanel'
 import { BackBar } from './BackBar'
+import { targetBox, textSpot, textView, type BackTo } from './backspot'
 import { gone, mountBar, type Bar } from './bar/bottombar'
 import { FindBox } from './bar/FindBox'
 import { OverlayOptions } from './bar/OverlayOptions'
@@ -50,10 +51,11 @@ import { ChatRoom } from '../chats/ChatRoom'
 import { chatModel, paperHash } from '../chats/common'
 import { addFig, readNote, sameFig, type NoteSpot, type SaveState } from './marks/note'
 import { NoteTab, type NoteReveal } from './marks/Notes'
+import { linkJump, type PdfLink } from './linkpreview'
 import { noteSaverOf } from './marks/notesavers'
 import type { PdfHandle } from './pdf/panetypes'
 import { PdfPane } from './pdf/PdfPane'
-import { flashTranslatedSentence } from './citeflash'
+import { flashRects, quoteBlock, translatedRects } from './citeflash'
 import { fixTrLang, syncOutput, t, trLang, useLang, useOutSetting } from '../i18n'
 import { isTyping, keyOf, scAction, scHint, scKey, type ScGroup } from '../shared/shortcuts'
 import { pref, setPref } from '../shared/theme'
@@ -61,7 +63,7 @@ import { tocLabel } from './toc'
 import { isTouch, onTouchSelect } from '../shared/touch'
 import { TranslationPane } from './TranslationPane'
 import type { Citation, FeedbackPrefill, Job, Mark, MarkColor, Message, NoteFig, Paper, PaperNote, Region, Report, Selection,SettingsView, Structure, Summary, Translation, ViewMode } from '../shared/types'
-import { buildXrefIndex, restoreAll, type XrefType } from './xref'
+import { buildXrefIndex, restoreAll, type XrefTarget, type XrefType } from './xref'
 
 /** jump: 처음 열 때 읽던 자리 대신 옮겨 갈 문단(여러 논문 대화의 근거를 눌러 열었을 때).
  *  chat: 오른쪽 AI 패널의 '여러 논문' 탭에 둘 여러 논문 대화(근거나 논문 이름을 눌러 대화에서 왔을 때) */
@@ -118,6 +120,16 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const setView = useCallback((v: ViewMode) => setViewRaw(canTranslate.current ? v : 'pdf'), [])
   // 좁은 화면(휴대폰)에서는 AI 패널이 화면을 덮으므로 진입 시 항상 닫아 둔다
   const [aiOpen, setAiOpen] = useState(() => (window.innerWidth < 700 ? false : pref('pl.aiOpen', window.innerWidth < 900 ? '0' : '1') === '1'))
+  const [aiAway, setAiAway] = useState(false) // 닫혔지만 숨겨 두기만 한 AI 패널(다시 열면 보던 스크롤·쓰던 글 그대로)
+  useEffect(() => {
+    if (aiOpen) setAiAway(false)
+  }, [aiOpen])
+  /** AI 패널이 논문을 덮는 폭(reader-responsive.css)이면 숨겨 옮겨 간 자리가 보이게 */
+  const uncover = useCallback(() => {
+    if (window.innerWidth > 900) return
+    setAiAway(true)
+    setAiOpen(false)
+  }, [])
   const [tourOpen, setTourOpen] = useState(false)
   const [ahaMsg, setAhaMsg] = useState<string | null>(null)
   const [compactSplitToc, setCompactSplitToc] = useState(() => window.innerWidth < 1500)
@@ -154,7 +166,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const [hoverSent, setHoverSent] = useState<{ seg: string; src: string } | null>(null)
   const [activeSeg, setActiveSeg] = useState<string | null>(null)
   const [syncSeg, setSyncSeg] = useState<string | null>(null)
-  const [scrollToSeg, setScrollToSeg] = useState<{ seg: string; nonce: number } | null>(null)
+  const [scrollToSeg, setScrollToSeg] = useState<{ seg: string; nonce: number; at?: number } | null>(null)
 
   const [selTool, setSelTool] = useState<{ sel: Selection; anchor: DOMRect } | null>(null)
   /** 고른 글의 '질문하기': AI 패널 대신 그 자리에 뜨는 질문 상자 */
@@ -366,24 +378,41 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     return { total: segs.length, done: segs.filter((s) => trView[s.id] && !trView[s.id].stale).length, kept: segs.filter((s) => kept.has(s.id)).length }
   }, [structure, trView, revealed])
   // 참조를 누르기 전 읽던 자리(여러 번 누르면 차례로 쌓인다)
-  const [backStack, setBackStack] = useState<{ page: number; offset: number; x?: number; seg: string | null; label: number; covered?: number[] }[]>([])
+  // to: 옮겨 간 곳('읽던 곳으로'가 그 옆에 뜬다), tr: 번역 칸의 자리
+  const [backStack, setBackStack] = useState<{ page: number; offset: number; x?: number; seg: string | null; label: number; tr?: { seg: string; at: number }; covered?: number[]; to: BackTo }[]>([])
   const backTimer = useRef<any>(null)
   const viewXRef = useRef<number | undefined>(undefined) // 원문 칸의 가로 스크롤 비율
+  const lastCol = useRef<'pdf' | 'text'>('pdf') // 대조에서 마지막으로 움직인 칸
   /** 옮겨 가기 전 자리를 쌓는다(3분 뒤 '읽던 곳으로'를 거둔다) */
   const pushBack = useCallback((e: (typeof backStack)[number]) => {
     setBackStack((st) => [...st.slice(-9), e])
     clearTimeout(backTimer.current)
     backTimer.current = setTimeout(() => setBackStack([]), 180000)
   }, [])
-  /** 그 자리로 옮겨 가고 '읽던 곳으로'를 위 띠(제목 옆)에 띄운다(참조·요약 근거). quote가 있으면 그 문장을, 없으면 문단을 잠깐 칠한다 */
-  const jumpTo = useCallback(
-    (t: { seg: string; page: number; y: number; x?: number; view?: string }, fromSeg: string | null, from?: 'pdf' | 'text', quote?: string, covered?: number[]) => {
+  /** 지금 읽는 자리(돌아올 곳): 보이는 칸마다 그 칸의 자리. label은 읽던 쪽(누른 문단, 없으면 마지막으로 움직인 칸) */
+  const readingAt = useCallback(
+    (fromSeg: string | null) => {
       const v = viewRef.current
       const pos = posRef.current
       // 원문 칸이 보이면 그 칸의 지금 자리를 그대로 기억한다(저장된 위치는 조금 늦을 수 있음)
       const cur = v !== 'text' ? pdfRef.current?.getView() : null
-      const fromPage = (fromSeg && segLookup(fromSeg)?.page) || cur?.page || pos?.page || t.page
-      pushBack({ page: cur?.page || pos?.page || fromPage, offset: cur ? cur.offset : (pos?.offset ?? 0), x: cur ? cur.x : viewXRef.current, seg: fromSeg || pos?.seg || null, label: fromPage, covered })
+      const col = v === 'split' || v === 'text' ? bodyRef.current?.querySelector<HTMLElement>('.tp-scroll') : null
+      const tr = (col && textView(col)) || undefined
+      const seg = fromSeg || (tr && (!cur || lastCol.current === 'text') ? tr.seg : null)
+      const pages = (seg && structure?.blocks.filter((b) => b.seg === seg).map((b) => b.page)) || []
+      // 여러 쪽에 걸친 문단이면 그중 지금 보는 쪽
+      const label = pages.length && !(cur && cur.page >= Math.min(...pages) && cur.page <= Math.max(...pages)) ? pages[0] : cur?.page || pos?.page || 1
+      const top = !cur && structure && seg ? segPoint(structure, seg) : null // 번역만 보다가 보기를 바꾼 뒤 돌아가면 원문 칸은 이 문단으로
+      return { page: cur?.page || top?.page || label, offset: cur?.offset ?? top?.y ?? 0, x: cur ? cur.x : viewXRef.current, seg: seg || pos?.seg || null, label, tr }
+    },
+    [structure],
+  )
+  /** 그 자리로 옮겨 가고 그 옆에 '읽던 곳으로'를 띄운다(참조·요약 근거). quote가 있으면 그 문장을, 없으면 문단을 잠깐 칠한다.
+   *  from: 누른 칸(대조에서 단추가 뜰 칸. 패널·노트에서 누른 것은 원문 칸) */
+  const jumpTo = useCallback(
+    (t: XrefTarget & { fig?: boolean }, fromSeg: string | null, from?: 'pdf' | 'text', quote?: string, covered?: number[]) => {
+      const v = viewRef.current
+      pushBack({ ...readingAt(fromSeg), covered, to: { seg: t.seg, view: t.view, page: t.page, box: targetBox(structure, t), pane: from || 'pdf', quote } })
       setActiveSeg(t.seg)
       if (v !== 'text') {
         pdfRef.current?.goToPoint(t.page, t.y, quote ? undefined : t.seg, t.x)
@@ -397,11 +426,11 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           setTimeout(() => {
             const el = bodyRef.current?.querySelector(`.col-text .tp-seg[data-seg="${t.seg}"]`) as HTMLElement | null
             const ko = el?.querySelector('.tp-ko')
-            if (el && ko) flashTranslatedSentence(ko, el, segLookup(t.seg)?.text || '', quote)
+            if (el && ko) flashRects(el, translatedRects([ko], segLookup(t.seg)?.text || '', quote)?.[0] || null)
           }, 700)
       }
     },
-    [segLookup, pushBack],
+    [structure, segLookup, pushBack, readingAt],
   )
   /** 빠른 안내 2단계: 가리킬 초록(없으면 서론) 문장이 화면 밖이면 그리로 옮기고 '읽던 곳으로'를 띄운다 */
   const revealForTour = useCallback(
@@ -409,31 +438,42 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       if (id !== 'select' || !structure || viewRef.current === 'text') return
       const c = tourCandidates(structure.segments)[0]
       const pdf = pdfRef.current
-      const cur = pdf?.getView()
-      if (c && pdf && cur && pdf.tourReveal(c)) pushBack({ page: cur.page, offset: cur.offset, x: cur.x, seg: posRef.current?.seg || null, label: cur.page })
+      const from = readingAt(null)
+      const b = c && structure.blocks.find((x) => x.seg === c.seg)
+      if (!b || !pdf?.tourReveal(c)) return
+      pushBack({ ...from, to: { seg: c.seg, page: b.page, box: b.bbox, pane: 'pdf' } })
     },
-    [structure, pushBack],
+    [structure, pushBack, readingAt],
   )
   const onXref = useCallback(
     (type: XrefType, key: string, fromSeg: string | null, from?: 'pdf' | 'text') => {
       const t = xrefIndex?.get(type, key)
-      if (t) jumpTo(t, fromSeg, from)
+      if (t) jumpTo({ ...t, fig: type === 'fig' || type === 'table' }, fromSeg, from)
     },
     [xrefIndex, jumpTo],
   )
+  const onLink = (link: PdfLink, fromSeg: string | null) => structure && jumpTo(linkJump(structure, xrefIndex, link), fromSeg, 'pdf')
   const goBack = () => {
     const e = backStack[backStack.length - 1]
     if (!e) return
     const v = viewRef.current
     if (v !== 'text') pdfRef.current?.goToView(e.page, e.offset, e.x)
     if (e.covered) pdfRef.current?.showCards(e.covered)
-    if ((v === 'split' || v === 'text') && e.seg) setScrollToSeg({ seg: e.seg, nonce: Date.now() })
+    const text = e.tr || (e.seg ? { seg: e.seg } : null)
+    if ((v === 'split' || v === 'text') && text) setScrollToSeg({ ...text, nonce: Date.now() })
     if (e.seg) setActiveSeg(e.seg)
     setBackStack(backStack.slice(0, -1))
     clearTimeout(backTimer.current)
     if (backStack.length > 1) backTimer.current = setTimeout(() => setBackStack([]), 180000)
   }
   useEffect(() => () => clearTimeout(backTimer.current), [])
+  /** '읽던 곳으로'가 뜰 칸(번역만 보는 화면은 번역 칸, 대조는 누른 칸, 나머지는 원문 칸)에서 옮겨 간 곳을 잰다 */
+  const locateBack = () => {
+    const { to } = backStack[backStack.length - 1]
+    if (view !== 'text' && !(view === 'split' && to.pane === 'text')) return pdfRef.current?.backSpot(to) || null
+    const col = bodyRef.current?.querySelector<HTMLElement>('.tp-scroll')
+    return col ? textSpot(col, to, segLookup(to.seg)?.text || '') : null
+  }
 
   // ----- 위치 저장 -----
   const savePos = useMemo(() => {
@@ -560,14 +600,15 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     },
     [],
   )
-  /** 요약·답의 근거 칩: 그 문단 첫 줄로 옮겨 가고 근거 문장(quote)을 잠깐 칠한다. covered: 그 근거를 가려 잠깐 줄인 질문 카드 */
+  /** 요약·답의 근거 칩: 그 문단 첫 줄로(여러 쪽에 걸친 문단이면 근거 문장이 든 쪽으로) 옮겨 가고 근거 문장(quote)을 잠깐 칠한다. covered: 그 근거를 가려 잠깐 줄인 질문 카드 */
   const onCite = useCallback(
     (seg: string, quote?: string, covered?: number[]) => {
-      const b = structure?.blocks.find((x) => x.seg === seg)
+      const own = structure?.blocks.filter((x) => x.seg === seg)
+      const b = own?.length && quoteBlock(own, segLookup(seg)?.text || '', quote || '')
       if (b) jumpTo({ seg, page: b.page, y: b.bbox[1], x: b.bbox[0] }, null, undefined, quote, covered)
       else goToSeg(seg)
     },
-    [structure, jumpTo, goToSeg],
+    [structure, segLookup, jumpTo, goToSeg],
   )
 
   // 여러 논문 대화의 근거를 눌러 열었으면 PDF가 준비된 뒤 그 문단으로 옮겨 가 잠깐 표시한다(읽던 자리 복원보다 나중에).
@@ -597,10 +638,18 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   /** 대화 속 이 논문의 근거: 화면을 바꾸지 않고 그 문단으로(패널이 논문을 덮는 좁은 화면은 패널을 닫는다. 다시 열면 보던 답으로) */
   const citeHere = useCallback(
     (seg: string) => {
-      if (window.innerWidth < 900) setAiOpen(false)
+      uncover()
       goToSeg(seg)
     },
-    [goToSeg],
+    [goToSeg, uncover],
+  )
+  /** AI 패널(요약·질문)의 근거. 질문 카드 안의 근거는 패널을 건드리지 않는다 */
+  const citeFromPanel = useCallback(
+    (seg: string, quote?: string) => {
+      uncover()
+      onCite(seg, quote)
+    },
+    [onCite, uncover],
   )
 
   // ----- 형광펜·포스트잇 메모·노트 -----
@@ -657,14 +706,14 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     setRegionTool(null)
     setMemoMode(false)
     setRegionMode(true)
-    if (window.innerWidth < 900) setAiOpen(false)
+    uncover()
   }
   useEffect(() => {
     if (!regionMode) setNoteDraw(null)
   }, [regionMode])
   /** 노트의 그림·표에서 논문의 그 자리로('읽던 곳으로'가 뜬다) */
   const jumpToFigure = (f: NoteFig) => {
-    if (window.innerWidth < 900) setAiOpen(false)
+    uncover()
     if (!structure) return pdfRef.current?.goToPage(f.page)
     const t = figureTarget(structure, f)
     if (t.seg || viewRef.current !== 'text') return jumpTo(t, null)
@@ -895,7 +944,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     setRegionTool(null)
     setMarkTool(null)
     setMemoMode(true)
-    if (window.innerWidth < 900) setAiOpen(false)
+    uncover()
   }
   // 형광펜을 눌러 띄운 막대는 다른 곳을 누르거나 스크롤하면 닫는다
   useEffect(() => {
@@ -1420,7 +1469,6 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           ) : null}
           <span>{paper.title}</span>
         </div>
-        {backStack.length ? <BackBar backStack={backStack} goBack={goBack} setBackStack={setBackStack} /> : null}
         <span className="r3-grow" />
         {/* PDF로 저장을 누른 뒤의 진행·받기(옵션 막대를 닫아도 보이게) */}
         {pdfReady ? (
@@ -1587,6 +1635,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
                   setSelTool(null)
                   setRegionTool({ region, anchor })
                 }}
+                onLink={onLink}
                 onFigure={onFigure}
                 onClickSeg={(seg) => setActiveSeg(seg)}
                 onView={(v) => {
@@ -1618,6 +1667,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               translations={trView}
               xrefs={xrefIndex}
               onXref={onXref}
+              onLink={onLink}
               overlayFont={font as 'sans' | 'serif'}
               peek={peek}
               revealed={revealed}
@@ -1649,6 +1699,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               onView={(v) => {
                 setPage(v.page)
                 viewXRef.current = v.x
+                if (v.topSeg !== posRef.current?.seg) lastCol.current = 'pdf'
                 if (v.topSeg) setSyncSeg(v.topSeg)
                 savePos({ page: v.page, offset: v.offset, scale: v.scale, seg: v.topSeg })
                 if (dualRef.current) origRef.current?.syncTo(v.page, v.offset, v.x)
@@ -1666,7 +1717,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           </div>
         </section>
         {view === 'split' ? <div className="splitter" onMouseDown={startDrag} role="separator" aria-orientation="vertical" /> : null}
-        <section className="col-text">
+        <section className="col-text" onScrollCapture={() => (lastCol.current = 'text')}>
           {structure ? (
             <TranslationPane
               pid={pid}
@@ -1723,8 +1774,8 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
             <div className="empty pad">{paper.status === 'error' ? t('rd.textViewFailed') : t('rd.textViewWaiting')}</div>
           )}
         </section>
-        {aiOpen ? (
-          <aside className="col-ai">
+        {aiOpen || aiAway ? (
+          <aside className={'col-ai' + (aiOpen ? '' : ' away')}>
             <div
               className="ai-resizer"
               role="separator"
@@ -1777,10 +1828,13 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
                     }
               }
               reports={reports}
-              onGoPage={(n) => pdfRef.current?.goToPage(n)}
+              onGoPage={(n) => {
+                uncover()
+                pdfRef.current?.goToPage(n)
+              }}
               onDeleteReport={deleteReport}
               onReportPage={(n, note) => addReport({ page: n, bbox: [0, 0, 1, 1] }, note)}
-              onCite={onCite}
+              onCite={citeFromPanel}
               onOpenSettings={onOpenSettings}
               inputRef={chatInputRef}
               segLookup={segLookup}
@@ -1830,6 +1884,8 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
             />
           </aside>
         ) : null}
+
+        {backStack.length ? <BackBar backStack={backStack} goBack={goBack} setBackStack={setBackStack} locate={locateBack} /> : null}
 
         {/* 아래 막대: 목차 | 쪽 확대 | 보기 방식 | 검색 영역 메모 | AI 패널 · 늘 보이기 · ⋯ (좁으면 BAR_STEPS 차례로 접는다) */}
         <div className="r3-dock" ref={dockRef}>

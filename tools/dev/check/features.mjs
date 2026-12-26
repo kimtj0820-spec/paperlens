@@ -71,7 +71,8 @@ const pickLine = async (p, n = 0) => {
     const box = document.querySelector('.pane-main .pdf-container').getBoundingClientRect()
     const s = [...document.querySelectorAll('.pane-main .textLayer span')].map((e) => e.getBoundingClientRect())
     const q = s.filter((q) => q.width > 180 && q.height < 30 && q.top > box.top + 120 && q.bottom < box.bottom - 200)[n * 3]
-    return q && { x: q.x, y: q.y + q.height / 2, w: q.width }
+    // 정수 자리로: 소수점 자리에서 누르면 엣지가 글 고르기를 시작하지 않는 곳이 있다
+    return q && { x: Math.round(q.x), y: Math.round(q.y + q.height / 2), w: Math.round(q.width) }
   }, n)
   must(r, '고를 줄이 없음')
   await p.mouse.move(r.x + 3, r.y)

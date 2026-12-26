@@ -1,5 +1,5 @@
 // 화면 글자(한국어): 기능 페이지(Features.tsx, /features). 열쇠 앞머리 'ft.'
-// 'ft.items'의 이름·한 줄 설명은 docs/private/web-features-list.md의 승인된 글 그대로다(번호가 같다). 표시와 사진은 Features.tsx의 FEATURES.
+// 'ft.items'의 이름·한 줄 설명은 docs/private/web-features-list.md의 승인된 글 그대로다(번호가 같다). 표시와 사진은 Features.tsx의 APP·BIG.
 // 체험판에서 되는지는 서버의 허용 목록(paperlens/demo.py의 ALLOW)이 정한다
 export const koFeatures = {
   'ft.docTitle': 'PaperLens 기능 — 논문 번역·요약·질문·정리',
@@ -13,10 +13,8 @@ export const koFeatures = {
   'ft.appShort': '설치판',
   'ft.count': (n: number) => `${n}개`,
   'ft.toc': '기능 목차',
-  'ft.orig': '원문',
-  'ft.translated': '번역',
-  'ft.zoom': '사진 크게 보기',
-  'ft.close': '닫기',
+  'ft.play': '재생',
+  'ft.pause': '멈춤',
   'ft.endTitle': '바로 써 보기',
   'ft.end': '설치 없이 샘플 논문부터 열어 볼 수 있어요.',
   'ft.try': '웹에서 체험하기',
@@ -27,7 +25,7 @@ export const koFeatures = {
     '1.1': ['네 가지 보기', '원문·겹쳐 보기·대조·번역을 바로 바꿔 읽어요'],
     '1.2': ['원문 나란히', '왼쪽 원문, 오른쪽 번역이 함께 스크롤돼요'],
     '1.3': ['참조 눌러 이동', '그림·표·식·참고문헌을 눌러 보고 돌아와요'],
-    '1.4': ['링크 미리보기', '마우스를 올리면 그림·표·식이 바로 보여요'],
+    '1.4': ['링크 미리보기', '마우스를 올리면 그림·표·식·참고문헌이 바로 보여요'],
     '1.5': ['검색·목차·단축키', '낱말 검색, 목차, 단축키, 어두운 화면이 있어요'],
     '2.1': ['겹쳐 보기 번역', 'PDF 모양 그대로, 글 자리에 번역을 보여 줘요'],
     '2.2': ['전체 번역', '한 번 누르면 전체 번역, 멈췄다 이어서 해요'],

@@ -69,4 +69,9 @@ test('답을 쓰는 중 끝에 덜 온 근거 표시는 감춘다', () => {
   assert.equal(hidePartialMarker('문장이다 [[P1:s'), '문장이다 ')
   assert.equal(hidePartialMarker('문장이다 [[P1:s3]'), '문장이다 ')
   assert.equal(hidePartialMarker('문장이다 [[P1:s3]]'), '문장이다 [[P1:s3]]')
+  // 옮긴 글 안에 ']'와 따옴표가 있어도 다 올 때까지 감추고, 다 온 표시는 둔다
+  const whole = '문장이다 [[s152:"a “method” [53] was, [1]",s30:"gradients"]]'
+  for (let i = '문장이다 [['.length; i < whole.length; i++) assert.equal(hidePartialMarker(whole.slice(0, i)), '문장이다 ', whole.slice(0, i))
+  assert.equal(hidePartialMarker(whole), whole)
+  assert.equal(hidePartialMarker(whole + ' 다음 글'), whole + ' 다음 글')
 })

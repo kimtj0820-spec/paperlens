@@ -1,6 +1,6 @@
 // 원문 칸의 링크·참조·인용 묶음 찾기: 누른 자리의 참조, 미리보기를 띄울 링크, 같은 묶음 함께 칠하기
-import type { PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
-import { citeGroup, eqGroup, groupTarget, linkTarget, supGroup, xrefAt, xrefGroup, xrefTarget, type HoverLink } from '../linkpreview'
+import { PDFLinkService, type PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
+import { citeGroup, destPoint, eqGroup, groupTarget, linkTarget, supGroup, xrefAt, xrefGroup, xrefTarget, type HoverLink } from '../linkpreview'
 import { linkParts, plainOf, supCite, type RefPart, type XrefType } from '../xref'
 import type { Block } from '../../shared/types'
 import { caretAt, pageOf } from './pagedom'
@@ -93,6 +93,24 @@ export function pdfLinks(propsRef: React.RefObject<Props>, pdfViewer: React.RefO
   const onLinkOver = (ev: MouseEvent) => markGroup((ev.target as Element).closest?.('.annotationLayer section[data-internal-link]') || null)
   const onLinkLeave = () => markGroup(null)
 
+  /** PDF 링크 칸(section)의 주석: 대상(dest)과 링크 위 글자(overlaidText) */
+  const annOf = async (sec: HTMLElement) => {
+    const page = await pdfViewer.current?.pdfDocument?.getPage(Number(pageOf(sec)!.dataset.pageNumber))
+    return (await page?.getAnnotations())?.find((a: any) => a.id === sec.dataset.annotationId)
+  }
+  /** 논문 안 PDF 링크를 눌렀다(Enter로 열어도): 도착점을 풀어 onLink로. pdf.js의 이동은 PdfPane이 막아 두었다 */
+  const goLink = async (sec: HTMLElement) => {
+    const r = sec.getBoundingClientRect()
+    const from = blockAt(pageOf(sec)!, r.left + r.width / 2, r.top + r.height / 2)?.seg || null
+    const ann = await annOf(sec)
+    const v = pdfViewer.current
+    if (!ann?.dest || !v) return // '다음 쪽' 같은 동작 링크는 pdf.js가 한다
+    const st = propsRef.current.structure
+    const at = st && (await destPoint(v.pdfDocument, st, ann.dest))
+    if (at) propsRef.current.onLink?.({ at, name: typeof ann.dest === 'string' ? ann.dest : '', text: ann.overlaidText || '' }, from)
+    else PDFLinkService.prototype.goToDestination.call(v.linkService, ann.dest) // 아직 분석하지 않은 논문
+  }
+
   // 링크 미리보기: PDF 링크, 번역 상자 속 참조, 링크 없는 PDF의 'Fig. 2'·'[3]' 글자(누르면 이동하는 것과 같은 것들).
   // 참고문헌 번호가 대괄호 묶음 안에 있으면 묶음 전체를 한 링크로 본다
   const findLink = (ev: MouseEvent): HoverLink | null => {
@@ -113,7 +131,7 @@ export function pdfLinks(propsRef: React.RefObject<Props>, pdfViewer: React.RefO
         target: async () => {
           const pdf = pdfViewer.current?.pdfDocument
           const st = propsRef.current.structure
-          const ann = pdf && st ? (await (await pdf.getPage(page)).getAnnotations()).find((a: any) => a.id === id) : null
+          const ann = st ? await annOf(sec) : null
           const t = ann?.dest ? await linkTarget(pdf, st!, propsRef.current.xrefs, ann.dest, ann.overlaidText || '') : null
           return t?.type === 'ref' && grp ? { ...t, nums: grp.nums } : t
         },
@@ -147,5 +165,5 @@ export function pdfLinks(propsRef: React.RefObject<Props>, pdfViewer: React.RefO
       go: () => propsRef.current.onXref?.(type, key, seg, 'pdf'),
     }
   }
-  return { pdfRefAt, onLinkOver, onLinkLeave, findLink }
+  return { pdfRefAt, onLinkOver, onLinkLeave, findLink, goLink }
 }

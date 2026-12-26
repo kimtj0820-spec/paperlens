@@ -21,6 +21,7 @@ import urllib.request
 from collections import Counter
 from typing import Callable, Optional
 
+from .. import segmarks
 from ..i18n import msg as _msg
 
 MAX_PAPERS = 30  # 한 대화에 넣을 수 있는 논문 수
@@ -94,8 +95,6 @@ def make_title(titles: list[str], folder: str = "") -> str:
 # AI에 보낼 논문 자료
 # ---------------------------------------------------------------------------
 
-_SEG_ITEM = r's\d+(?:\s*[:：]\s*["“”][^"“”\]\n]*["“”])?'  # 요약의 근거는 's12:"옮긴 글"'일 수 있다
-_SEG_MARK_RE = re.compile(r"\[\[\s*(" + _SEG_ITEM + r"(?:\s*[,，、;]\s*" + _SEG_ITEM + r")*)\s*\]\]")
 _API_CITE_RE = re.compile(r"\[\[c:\d+\]\]")
 # 절 제목으로 본 중요도(넘칠 때 이 차례로 남긴다). 기본은 1
 _SECTION_SCORE = [
@@ -118,7 +117,7 @@ def summary_for_prompt(summary: Optional[dict]) -> str:
     """저장된 요약: 근거 표시 [[s12,s15]]는 그 논문의 문단 번호 [s12, s15]로(AI가 근거로 쓸 수 있다)"""
     md = (summary or {}).get("markdown") or ""
     md = _API_CITE_RE.sub("", md)
-    return _SEG_MARK_RE.sub(lambda m: "[" + ", ".join(re.findall(r"(?<![\w\"“”])s\d+(?=\s*(?:[:：,，、;]|$))", m.group(1))) + "]", md).strip()
+    return segmarks.MARK_RE.sub(lambda m: "[" + ", ".join(s for s, _ in segmarks.items(m.group(1))) + "]", md).strip()
 
 
 def paper_material(n: int, paper: dict, structure: dict, summary: Optional[dict], rich_to_llm: Callable[[str], str]) -> dict:

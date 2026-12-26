@@ -250,8 +250,8 @@ kbd {
 /* 질문 표시: 글을 골라 한 질문(메모처럼 옮기고 접는다). 펼치면 링크 미리보기 창(.pl-link-pop)과 같은 모양으로
    그 자리의 내 질문(말풍선)과 AI 답을 대화로 보인다. 머리줄·본문은 .pl-link-pop-head·.pl-link-pop-body를 그대로 쓴다 */
 .pl-memo-layer .pl-memo.pl-ask {
-  /* 잠깐 열어 읽고 닫는 카드라 크게(쪽보다 넓지는 않게) */
-  --memo-w: min(640px, 100%);
+  /* 잠깐 열어 읽고 닫는 카드라 크게(쪽보다, 쪽에서 칸에 보이는 구간보다 넓지는 않게: PdfPane.fitCards) */
+  --memo-w: min(640px, 100%, calc(var(--see-r, 100%) - var(--see-l, 0px)));
   --memo-bg: #eee9ff;
   display: flex;
   flex-direction: column;

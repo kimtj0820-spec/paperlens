@@ -9,7 +9,7 @@ import { pref } from '../shared/theme.ts'
 import type { Block, Structure } from '../shared/types'
 import { t as tt } from '../i18n' // t는 이 파일에서 지역 변수 이름으로 쓴다
 // 값을 가져오는 곳은 확장자까지 쓴다(node --test가 이 파일을 바로 읽는다)
-import { captionSide, keyOf, LABEL_START, plainOf, splitRefs, type XrefIndex, type XrefType } from './xref.ts'
+import { captionSide, keyOf, LABEL_START, plainOf, splitRefs, type XrefIndex, type XrefTarget, type XrefType } from './xref.ts'
 
 /** 링크 위에 이만큼 머물면 미리보기를 띄운다 */
 export const HOVER_DELAY_MS = 1000
@@ -79,13 +79,18 @@ export const capLabel = (st: Structure, seg: string): { type: 'fig' | 'table'; k
 const REF_KINDS = new Set(['reference', 'text', 'list', 'footnote'])
 const REF_HEADING = /^(?:[\dIVX]+\.?\s*)?(references?|bibliography|literature cited|works cited|참\s*고\s*문\s*헌)\b/i
 
+/** 그 자리를 덮거나 바로 아래(reach pt 안)에 있는 블록 */
+function blockNear(st: Structure, at: Point, reach: number, segOnly = false): Block | undefined {
+  const below = (b: Block) => Math.max(0, b.bbox[1] - at.y)
+  return st.blocks
+    .filter((b) => b.page === at.page && (b.seg || !segOnly) && b.bbox[3] >= at.y - 2 && b.bbox[1] <= at.y + reach && (at.x == null || (at.x >= b.bbox[0] - 20 && at.x <= b.bbox[2])))
+    .sort((a, c) => below(a) - below(c))[0]
+}
+
 /** (3) 대상 자리의 문서 구조: 그 자리를 덮거나 바로 아래(30pt 안)에 있는 블록이 캡션·그림·표·수식·참고문헌인가.
  *  참고문헌이 '목록'·'본문'·'각주'로 잡힌 논문도 있어 'References' 제목 뒤의 글이면 참고문헌으로 본다 */
 export function areaKind(st: Structure, at: Point): XrefType | null {
-  const below = (b: Block) => Math.max(0, b.bbox[1] - at.y)
-  const b = st.blocks
-    .filter((b) => b.page === at.page && b.bbox[3] >= at.y - 2 && b.bbox[1] <= at.y + 30 && (at.x == null || (at.x >= b.bbox[0] - 20 && at.x <= b.bbox[2])))
-    .sort((a, c) => below(a) - below(c))[0]
+  const b = blockNear(st, at, 30)
   if (!b) return null
   if (b.kind === 'reference') return 'ref'
   if (b.kind === 'formula') return 'eq'
@@ -780,13 +785,40 @@ async function pageOfDest(pdf: any, d: any[]): Promise<number> {
   return (await pdf.getPageIndex(d[0]).catch(() => -1)) + 1
 }
 
-/** PDF 링크(대상 dest, 링크 위 글자 text)가 미리 볼 수 있는 대상이면 그 대상. 판별은 이름 접두어 → 링크 글자 → 대상 자리 순서 */
-export async function linkTarget(pdf: any, st: Structure, xrefs: XrefIndex | null | undefined, dest: any, text: string): Promise<PreviewTarget | null> {
+/** PDF 링크의 대상 dest(이름이나 대상 배열)가 가리키는 자리 */
+export async function destPoint(pdf: any, st: Structure, dest: any): Promise<Point | null> {
   const d = typeof dest === 'string' ? await pdf.getDestination(dest).catch(() => null) : dest
   if (!Array.isArray(d)) return null
   const n = await pageOfDest(pdf, d)
-  if (n < 1 || n > pdf.numPages) return null
-  const at = toPoint(await pdf.getPage(n), st, d)
+  return n < 1 || n > pdf.numPages ? null : toPoint(await pdf.getPage(n), st, d)
+}
+
+/** 누른 PDF 링크: 도착점 자리, 대상 이름(없으면 ''), 링크 위 글자 */
+export type PdfLink = { at: Point; name: string; text: string }
+
+/** PDF 링크를 누르면 옮겨 갈 곳. 번호를 알면 앱이 만든 참조와 같은 자리(색인), 모르면 도착점 자리.
+ *  글자가 'Table 3'처럼 스스로 말한 번호가 아니면(이름·자리로 짐작) 색인의 쪽이 도착점과 같을 때만 믿는다 */
+export function linkJump(st: Structure, xrefs: XrefIndex | null | undefined, { at, name, text }: PdfLink): XrefTarget & { fig: boolean } {
+  const byText = textKind(text)
+  const type = destKind(name) || byText?.type || areaKind(st, at)
+  const fig = type === 'fig' || type === 'table'
+  const said = byText?.type === type ? byText?.key : undefined
+  const num = said ?? /(?:[A-Z]\.)?\d+(?:\.\d+)*[a-z]?|\b[IVX]+\b/.exec(text)?.[0] // '1]', 'ig. 11', '(2) and (3)'의 첫 번호
+  const key = type && num ? keyOf(type, num) : undefined
+  // 'Fig.'만 덮은 링크는 도착점에서 가장 가까운 캡션으로
+  const cap = type === 'fig' || type === 'table' ? captionNear(st, at.page, at.y, type, key) || captionNear(st, at.page, at.y, type) : null
+  for (const k of [key, cap ? capLabel(st, cap)!.key : undefined]) {
+    const t = type && k ? xrefs?.get(type, k) : null
+    if (t && (t.page === at.page || k === said)) return { ...t, fig }
+  }
+  const p = { ...at, y: at.y + 4 } // 바로 위 문단의 아래 끝에 걸친 도착점은 아래 문단으로
+  const b = st.blocks.find((b) => b.seg && b.seg === cap) || blockNear(st, p, Infinity, true) || blockNear(st, { ...p, x: null }, Infinity, true)
+  return { seg: b?.seg || '', page: at.page, y: Math.min(at.y, b?.seg === cap ? b!.bbox[1] : Infinity), x: at.x ?? b?.bbox[0], fig }
+}
+
+/** PDF 링크(대상 dest, 링크 위 글자 text)가 미리 볼 수 있는 대상이면 그 대상. 판별은 이름 접두어 → 링크 글자 → 대상 자리 순서 */
+export async function linkTarget(pdf: any, st: Structure, xrefs: XrefIndex | null | undefined, dest: any, text: string): Promise<PreviewTarget | null> {
+  const at = await destPoint(pdf, st, dest)
   if (!at) return null
   const byText = textKind(text)
   // 마지막으로, 번호만 있는 링크('12')는 번호식 인용일 수 있다: 대상 줄이 그 번호로 시작할 때만 보여 준다(refEntry가 확인)

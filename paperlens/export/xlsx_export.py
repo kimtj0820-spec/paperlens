@@ -15,7 +15,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .. import i18n, langs
+from .. import i18n, langs, segmarks
 
 # 요약의 ## 제목(prompts.SUMMARY_SYSTEM)과 칸 넓이. 없는 제목의 글은 '기타' 칸으로 간다
 SECTIONS = {
@@ -34,8 +34,7 @@ OTHER = "기타"
 MAX_CELL = 32000  # 엑셀 한 칸의 한계는 32,767자
 NAVY = "1F3A6E"  # 화면의 강조색
 
-_SEG_ITEM = r's\d+(?:\s*[:：]\s*["“”][^"“”\]\n]*["“”])?'  # 요약의 근거는 's12:"옮긴 글"'일 수 있다
-_MARK_RE = re.compile(r"\s*\[\[\s*(c:\d+|" + _SEG_ITEM + r"(?:\s*[,，、;]\s*" + _SEG_ITEM + r")*)\s*\]\]")
+_MARK_RE = re.compile(r"\s*\[\[\s*(c:\d+|" + segmarks.ITEMS + r")\s*\]\]")
 _SUP_RE = re.compile(r"<sup>.*?</sup>")
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_COMMA_RE = re.compile(r"\s+,")  # 윗글자(소속 표시)를 뺀 자리에 남는 쉼표 앞 빈칸
@@ -46,7 +45,7 @@ def _pages_text(mark: str, seg_pages: dict, citations: list) -> str:
     if mark.startswith("c:"):
         pages = [c.get("page") for c in citations if c.get("n") == int(mark[2:])]
     else:
-        pages = [seg_pages.get(s) for s in re.findall(r"s\d+", re.sub(r'["“”][^"“”]*["“”]', "", mark))]
+        pages = [seg_pages.get(s) for s, _ in segmarks.items(mark)]
     nums = sorted({p for p in pages if p})
     return f" ({', '.join(f'p.{p}' for p in nums)})" if nums else ""
 

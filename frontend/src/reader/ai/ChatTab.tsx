@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { flashEl, quotePreview, revealQuote } from '../answerquote'
 import { fmtUsd } from '../../shared/api'
 import { IconBack, IconClose } from '../../shared/icons'
+import { hidePartialMarker } from '../../shared/markdown'
 import type { Message } from '../../shared/types'
 import { IS_WEB } from '../../release'
 import { t } from '../../i18n'
@@ -125,7 +126,7 @@ export function ChatTab(p: Props) {
                     {m.status === 'math' ? t('ai.st.math') : m.status === 'thinking' ? t('ai.st.thinking') : t('ai.st.writing')}
                   </div>
                 ) : null}
-                <Answer md={m.content} citations={m.payload?.citations || []} onCite={p.onCite} lookup={p.segLookup} msg={m.id} />
+                <Answer md={m.streaming ? hidePartialMarker(m.content) : m.content} citations={m.payload?.citations || []} onCite={p.onCite} lookup={p.segLookup} msg={m.id} />
                 {!m.streaming ? (
                   <div className="msg-meta">
                     {m.payload?.cached ? t('ai.cached') : ''}

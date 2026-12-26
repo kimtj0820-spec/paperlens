@@ -38,7 +38,7 @@ function fixPdfjsGlyphNames(): Plugin {
   }
 }
 
-// 랜딩 미리보기 캡처(public/landing, 약 1.4MB)는 웹 체험판(VITE_PL_MODE=web)의 소개 화면에만 쓴다.
+// 랜딩 미리보기 캡처(public/landing, 약 42MB(대부분 기능 페이지 영상))는 웹 체험판(VITE_PL_MODE=web)의 소개 화면에만 쓴다.
 // 다른 빌드에서는 빼서 static.zip(git에 들어감)과 연구실 배포판을 가볍게 둔다(설치판의 #/welcome에서는 그림이 안 보인다).
 // 공개 페이지에서만 쓰는 boot.js와 네이버 소유 확인 파일도 함께 뺀다
 function dropLandingShots(): Plugin {

@@ -22,7 +22,7 @@ export const enGuide: typeof koGuide = {
   },
   'gd.tour.ai': {
     title: 'Summaries and answers that jump to the source',
-    body: 'Summaries and answers in the AI panel carry source chips like p.1, p.2. Click one to jump to that sentence in the paper, then use Back at the top to return.',
+    body: 'Summaries and answers in the AI panel carry source chips like p.1, p.2. Click one to jump to that sentence in the paper, then use the Back button next to it to return.',
     tip: 'Shortcuts: A AI panel · S Summary · Q Ask · N Notes · Backspace Back',
   },
   'gd.tour.aria': 'PaperLens key features tour',

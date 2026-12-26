@@ -43,14 +43,13 @@ def main() -> None:
         sys.exit(f"복사본 data 폴더가 아닙니다: {data}")
     os.environ["PAPERLENS_DATA_DIR"] = str(data)
     sys.path.insert(0, str(ROOT))
-    from paperlens import config, server
+    from paperlens import config, segmarks, server
     from paperlens.analysis import analyze, common, migrate, reanalyze
 
     assert config.DATA_DIR.resolve() == data, config.DATA_DIR  # 실제 data에는 절대 쓰지 않는다
     common.ANALYSIS_VERSION = a.version or common.ANALYSIS_VERSION + 1
     config.ensure_dirs()
     server.state.storage = st = server.state.Storage()
-    cites = lambda t: re.findall(r"\[\[([^\]]*)\]\]", t or "")  # noqa: E731
     for p in st.list_papers():
         pid = p["id"]
         if (a.only and pid != a.only) or (a.ids and pid not in a.ids):
@@ -94,7 +93,7 @@ def main() -> None:
         now = st.load_structure(pid)
         summ_after = (st.get_summary(pid) or {}).get("markdown") or ""
         ids_now = {s["id"] for s in now["segments"]}
-        bad = [x for c in cites(summ_after) for x in re.findall(r"(?<![\w\"])s\d+", re.sub(r'"[^"]*"', "", c)) if x not in ids_now]
+        bad = [x for c in segmarks.MARK_RE.findall(summ_after) for x, _ in segmarks.items(c) if x not in ids_now]
         row = dict(
             title=p["title"][:40], ver=p.get("analysisVersion"), layout=engine, model=model, how=how, lost=lost, kept=plan["kept"], migrated=plan["migrated"],
             stale=plan["stale"], stale_ids=plan["stale_ids"][:8], textchanged=changed, shown=f"{before_shown}->{server.analyze_jobs._translated_count(pid, now)}",

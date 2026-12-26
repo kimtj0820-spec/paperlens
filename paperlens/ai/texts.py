@@ -7,6 +7,7 @@ import html
 import re
 from typing import Optional
 
+from .. import segmarks
 from ..analysis.migrate import ABSTRACT_LEAD_RE, KO_ABSTRACT_RE
 
 
@@ -207,10 +208,6 @@ def _tag(lang: str, key: str, **kw) -> str:
     return t.format(**kw) if kw else t
 
 
-# 근거 하나: 's12' 또는 요약의 's12:"그 문장에서 옮긴 짧은 글"'
-_SEG_ITEM = r's\d+(?:\s*[:：]\s*["“”][^"“”\]\n]*["“”])?'
-_ITEM_RE = re.compile(r'(s\d+)(?:\s*[:：]\s*["“”]([^"“”\]\n]*)["“”])?')
-_MARK_RE = re.compile(r"\[\[\s*(" + _SEG_ITEM + r"(?:\s*[,，、;]\s*" + _SEG_ITEM + r")*)\s*\]\]")
 _SINGLE_MARK_RE = re.compile(r"(?<!\[)\[\s*(s\d+(?:\s*,\s*s\d+)*)\s*\](?!\])")
 
 
@@ -219,18 +216,18 @@ def normalize_markers(text: str, valid: set) -> str:
 
     def rep(m):
         keep: list[tuple[str, str]] = []
-        for i, q in _ITEM_RE.findall(m.group(1)):
+        for i, q in segmarks.items(m.group(1)):
             if i in valid and all(i != k for k, _ in keep):
                 keep.append((i, q.strip()[:200]))
         return "[[" + ",".join(f'{i}:"{q}"' if q else i for i, q in keep[:4]) + "]]" if keep else ""
 
-    text = _MARK_RE.sub(rep, text or "")
+    text = segmarks.MARK_RE.sub(rep, text or "")
     text = _SINGLE_MARK_RE.sub(rep, text)
     return text
 
 
 def strip_seg_markers(md: str) -> str:
-    return _MARK_RE.sub("", strip_cite_markers(md or ""))
+    return segmarks.MARK_RE.sub("", strip_cite_markers(md or ""))
 
 
 _KIND_TAG = {

@@ -38,6 +38,11 @@
     z-index: 45;
     box-shadow: var(--shadow-pop);
   }
+  /* 논문 위에 뜨는 판이라 자리는 그대로 두고 안 보이게만(display: none이면 스크롤 자리를 잃는다) */
+  .col-ai.away {
+    display: flex;
+    visibility: hidden;
+  }
   .tab.ai-close {
     display: inline-flex;
     align-items: center;
@@ -115,20 +120,12 @@
     padding: 3px 6px;
     font-size: 12px;
   }
-  /* 읽던 곳으로가 있으면 제목 자리를 내준다(번역 상태는 숫자 대신 단추만) */
-  .r3-head:has(.xref-back) .r3-title,
-  .r3-head:has(.xref-back) .r3-status:has(.btn) > .r3-st-short {
-    display: none;
-  }
-  /* 폰: 위 띠 글자를 짧게(읽던 곳으로 → 'p.3', 전체 번역 시작 → '번역', PDF 만드는 중… 3/32 → 'PDF 3/32', 요약 중은 도는 표시만) */
+  /* 폰: 글자를 짧게(읽던 곳으로 → 'p.3', 전체 번역 시작 → '번역', PDF 만드는 중… 3/32 → 'PDF 3/32', 요약 중은 도는 표시만) */
   .r3-ph-hide {
     display: none;
   }
   .r3-ph-only {
     display: inline;
-  }
-  .r3-head .xref-back {
-    margin-left: 0;
   }
   /* 휴대폰: 목차·AI 패널은 화면 전체 판(닫기는 판 위 ×). 너비 조절 손잡이는 없다 */
   .r3 .col-ai,

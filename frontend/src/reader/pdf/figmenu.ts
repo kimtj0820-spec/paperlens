@@ -73,7 +73,7 @@ export function figureTarget(st: Structure, f: NoteFig): XrefTarget {
   const cap = caps.find((b) => capLabel(st, b.seg!)?.label.replace(/\s+/g, ' ') === f.label) || caps[0]
   const pic = inBox.find(isFigure)
   const top = pic && cap && cap.bbox[1] < pic.bbox[1] ? cap : pic // 번역 칸에서는 위에 있는 것부터 보이게
-  return { seg: (cap || pic)?.seg || '', page: f.page, y: y0, x: x0, view: top?.seg || undefined }
+  return { seg: (cap || pic)?.seg || '', page: f.page, y: y0, x: x0, view: top?.seg || undefined, box: [x0, y0, f.bbox[2] * w, f.bbox[3] * h] }
 }
 
 /** 쪽의 한 점(PDF 좌표)이 든 그림·표·식. 캡션이 있는 그림·표는 캡션과 그림을 합친 영역 안이면(캡션을 눌러도),
