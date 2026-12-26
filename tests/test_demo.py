@@ -354,6 +354,29 @@ def cleanup(pa):
     assert pa in demo.expired(server.state.storage)
 
 
+def cleanup_repeats(c):
+    """일시 멈춤(Fly suspend)에서 깰 때는 서버가 다시 켜지지 않는다: 켜 둔 되풀이가 1분 안에 다시 돌아 지워야 한다"""
+    who(c, "9" * 32, "9.9.9.9")
+    pid = upload(c).json()["paper"]["id"]
+    waits = []
+
+    async def sleep(s):  # 1분을 기다리지 않는다: 첫 바퀴 뒤에 논문을 오래된 것으로 바꾸고, 두 번째 바퀴 뒤에 멈춘다
+        waits.append(s)
+        if len(waits) > 1:
+            raise asyncio.CancelledError
+        assert server.state.storage.get_paper(pid)
+        server.state.storage.update_paper(pid, opened_at=time.time() - (config.DEMO_KEEP_HOURS + 1) * 3600)
+
+    server.main.asyncio = types.SimpleNamespace(sleep=sleep)  # main.py만 가짜 sleep을 쓴다
+    try:
+        asyncio.run(server.main._demo_cleanup())
+    except asyncio.CancelledError:
+        pass
+    finally:
+        server.main.asyncio = asyncio
+    assert waits == [60, 60] and not server.state.storage.get_paper(pid), waits
+
+
 if __name__ == "__main__":
     with TestClient(server.app, base_url="https://demo.example", headers={"origin": "https://demo.example", "x-paperlens": "1"}) as c:
         guard(c)
@@ -367,4 +390,5 @@ if __name__ == "__main__":
         rate(c)
         public_pages(c)
         cleanup(pa)
+        cleanup_repeats(c)
     print("ok")

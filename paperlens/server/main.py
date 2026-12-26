@@ -171,14 +171,14 @@ async def startup():
 
 
 async def _demo_cleanup():
-    """웹 체험판: 오래 안 연 방문자 논문을 한 시간마다 지운다"""
+    """웹 체험판: 오래 안 연 방문자 논문을 1분마다 지운다"""
     while True:
         try:
             for pid in demo.expired(state.storage):
                 await papers.delete_paper(pid)
         except Exception:
             log.exception("demo cleanup failed")
-        await asyncio.sleep(3600)
+        await asyncio.sleep(60)  # 짧게: Fly 일시 멈춤(suspend) 동안 이 시계가 멈출 수 있고, 깨어날 때는 startup이 다시 돌지 않는다
 
 
 # ---------------------------------------------------------------------------

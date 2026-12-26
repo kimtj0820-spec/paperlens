@@ -25,11 +25,12 @@ primary_region = "nrt"
   source = "paperlens_data"
   destination = "/data"
 
-# 서버 1대만(작업 목록·분석 잠금을 메모리에 둔다, SQLite). 시험 서버라 쓰는 사람이 없으면 저절로 꺼진다
+# 서버 1대만(작업 목록·분석 잠금을 메모리에 둔다, SQLite). 시험 서버라 쓰는 사람이 없으면 일시 멈추고(suspend: 메모리를 그대로 저장) 다음 접속 때 이어서 깨어난다
+# suspend 조건(Fly): 메모리 2GB 이하, swap·schedule 없음. "stop"은 깨울 때마다 처음부터 켜져 첫 응답이 9초대였다
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
 
