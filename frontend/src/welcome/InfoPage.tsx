@@ -16,7 +16,7 @@ export const INFO_META: Record<InfoPageName, { title: string; desc: string }> = 
   privacy: { title: '개인정보처리방침 — PaperLens', desc: 'PaperLens 웹 체험판이 어떤 정보를 왜, 얼마 동안 다루고 어디로 보내는지 알려 드립니다.' },
   terms: { title: '이용약관 — PaperLens', desc: 'PaperLens 웹 체험판의 이용 조건과 한도, 올린 자료의 권리, AI 결과에 관한 약관입니다.' },
 }
-const UPDATED = '2026년 12월 24일'
+const UPDATED = '2026년 12월 26일'
 
 const Ext = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
