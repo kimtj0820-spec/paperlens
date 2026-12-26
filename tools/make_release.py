@@ -4,6 +4,7 @@
 - 결과: dist\\PaperLens-Windows-YYYYMMDD-HHMM.zip, dist\\PaperLens-Mac-YYYYMMDD-HHMM.zip
   (풀면 PaperLens 폴더 하나가 나온다. 하루에 여러 번 보내도 판이 구별되게 시각까지 붙인다)
 - 넣는 것: paperlens\\(화면 묶음 static.zip 포함), browser-extension\\(크롬 확장), requirements.txt, README.md,
+  LICENSE, NOTICE, licenses\\D-FINE-Apache-2.0.txt(레이아웃 모델의 D-FINE 라이선스 전문),
   docs\\manual\\(사용 설명서. README.md가 여기를 가리킨다),
   윈도우용은 start.bat과 READ_ME_FIRST.txt, 맥용은 start.command와 READ_ME_FIRST-mac.txt(zip 안에서는 READ_ME_FIRST.txt)
 - 빼는 것: data(내 논문·번역·대화·설정), .venv, 풀어 둔 화면 폴더, __pycache__, 개발 기록(폴더마다 있는 README.md 포함),
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-FILES = ["requirements.txt", "README.md"]
+FILES = ["requirements.txt", "README.md", "LICENSE", "NOTICE", "licenses/D-FINE-Apache-2.0.txt"]
 # 이름: (실행 파일, 안내문 원본, 안내문 줄바꿈). 안내문은 메모장·텍스트 편집기에서 잘 보이게 BOM이 붙은 UTF-8로 넣는다
 TARGETS = {
     "Windows": ("start.bat", "READ_ME_FIRST.txt", "\r\n"),

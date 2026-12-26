@@ -15,7 +15,7 @@ PaperLens는 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란
 ■ 알아 둘 점
 - 번역·요약·질문은 내 Claude 사용 한도(Claude 채팅과 같은 한도)에서 차감됩니다.
   긴 논문 하나를 통째로 번역하면 한도를 꽤 씁니다.
-- 이 프로그램은 Anthropic이 만든 것이 아니라 연구실에서 만든 시험판입니다.
+- 이 프로그램은 Anthropic이 만든 것이 아니라 개인이 만든 오픈소스 시험판입니다.
   내 맥의 공식 Claude Code를 대신 실행해서 내 계정으로 씁니다. 이렇게 쓰는 것이 Anthropic 규정에서
   괜찮은지 공식 확인을 받지는 않았습니다. 걱정되면 쓰지 않으셔도 됩니다.
 - 내 계정은 내 맥에서만 쓰세요. 다른 사람이 내 맥의 PaperLens에 들어와 쓰게 하면 계정 공유가 됩니다.
@@ -74,12 +74,12 @@ PaperLens는 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란
 터미널 창을 닫고, 새 zip을 풀어서 나온 파일을 기존 PaperLens 폴더에 덮어씁니다.
 내 논문·번역은 data 폴더에 있어서 그대로 남습니다.
 주의: PaperLens 폴더를 통째로 끌어다 '대치'하면 data 폴더까지 지워집니다. 꼭 새 PaperLens 폴더 '안의'
-파일과 폴더(paperlens, browser-extension, docs, start.command, README.md, requirements.txt,
-READ_ME_FIRST.txt)를 모두 골라
+파일과 폴더(paperlens, browser-extension, docs, licenses, start.command, README.md, requirements.txt,
+LICENSE, NOTICE, READ_ME_FIRST.txt)를 모두 골라
 기존 PaperLens 폴더 안으로 끌어다 놓고 '대치'를 누르세요.
 
 
 ■ 피드백 보내기
-이 파일을 보내 준 사람에게 알려 주세요. 무엇이든 좋습니다.
+GitHub의 Issues(https://github.com/kimtj0820-spec/paperlens/issues)나 kimtj0820@gmail.com으로 알려 주세요. 무엇이든 좋습니다.
 - 번역이 어색한 문단, 글자가 깨지거나 겹친 곳, 느린 곳, 헷갈리는 버튼, 있으면 좋겠는 기능
 - 보내 주실 때: 논문 제목, 쪽 번호, 무엇이 이상했는지, 화면 캡처(Cmd+Shift+4)

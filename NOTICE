@@ -68,10 +68,16 @@ included in release zips and in the web demo server image)
   python-multipart (Apache-2.0), openpyxl (MIT), anthropic (MIT),
   httpx2 (BSD-3-Clause), ONNX Runtime (MIT), NumPy (BSD-3-Clause).
 
-Not included
-------------
+Layout model (not in this repository; release zips may include it)
+-----------------------------------------------------------------
 
 * The PaperLens layout model (paperlens/models/*.onnx, described in
-  paperlens/models/layout.json) is not part of this repository. It is a
-  fine-tuned version of D-FINE (https://github.com/Peterande/D-FINE),
-  Apache License 2.0. Without the model file the app uses the PyMuPDF layout.
+  paperlens/models/layout.json) is not part of this repository, but it may be
+  included in release zips. It is a modified version of Docling's
+  egret-medium model
+  (https://huggingface.co/docling-project/docling-layout-egret-medium,
+  Apache License 2.0), fine-tuned for PaperLens. egret-medium uses the D-FINE
+  architecture (https://github.com/Peterande/D-FINE,
+  Copyright (c) 2024 The D-FINE Authors, Apache License 2.0).
+  Full text of the Apache License 2.0: licenses/D-FINE-Apache-2.0.txt
+  Without the model file the app uses the PyMuPDF layout.

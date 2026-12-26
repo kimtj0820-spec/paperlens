@@ -42,6 +42,7 @@ AI에 보내는 글·AI 막기·화면 사진·기능 확인을 재어 기준과
 `dist\PaperLens-Mac-날짜-시각.zip`이 생긴다(실행 파일과 안내문만 다르고 나머지는 같음).
 
 - zip에 들어가는 설명서는 `README.md`와 `docs/manual/`이다. 폴더마다 있는 개발용 `README.md`는 넣지 않는다.
+- 라이선스로 `LICENSE`·`NOTICE`와 `licenses/D-FINE-Apache-2.0.txt`(레이아웃 모델의 D-FINE 라이선스 전문)도 넣는다.
 - 내 `data`(논문·번역·대화·설정)와 `.venv`는 들어가지 않는다.
 - 레이아웃 모델 파일(`paperlens\models\*.onnx`)도 넣지 않는다. 받은 사람의 앱은 예전 모델로 분석한다(넣으려면 `--with-model`).
 - 화면은 레이아웃 신고('이상해요'·'신고') 단추를 뺀 판으로 따로 빌드해 넣는다
