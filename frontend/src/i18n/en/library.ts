@@ -352,4 +352,14 @@ export const enLibrary: typeof koLibrary = {
   'eb.hint': 'Try updating your browser to the latest version, or reload (F5).',
   'eb.reload': 'Reload',
   'eb.back': 'To library',
+
+  // -- new version strip --
+  'lib.up.aria': 'New version notice',
+  'lib.up.new': (v) => `Version ${v} is available.`,
+  'lib.up.current': (v) => `(You have ${v}.)`,
+  'lib.up.how': 'Run the downloaded file to install over this one. Your papers and records stay as they are.',
+  'lib.up.getSetup': 'Download installer',
+  'lib.up.getPage': 'Go to download',
+  'lib.up.notes': "What's new",
+  'lib.up.later': 'Later',
 }

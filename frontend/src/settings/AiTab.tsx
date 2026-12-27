@@ -29,7 +29,7 @@ export function AiTab({ c }: { c: Ctx }) {
   const mac = view.platform === 'Darwin'
   const shell = mac ? t('set.ai.terminal') : 'PowerShell'
   const cmd = mac ? shCmd : psCmd
-  const [busy, setBusy] = useState<'' | 'recheck' | 'test' | 'key'>('')
+  const [busy, setBusy] = useState<'' | 'recheck' | 'test' | 'key' | 'setup'>('')
   const [result, setResult] = useState<Res | null>(null)
   const [more, setMore] = useState(false)
   const [key, setKey] = useState('')
@@ -104,6 +104,19 @@ export function AiTab({ c }: { c: Ctx }) {
     }
   }
 
+  const openSetup = async () => {
+    setBusy('setup')
+    setResult(null)
+    try {
+      await send('POST', '/api/system/claude-setup')
+      setResult({ kind: 'info', text: t('set.ai.setupOpened') })
+    } catch (e: any) {
+      setResult({ kind: 'err', text: e.message })
+    } finally {
+      setBusy('')
+    }
+  }
+
   const recheckBtn = (
     <button type="button" className="btn small" onClick={recheck} disabled={!!busy}>
       {busy === 'recheck' ? spin(t('set.checking')) : t('set.recheck')}
@@ -154,7 +167,15 @@ export function AiTab({ c }: { c: Ctx }) {
         <Result r={result} />
       </>
     )
-    const easy = cc.loggedIn ? null : (
+    const easy = cc.loggedIn ? null : view.installed ? (
+      <p className="st-easy">
+        <strong>{t('set.ai.easyLabel')}</strong>{' '}
+        <button type="button" className="btn small" onClick={openSetup} disabled={!!busy}>
+          {t('set.ai.openSetup')}
+        </button>{' '}
+        {t('set.ai.easyInstalled')}
+      </p>
+    ) : (
       <p className="st-easy">
         <strong>{t('set.ai.easyLabel')}</strong> {mac ? t('set.ai.easyMac')(<code key="c">start.command</code>) : t('set.ai.easyWin')(<code key="c">start.bat</code>)}
       </p>

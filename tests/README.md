@@ -5,7 +5,7 @@ pytest가 아니라 파일 맨 아래에서 함수를 차례로 부르는 스크
 
 | 파일 | 보는 것 |
 |---|---|
-| `test_guard_and_export.py` | 접속 허용 규칙, 번역본 PDF, 분석 규칙, 번역 옮기기, 폴더, 표시, 대화 |
+| `test_guard_and_export.py` | 접속 허용 규칙, 설치판(자료 폴더·탐색기 연결·끄기), 번역본 PDF, 분석 규칙, 번역 옮기기, 폴더, 표시, 대화 |
 | `test_routes.py` | 화면이 부르는 주소마다 되는 길과 틀린 값의 답, 시작과 끝(가짜 AI, 바깥 인터넷 막음) |
 | `test_layout_model.py` | 내 레이아웃 모델 길. `paperlens\models\full-v4.onnx`가 있어야 돈다 |
 | `test_demo.py` | 웹 체험판: 방문자 나누기, 허용 목록, 한도, 청소, 공개 페이지 주소(화면 파일은 가짜) |
@@ -17,7 +17,7 @@ pytest가 아니라 파일 맨 아래에서 함수를 차례로 부르는 스크
 ```
 
 `test_guard_and_export.py`는 위 표의 것 말고도 수식 낱말 고르기, 엑셀·Markdown 내보내기, 요약 한꺼번에 만들기,
-논문 키워드, 폴더 제안·핵심 방법 이름·여러 논문 대화(가짜 AI·가짜 OpenAlex), 노트를 본다.
+논문 키워드, 새 버전 확인 규칙, 폴더 제안·핵심 방법 이름·여러 논문 대화(가짜 AI·가짜 OpenAlex), 노트를 본다.
 
 화면 쪽 시험은 `frontend/tests/`([frontend](../frontend/README.md)).
 

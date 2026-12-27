@@ -20,6 +20,9 @@ export const SAMPLE_PAPER_ID = 'sample'
 /** 외부 링크: 빌드 시 VITE_PL_* 환경변수로 바꿀 수 있다. GITHUB_URL은 공개 저장소(AGPL: 체험판 방문자에게 소스를 알리는 링크) */
 export const GITHUB_URL = env.VITE_PL_GITHUB_URL || 'https://github.com/kimtj0820-spec/paperlens'
 export const GITHUB_RELEASES_URL = env.VITE_PL_GITHUB_RELEASES_URL || `${GITHUB_URL}/releases/latest`
+/** 웹사이트의 내려받기 단추가 바로 받는 파일(.github의 release.yml이 늘 같은 이름으로 올린다) */
+export const WINDOWS_SETUP_URL = env.VITE_PL_WINDOWS_SETUP_URL || `${GITHUB_URL}/releases/latest/download/PaperLens-Setup.exe`
+export const MAC_ZIP_URL = env.VITE_PL_MAC_ZIP_URL || `${GITHUB_URL}/releases/latest/download/PaperLens-Mac.zip`
 /** 후원 주소. 비어 있으면 후원 단추·링크를 모두 숨긴다. GitHub Sponsors를 열면 여기에 주소를 넣거나 빌드할 때 VITE_PL_SPONSOR_URL로 켠다 */
 export const SPONSOR_URL = env.VITE_PL_SPONSOR_URL || ''
 export const SPONSOR_LABEL = env.VITE_PL_SPONSOR_LABEL || '' // 비면 화면 언어의 사전 글(c.sponsor)

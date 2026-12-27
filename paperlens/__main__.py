@@ -42,6 +42,23 @@ def quiet_disconnects() -> None:
     logging.getLogger("asyncio").addFilter(_QuietDisconnect())
 
 
+def setup_logging(**where) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", **where)
+    # HTTP 라이브러리의 요청 로그는 끈다(요청 내용이 로그에 남지 않도록)
+    for noisy in ("httpx", "httpx2", "httpcore", "httpcore2", "anthropic", "uvicorn.access"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    quiet_disconnects()
+
+
+def wait_ready(url: str) -> bool:
+    # 새 PC에서 처음 켤 때는 백신이 새 파일을 검사해 준비에 30초를 넘기기도 한다(예전에는 30초 뒤 말없이 포기했다)
+    for _ in range(1200):  # 최대 10분
+        time.sleep(0.5)
+        if _is_paperlens(url):
+            return True
+    return False
+
+
 def _prepare_static(config) -> None:
     """화면 파일 묶음(static.zip)을 처음 실행할 때나 바뀌었을 때 풀어 둔다."""
     import hashlib
@@ -79,11 +96,7 @@ def main() -> None:
     host, port = config.HOST, config.PORT
     url = f"http://{host}:{port}"
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    # HTTP 라이브러리의 요청 로그는 끈다(요청 내용이 로그에 남지 않도록)
-    for noisy in ("httpx", "httpx2", "httpcore", "httpcore2", "anthropic", "uvicorn.access"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
-    quiet_disconnects()
+    setup_logging()
 
     if _port_in_use(host, port):
         if _is_paperlens(url):
@@ -103,14 +116,10 @@ def main() -> None:
 
     if not args.no_browser:
         def opener():
-            # 새 PC에서 처음 켤 때는 백신이 새 파일을 검사해 준비에 30초를 넘기기도 한다(예전에는 30초 뒤 말없이 포기했다)
-            for _ in range(1200):  # 최대 10분
-                time.sleep(0.5)
-                if _is_paperlens(url):
-                    if not open_url(url):
-                        print(f" 브라우저를 열지 못했습니다. 크롬에서 {url} 을 직접 열어 주세요.")
-                    return
-            print(f" 준비가 오래 걸리고 있습니다. 위에 오류가 없으면 크롬에서 {url} 을 직접 열어 주세요.")
+            if not wait_ready(url):
+                print(f" 준비가 오래 걸리고 있습니다. 위에 오류가 없으면 크롬에서 {url} 을 직접 열어 주세요.")
+            elif not open_url(url):
+                print(f" 브라우저를 열지 못했습니다. 크롬에서 {url} 을 직접 열어 주세요.")
 
         threading.Thread(target=opener, daemon=True).start()
 

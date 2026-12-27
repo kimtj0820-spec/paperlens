@@ -31,10 +31,22 @@ AI에 보내는 글·AI 막기·화면 사진·기능 확인을 재어 기준과
 
 | 도구 | 하는 일 |
 |---|---|
-| `make_release.py [--with-model]` | 윈도우·맥 설치 zip. 배포판 화면은 신고 단추 없이 따로 빌드 |
+| `make_release.py [--with-model] [--fixed-names]` | 윈도우·맥 설치 zip(공개 저장소에서도 같은 내용). 배포판 화면은 신고 단추 없이 따로 빌드 |
+| `installer/build_installer.py [--stage-only]` | 윈도우 설치 파일 `dist\PaperLens-Setup.exe`(아래 '윈도우 설치 파일') |
+| `installer/smoke.py <설치 폴더>` | 설치된 폴더를 임시 자료로 켜 샘플 PDF 분석까지 확인 |
 | `publish.py [--push]` | 공개해도 되는 파일만 공개 저장소로. 빼는 목록은 `EXCLUDE`, 개인 정보 검사 `scan` |
 | `make_sample_pdf.py` | 체험판 샘플 논문 |
 | `public/` | 공개 저장소의 루트에 놓을 파일 |
+
+## 태그로 자동 릴리스 (공개 저장소의 GitHub Actions)
+
+공개 저장소에 `v<__version__>`(시험은 `v…-rc.1`) 태그를 올리면 `public/.github/workflows/release.yml`이
+버전 확인 → 시험 → `PaperLens-Setup.exe`·zip 두 개·`SHA256SUMS.txt` 빌드 → 릴리스까지 한다.
+릴리스 글은 `public/.github/release-notes.md`.
+
+- 모델은 git에 없어 공개 저장소의 릴리스 `model-full-v4`(prerelease)에서 받고 `layout.json`의 SHA-256과 맞춰 본다.
+  그 릴리스를 먼저 올려 둬야 한다(모델 판을 바꾸면 `model-<판>`도 새로).
+- 워크플로 파일이 바뀐 것을 `publish.py --push`로 올리려면 GitHub 로그인에 `workflow` 권한이 있어야 한다.
 
 ## 시험판 나눠 주기
 
@@ -62,3 +74,15 @@ AI에 보내는 글·AI 막기·화면 사진·기능 확인을 재어 기준과
 - `publish.py`는 확인 없이 돌리지 않는다. 내보낸 것은 되돌릴 수 없다.
 - 파이썬이 한국어를 콘솔(cp949)에 찍으면 멈출 수 있다: `PYTHONIOENCODING=utf-8`.
 - 맥용 `start.command`는 LF 줄바꿈이어야 하고, zip에 실행 권한을 붙인다(`make_release.py`가 한다).
+
+## 윈도우 설치 파일 (`installer/`)
+
+공식 Python embeddable + 패키지 + 앱 + 화면 + 모델을 `PAPERLENS_WORK\installer\stage`에 설치될 모습 그대로 만들고(`build_installer.py`),
+Inno Setup 6으로 묶는다(`paperlens.iss`). 파이썬 3.13, `frontend`의 `npm ci`, 모델 파일이 먼저 있어야 한다.
+
+- 패키지 버전은 `constraints.txt`에 모두 고정한다. `requirements.txt`를 바꾸면 여기도 고친다(빠지면 빌드가 멈춘다).
+- `msvcp140.dll` 등은 빌드 PC의 Visual Studio Redist, 없으면 SHA-256을 고정한 Microsoft 공식 `vc_redist.x64.exe`에서 꺼낸다(실행 안 함).
+  모든 dll·pyd의 import 표를 읽어 빠진 DLL이 있으면 멈춘다.
+- `paperlens.iss`의 `AppId`는 바꾸지 않는다. 지우는 것은 `python\`·`site-packages\`·`app\`뿐이고 자료 폴더는 건드리지 않는다.
+- 조용히 설치할 때는 `/VERYSILENT /SUPPRESSMSGBOXES`. 앱이 작업 중이거나 못 끄면 종료 코드 7로 멈춘다.
+- 만든 Setup.exe는 내가 쓰는 PC에서 시험하지 않는다. `smoke.py --setup`은 GitHub Actions나 샌드박스에서만.

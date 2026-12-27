@@ -13,7 +13,7 @@
 | `router.py` | `new_router()`: 받은 JSON의 깨진 글자를 버리는 라우터 |
 | `analyze_jobs.py` | 새 분석, 다시 분석, 번역 옮기기 |
 | `crops.py` | 원문 PDF에서 그림·표·영역·수식 조각 만들기 |
-| `routes/` | 주제마다 파일 하나: `papers`, `folders`, `reading`, `pdf`, `translations`, `summaries`, `ask`, `chats`, `marks`, `suggestions`, `export`, `settings`, `jobs`, `feedback` |
+| `routes/` | 주제마다 파일 하나: `papers`, `folders`, `reading`, `pdf`, `translations`, `summaries`, `ask`, `chats`, `marks`, `suggestions`, `export`, `settings`, `jobs`, `feedback`, `update` |
 
 시작할 때 하는 일: 중단된 분석을 다시 시작하고, 분석 판(`ANALYSIS_VERSION`)이 낮은 논문을 다시 분석한다.
 번역이 있는 논문은 번역이 하나도 버려지지 않을 때만 새 결과로 바꾼다([analysis](../analysis/README.md)).
@@ -29,6 +29,8 @@
 - 아이폰·아이패드: `settings.json`의 `remote`(`host`는 `….ts.net`, `users`는 Tailscale 로그인 이름)가 둘 다 있을 때만,
   `tailscale serve`가 붙이는 `Tailscale-User-Login`이 목록에 있는 요청을 받는다. 설정 API로는 바꿀 수 없다(`load_remote`).
 - 다른 기기에서 열 수 있게 하려면 **반드시 따로 접근 제한**이 있어야 한다. 공개 터널이나 포트 열기는 쓰지 않는다.
+- 설치판의 `POST /api/system/quit`(끄기)·`claude-setup`(고정된 명령만 새 콘솔로)은 이 PC에서 온 요청만 받는다(`_this_pc_only`: 원격 주소와 `X-Forwarded-For`가 붙은 요청은 403).
+  끄기는 `desktop.py`로 켰을 때만 되고(`state.desktop`, 아니면 404) 작업 중이면 409. `demo.ALLOW`에 넣지 않는다.
 - 웹 체험판은 별도 모드다: 방문자 쿠키, 열어 둔 주소만, 한도(`paperlens/demo.py`).
   언어는 요청의 `X-PL-Lang`·`X-PL-Out`을 `config.LANGS`와 견주어 `config.load_settings()`에 얹는다. 스레드로 넘길 때는
   `asyncio.to_thread`를 쓴다(`run_in_executor`는 이 값을 넘기지 않아 한국어가 나온다).
@@ -51,7 +53,7 @@
 ## 시험이 바꿔 끼우는 값
 
 `state.storage`, `analyze_jobs.start_analysis`, `routes.summaries.BATCH_PARALLEL`,
-`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `crops.SAMPLE_PDF`, `main._remote`.
+`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `crops.SAMPLE_PDF`, `main._remote`, `updates.fetch_latest`.
 
 ## 고친 뒤
 

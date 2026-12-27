@@ -2,13 +2,25 @@
 
 ## 켜기와 설치
 
+### 설치판
+
+- 'Windows의 PC 보호' 창 → **추가 정보 → 실행**([설치](install.md)).
+- 켰는데 창이 없으면 알림 영역(시계 옆 `^`)의 PaperLens 아이콘 → **PaperLens 열기**.
+- 설치·제거가 '아직 작업 중입니다'로 멈추면: 번역 같은 작업이 끝난 뒤 다시 합니다.
+- zip에서 쓰던 논문이 안 보이면: 자동으로 옮겨지지 않습니다([자료 옮기기](install.md#zip으로-쓰던-자료-옮기기)).
+- '포트 8765를 다른 프로그램이 쓰고 있어서…' → 그 프로그램을 끄거나 Windows 사용자 환경 변수 `PAPERLENS_PORT`를 `8766`으로 만든 뒤 다시 켭니다
+  (이때 [크롬 확장](chrome-extension.md)은 8765로만 보내므로 안 됩니다).
+- 켜지지 않으면 오류 기록을 봅니다: `%LOCALAPPDATA%\PaperLens\data\paperlens.log`.
+
+### zip·소스
+
 - 브라우저가 안 열리면 직접 http://127.0.0.1:8765 를 엽니다.
 - '포트 8765를 다른 프로그램이 쓰고 있습니다' → 명령 창에서 `set PAPERLENS_PORT=8766` 후 `start.bat` 실행.
 - 패키지 설치 실패 → 인터넷 연결 확인 후 `start.bat` 다시 실행. 계속 실패하면 `.venv` 폴더를 지우고 다시 실행.
 
 ## Claude Code와 로그인
 
-- 'Claude Code가 설치되어 있지 않습니다' → [AI 연결](ai-connection.md)의 설치 명령을 실행한 뒤 설정에서 '다시 확인'.
+- 'Claude Code가 설치되어 있지 않습니다' → 설치판은 설정 → AI 연결의 **Claude Code 설치·로그인 창 열기**, 그 밖에는 [AI 연결](ai-connection.md)의 설치 명령을 실행한 뒤 설정에서 '다시 확인'.
   - 그래도 못 찾으면 설정 → AI 연결 탭의 **고급**을 펼쳐 **Claude Code 실행 파일 위치**에
     `C:\Users\(이름)\.local\bin\claude.exe` 를 입력합니다.
 - '로그인이 필요합니다' → PowerShell에서 `& "$env:USERPROFILE\.local\bin\claude.exe" auth login`.

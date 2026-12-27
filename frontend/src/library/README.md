@@ -7,7 +7,8 @@
 | `LibrarySidebar.tsx` | 왼쪽 사이드바: 보기(전체·꼭 읽을 논문·폴더 없음), 폴더 나무와 끌기 |
 | `LibraryWelcome.tsx` | 논문이 하나도 없을 때의 첫 화면 |
 | `PaperRow.tsx` | 논문 한 줄의 안쪽. 줄의 틀(끌기·오른쪽 클릭)은 `Library.tsx` |
-| `ShelfNotices.tsx`, `SuggestBar.tsx` | 목록 위의 알림 줄, 줄 아래의 폴더 제안 |
+| `ShelfNotices.tsx`, `SuggestBar.tsx` | 목록 위의 알림 줄(새 버전 띠 포함), 줄 아래의 폴더 제안 |
+| `update.ts` | 새 버전 띠를 보일지(나중에 누른 버전, 이 PC에서만, GitHub 주소만) |
 | `BulkBar.tsx` | 여러 편 고르기의 아래 막대 |
 | `menu.tsx`, `NameInput.tsx`, `labels.tsx` | 메뉴, 이름 고치는 칸, 이름과 그림 |
 | `folders.ts` | 폴더·보기·정렬(화면 없는 함수, 여러 논문 대화도 쓴다) |
@@ -35,4 +36,4 @@
 
 ## 고친 뒤
 
-`npm test`(`folders.test.ts`, `search.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.
+`npm test`(`folders.test.ts`, `search.test.ts`, `update.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.

@@ -21,6 +21,7 @@
 1. 크롬 주소창에 `chrome://extensions` 를 넣고 엽니다.
 2. 오른쪽 위 **개발자 모드**를 켭니다.
 3. **압축해제된 확장 프로그램 로드**를 누르고 PaperLens 폴더 안의 `browser-extension` 폴더를 고릅니다.
+   - 설치판은 `%LOCALAPPDATA%\Programs\PaperLens\app\browser-extension` 입니다(폴더 고르는 창의 주소 칸에 붙여 넣기).
 4. 크롬 툴바의 퍼즐 조각 단추 → **PaperLens로 열기** 옆의 핀을 누르면 툴바에 PaperLens 단추가 늘 보입니다.
 
 ## 쓰기

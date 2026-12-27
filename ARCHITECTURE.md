@@ -1,7 +1,7 @@
 # PaperLens 구조 안내
 
 PaperLens는 내 컴퓨터에서 도는 논문 PDF 읽기·번역·분석 웹앱이다. 서버는 파이썬(FastAPI + SQLite + PyMuPDF),
-화면은 React + TypeScript + Vite + pdf.js다. `start.bat`이 `python -m paperlens`로 서버를 켜고,
+화면은 React + TypeScript + Vite + pdf.js다. `start.bat`이 `python -m paperlens`로 서버를 켜고(윈도우 설치판은 `paperlens/desktop.py`가 창 없이 트레이로),
 브라우저에서 http://127.0.0.1:8765 를 연다. 이 문서는 어디에 무엇이 있는지만 알려 준다.
 고치는 규칙은 각 폴더의 `README.md`에 있다.
 
@@ -42,7 +42,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  main["__main__.py<br/>(시작)"] --> server["server<br/>(주소와 작업)"]
+  main["__main__.py, desktop.py<br/>(시작)"] --> server["server<br/>(주소와 작업)"]
   server --> ai & analysis & library & export
   server --> fb["feedback.py<br/>(의견 보내기)"]
   fb --> ai & analysis
@@ -94,4 +94,6 @@ flowchart TD
 | 화면 글자(한/영) | `frontend/src/i18n/`, `paperlens/i18n.py` |
 | 색·모양 | `frontend/src/styles/`(`index.css`의 차례를 지킨다) |
 | 앱 켜기·창·파일 연결 | `__main__.py`, `app_window.py`, `open_pdf.pyw`, `winassoc.py` |
+| 윈도우 설치 파일 | `tools/installer/`, `paperlens/desktop.py`, `paths.py` |
+| 새 버전 알림 | `paperlens/updates.py`, `server/routes/update.py`, `library/ShelfNotices.tsx`, `settings/DataTab.tsx` |
 | 배포 zip, 공개 저장소 | `tools/make_release.py`, `tools/publish.py` |

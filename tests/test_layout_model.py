@@ -320,19 +320,20 @@ def layout_reports():
     assert json.loads(row["blocks_json"]) == [b for b in res["blocks"] if b["page"] == 2] and json.loads(row["blocks_json"])
     c.post(url, json={"page": 1, "bbox": [0, 0, 1, 1]}, headers=h)
     assert [(x["page"], x["note"]) for x in c.get(url, headers={"host": host}).json()["reports"]] == [(1, ""), (2, "식이 본문으로")]
-    # 내보내기: 두 번 돌려도 한 번만, data의 DB는 바뀌지 않는다
-    out = Path(tempfile.mkdtemp(prefix="paperlens-export-"))
-    db_before = (TMP / "paperlens.db").read_bytes()
     tool = Path(__file__).resolve().parents[1] / "tools" / "dev" / "export_reports.py"
-    for _ in range(2):
-        p = subprocess.run([sys.executable, "-X", "utf8", str(tool), str(TMP), "--out", str(out)], capture_output=True, text=True, encoding="utf-8")
-        assert p.returncode == 0, p.stderr
-    recs = [json.loads(x) for x in (out / "reports.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(recs) == 2 and "이미 내보낸 것 2개" in p.stdout, p.stdout
-    rec = next(x for x in recs if x["page"] == 2)
-    assert rec["paper_id"] == pid and rec["note"] == "식이 본문으로" and rec["model"] == "full-v4" and rec["blocks"] and rec["eval"] == ""
-    assert rec["bbox_pt"] == [round(v * (rec["w"] if i % 2 == 0 else rec["h"]), 2) for i, v in enumerate(rec["bbox"])]
-    assert (out / rec["pdf"]).read_bytes() == st.pdf_path(pid).read_bytes() and (TMP / "paperlens.db").read_bytes() == db_before
+    if tool.is_file():  # 내 정답 폴더로 내보내는 도구라 공개 저장소에는 없다(publish.py EXCLUDE)
+        # 내보내기: 두 번 돌려도 한 번만, data의 DB는 바뀌지 않는다
+        out = Path(tempfile.mkdtemp(prefix="paperlens-export-"))
+        db_before = (TMP / "paperlens.db").read_bytes()
+        for _ in range(2):
+            p = subprocess.run([sys.executable, "-X", "utf8", str(tool), str(TMP), "--out", str(out)], capture_output=True, text=True, encoding="utf-8")
+            assert p.returncode == 0, p.stderr
+        recs = [json.loads(x) for x in (out / "reports.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert len(recs) == 2 and "이미 내보낸 것 2개" in p.stdout, p.stdout
+        rec = next(x for x in recs if x["page"] == 2)
+        assert rec["paper_id"] == pid and rec["note"] == "식이 본문으로" and rec["model"] == "full-v4" and rec["blocks"] and rec["eval"] == ""
+        assert rec["bbox_pt"] == [round(v * (rec["w"] if i % 2 == 0 else rec["h"]), 2) for i, v in enumerate(rec["bbox"])]
+        assert (out / rec["pdf"]).read_bytes() == st.pdf_path(pid).read_bytes() and (TMP / "paperlens.db").read_bytes() == db_before
     # 지우기, 없는 신고, 논문을 지우면 함께
     assert c.delete(f"{url}/{r['id']}", headers=h).json() == {"ok": True}
     assert c.delete(f"{url}/{r['id']}", headers=h).status_code == 404

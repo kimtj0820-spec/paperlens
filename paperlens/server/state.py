@@ -14,6 +14,7 @@ from .errors import err
 SUMMARY_BATCH = "summary-batch"  # 요약 한꺼번에 만들기 작업은 특정 논문에 묶이지 않아 이 이름으로 찾는다
 storage: Storage = None  # type: ignore[assignment]
 jobs = JobManager()
+desktop = None  # 설치판(paperlens/desktop.py)으로 켰을 때만 채워진다: quit(), refresh()
 _analysis_lock = asyncio.Lock()
 
 

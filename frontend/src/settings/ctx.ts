@@ -2,7 +2,7 @@
 import type { Engine, Settings as SettingsData, SettingsView } from '../shared/types'
 
 /** 설정 조각 합치기(서버 config._merge처럼 models·effort 같은 묶음은 그 안의 값만 바꾼다) */
-export type Patch = { engine?: Engine; claudeCode?: { path: string }; models?: Record<string, string>; effort?: Record<string, string>; translation?: Partial<SettingsData["translation"]>; outputLanguage?: string }
+export type Patch = { engine?: Engine; claudeCode?: { path: string }; models?: Record<string, string>; effort?: Record<string, string>; translation?: Partial<SettingsData["translation"]>; outputLanguage?: string; updateCheck?: boolean }
 export function merge<T extends object>(a: T, b: Patch): T {
   const out: Record<string, any> = { ...a }
   for (const [k, v] of Object.entries(b)) out[k] = v && typeof v === 'object' && out[k] && typeof out[k] === 'object' ? { ...out[k], ...v } : v

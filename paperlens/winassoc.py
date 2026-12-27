@@ -44,7 +44,10 @@ def icon_path() -> Path:
 
 
 def pythonw_path() -> Path | None:
-    """창 없이 실행하는 파이썬(pythonw.exe). 앱의 .venv 것을 쓴다."""
+    """창 없이 실행하는 파이썬(pythonw.exe). 앱의 .venv 것을 쓴다. 설치판은 .venv가 없고 함께 깔린 파이썬(지금 도는 것)을 쓴다."""
+    if config.INSTALLED:
+        pw = Path(sys.executable).resolve().with_name("pythonw.exe")
+        return pw if pw.exists() else None
     cands = [config.ROOT_DIR / ".venv" / "Scripts" / "pythonw.exe", Path(sys.executable).with_name("pythonw.exe")]
     for c in cands:
         if c.exists():
@@ -155,12 +158,18 @@ def status() -> dict:
     }
 
 
+def registered_here() -> bool:
+    """등록된 명령이 이 앱 폴더를 가리키는가(다른 폴더의 PaperLens가 등록한 것이면 아니다)"""
+    cmd, mine = _read(PROGID_KEY + r"\shell\open\command"), expected_command()
+    return bool(cmd and mine and cmd.casefold() == mine.casefold())
+
+
 def install() -> dict:
     if not SUPPORTED:
         raise RuntimeError(_msg("winassoc.windows_only"))
     cmd = expected_command()
     if not cmd:
-        raise RuntimeError(_msg("winassoc.no_pythonw"))
+        raise RuntimeError(_msg("winassoc.no_pythonw_installed" if config.INSTALLED else "winassoc.no_pythonw"))
     if not launcher_script().exists():
         raise RuntimeError(_msg("winassoc.no_launcher", path=launcher_script()))
     ico = str(icon_path())

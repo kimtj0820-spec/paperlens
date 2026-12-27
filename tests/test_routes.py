@@ -354,6 +354,38 @@ def pdf_open():
 # ---- 논문 ----
 
 
+def installed_app():
+    """설치판의 끄기와 Claude Code 창: 설치판이 아니면 404, 휴대폰(Tailscale)에서는 403, 작업 중이면 409"""
+    from types import SimpleNamespace
+
+    from paperlens.jobs import Job
+    from paperlens.server.routes import settings as routes
+
+    off, setup, state = "/api/system/quit", "/api/system/claude-setup", server.state
+    did, ran = [], []
+    assert call("GET", "/api/settings")["installed"] is False
+    call("POST", off, status=404)
+    call("POST", setup, status=404)
+    real = routes.subprocess
+    routes.subprocess = SimpleNamespace(Popen=lambda *a, **k: ran.append((a, k)), CREATE_NEW_CONSOLE=16)
+    state.desktop, config.INSTALLED = SimpleNamespace(quit=lambda: did.append("quit"), refresh=lambda: did.append("refresh")), True
+    try:
+        assert call("GET", "/api/settings")["installed"] is True
+        for far in ({"host": TS, "tailscale-user-login": ME}, {"x-forwarded-for": "100.64.0.2"}):  # 두 번째: Host를 이 PC 주소로 꾸민 것
+            assert call("POST", off, status=403, headers=far) == call("POST", setup, status=403, headers=far) == {"error": i18n.msg("system.this_pc_only")}
+        state.jobs.jobs["busy"] = Job("translate", P, "시험")
+        assert call("POST", off, status=409) == {"error": i18n.msg("system.busy")} and not did
+        state.jobs.jobs["busy"].status = "done"
+        assert call("POST", off) == {"ok": True, "pid": os.getpid()} and did == ["quit"]
+        call("PUT", "/api/settings", {})
+        assert did == ["quit", "refresh"]  # 화면 언어가 바뀌었을 수 있다
+        assert call("POST", setup, {"cmd": "calc.exe"}) == {"ok": True}
+        assert ran == [(([str(Path(sys.executable).with_name("python.exe")), "-m", "paperlens.claude_setup"],), {"creationflags": 16})], ran
+    finally:
+        state.desktop, config.INSTALLED, routes.subprocess = None, False, real
+        state.jobs.jobs.pop("busy", None)
+
+
 def paper_state():
     got = call("GET", "/api/papers")
     assert {p["id"] for p in got["papers"]} == {P, Q} and got["folders"] == [] and got["batch"] is None, got
@@ -669,6 +701,27 @@ def delete_everything():
     assert not (DATA / "settings.json").exists()
 
 
+def update_check():
+    """새 버전 확인: 꺼 두면 조회하지 않고, '지금 확인'은 꺼 두어도 조회한다(GitHub은 가짜)"""
+    from paperlens import updates
+
+    asked = []
+    release = {"tag_name": "v99.0.0", "html_url": updates.RELEASES + "tag/v99.0.0", "assets": []}
+    real, updates.fetch_latest, updates._last = updates.fetch_latest, lambda context=None: asked.append(1) or release, None
+    try:
+        assert call("PUT", "/api/settings", {"updateCheck": 0})["settings"]["updateCheck"] is False
+        off = {"enabled": False, "current": __version__, "latest": None, "newer": False, "url": None, "notes": None, "kind": "page"}
+        assert call("GET", "/api/update") == off and not asked
+        page = release["html_url"]
+        found = {**off, "latest": "99.0.0", "newer": True, "url": page, "notes": page}
+        assert call("GET", "/api/update?refresh=true") == found and call("GET", "/api/update?refresh=true") == found and asked == [1]
+        assert call("PUT", "/api/settings", {"updateCheck": True})["settings"]["updateCheck"] is True
+        assert call("GET", "/api/update") == {**found, "enabled": True} and asked == [1]
+        call("GET", "/api/update?refresh=xx", status=422)
+    finally:
+        updates.fetch_latest, updates._last = real, None
+
+
 # ---- 돌리기 ----
 
 (DATA / "claude.exe").touch()  # 빈 파일: '설치됨'으로 보이게(실행은 fake_ai가 가로챈다)
@@ -687,6 +740,8 @@ with app():
     settings()
     engine_and_key()
     pdf_open()
+    installed_app()
+    update_check()
     paper_state()
     import_url()
     pictures()

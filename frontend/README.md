@@ -14,6 +14,9 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 - `vite.config.ts`는 빌드 때 pdf.js 워커의 한 식을 고쳐 싣는다(`fixPdfjsGlyphNames`). pdf.js 판을 올려 그 식이
   없어지면 빌드가 멈춘다. 그때 pdf.js가 고쳤는지 보고 뺀다.
 - 배포판 화면은 `VITE_PL_REPORTS=0`(신고 단추 없음), 웹 체험판은 `VITE_PL_MODE=web`(`src/release.ts`만 읽는다).
+- `index.html`의 애드센스 스크립트는 웹 빌드에만 남는다(`vite.config.ts`의 `dropAds`).
+- 첫 화면의 내려받기 단추는 윈도우 설치 파일·맥 zip을 바로 받고(`release.ts`의 `WINDOWS_SETUP_URL`·`MAC_ZIP_URL`), 앱 안의 '설치' 단추는
+  릴리스 페이지(`GITHUB_RELEASES_URL`)로 간다(맥 방문자도 보고, 단추 글이 GitHub이다).
 
 ## 폴더
 

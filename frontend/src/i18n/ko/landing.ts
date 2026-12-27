@@ -77,14 +77,21 @@ export const koLanding = {
   // -- 설치 안내 --
   'lp.i.kicker': '설치 안내',
   'lp.i.h2': '내 컴퓨터에 설치하기',
-  'lp.i.s1.title': '내 컴퓨터에 맞는 zip 받기',
-  'lp.i.s1.body': 'GitHub에서 Windows용이나 Apple 실리콘 Mac(M1 이후)용 파일을 받습니다.',
-  'lp.i.s2.title': '압축을 풀고 두 번 클릭',
-  'lp.i.s2.body': (c: Wrap) => ['Windows는 ', c('start.bat'), ', Mac은 ', c('start.command'), '를 두 번 클릭합니다. 처음 켤 때 필요한 것을 내려받고, Python이 없으면 설치할지 물어봅니다.'],
+  'lp.i.s1.title': '내 컴퓨터에 맞는 파일 받기',
+  'lp.i.s1.body': 'Windows는 설치 파일(.exe), Apple 실리콘 Mac(M1 이후)은 zip을 받습니다.',
+  'lp.i.s2.title': '설치하고 켜기',
+  'lp.i.s2.body': (c: Wrap) => ['Windows는 설치 파일을 실행합니다. Mac은 zip을 풀고 ', c('start.command'), '를 두 번 클릭합니다. Mac은 처음 켤 때 필요한 것을 내려받고, Python이 없으면 설치할지 물어봅니다.'],
   'lp.i.s3.title': '안내대로 Claude 로그인',
-  'lp.i.s3.body': '안내에 따라 Claude Code를 설치하고 브라우저에서 내 Claude 계정으로 로그인하면 PaperLens가 열립니다. AI를 쓰지 않으려면 건너뛰어도 됩니다.',
+  'lp.i.s3.body': '안내에 따라 Claude Code를 설치하고 브라우저에서 내 Claude 계정으로 로그인합니다. AI를 쓰지 않으려면 건너뛰어도 됩니다.',
   'lp.i.note': (b: Wrap) => ['읽기·검색·형광펜·노트는 구독 없이 쓸 수 있습니다. ', b('번역·요약·질문에는 Claude Pro/Max 구독(또는 Claude API 키)이 필요합니다.')],
-  'lp.i.get': 'GitHub에서 설치 파일 받기',
+  'lp.get.win': 'Windows용 다운로드 (.exe)',
+  'lp.get.mac': 'Mac(Apple 실리콘) zip',
+  'lp.get.all': '모든 파일 보기',
+  'lp.i.win': (b: Wrap) => [
+    'Windows 10/11 64비트 · 관리자 권한 필요 없음 · Python 설치 필요 없음. 처음 실행할 때 \'Windows의 PC 보호\' 창이 뜨면 ',
+    b('추가 정보 → 실행'),
+    '을 누르세요. 아직 코드 서명이 없어서 나오는 창입니다.',
+  ],
   'lp.i.guide': '자세한 설치 안내',
   // 화면 글이 아니라 GitHub README의 주소 끝(tools/public/README.md의 제목에서 온다)
   'lp.i.guideHash': '#설치-windows--apple-실리콘-맥',
@@ -109,7 +116,6 @@ export const koLanding = {
   'lp.c.pro.l2': (b: Wrap) => [b('여러 논문 비교 대화'), ' (30편까지, 답에 논문과 쪽 표시)'],
   'lp.c.pro.l3': '번역본 PDF · 엑셀(.xlsx) · Markdown(.md) 내보내기',
   'lp.c.pro.l4': (b: Wrap) => [b('광고 없음'), ' · 크롬 확장 · 파일 탐색기 연결(Windows) · 아이폰·아이패드(Tailscale)'],
-  'lp.c.pro.install': 'GitHub에서 설치 파일 받기',
   'lp.c.pro.source': '소스 코드 보기',
 
   // -- 후원 --
@@ -151,7 +157,7 @@ export const koLanding = {
     {
       q: '설치하려면 무엇이 필요한가요?',
       a: [
-        'Windows 10/11 컴퓨터나 Apple 실리콘(M1 이후) Mac, 그리고 인터넷 연결이 필요합니다. Python이 없으면 처음 켤 때 설치를 도와줍니다. 번역·요약·질문을 쓰려면 Claude Pro/Max 구독(또는 Claude API 키)도 있어야 합니다. 자세한 순서는 ',
+        'Windows 10/11 64비트 컴퓨터나 Apple 실리콘(M1 이후) Mac, 그리고 인터넷 연결이 필요합니다. Windows 설치 파일은 Python을 따로 설치할 필요가 없고, Mac은 Python이 없으면 처음 켤 때 설치를 도와줍니다. 번역·요약·질문을 쓰려면 Claude Pro/Max 구독(또는 Claude API 키)도 있어야 합니다. 자세한 순서는 ',
         l('GitHub 설치 안내', 'install'),
         '에 있습니다.',
       ],

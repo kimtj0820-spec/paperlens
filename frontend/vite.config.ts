@@ -56,6 +56,14 @@ function dropLandingShots(): Plugin {
   }
 }
 
+// index.html의 애드센스 스크립트는 웹 체험판에만 둔다(설치판은 광고가 없고 CSP가 막아 콘솔 오류만 남는다)
+function dropAds(): Plugin {
+  return {
+    name: 'drop-ads',
+    transformIndexHtml: (html) => (process.env.VITE_PL_MODE === 'web' ? html : html.replace(/.*pagead2\.googlesyndication\.com.*\n/, '')),
+  }
+}
+
 // 웹 체험판(VITE_PL_MODE=web)의 공개 페이지를 자바스크립트 없이도 보이는 HTML로 찍는다: 빌드가 끝난 index.html을 틀로
 // src/welcome/publicPages.ts의 페이지마다 파일 하나(찍는 일은 src/welcome/prerender.tsx). 주소와 파일은 서버(server/main.py)가 짝짓는다
 function publicPages(): Plugin {
@@ -81,7 +89,7 @@ function publicPages(): Plugin {
 
 export default defineConfig({
   base: '/',
-  plugins: [fixPdfjsGlyphNames(), react(), copyPdfjsAssets(), dropLandingShots(), publicPages()],
+  plugins: [fixPdfjsGlyphNames(), react(), copyPdfjsAssets(), dropLandingShots(), dropAds(), publicPages()],
   build: {
     outDir,
     emptyOutDir: true,

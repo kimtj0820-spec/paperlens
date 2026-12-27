@@ -2,8 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmtBytes, get, send } from '../shared/api'
 import { t } from '../i18n'
+import { safeLink } from '../library/update'
+import { IS_WEB } from '../release'
+import type { UpdateInfo } from '../shared/types'
 import type { Ctx } from './ctx'
-import { B, Confirm, CopyBtn, More, Result, Row, type Res } from './parts'
+import { B, Confirm, CopyBtn, More, Result, Row, spin, type Res } from './parts'
 import { PdfOpenSection } from './PdfOpenSection'
 
 export function DataTab({ c }: { c: Ctx }) {
@@ -60,7 +63,7 @@ export function DataTab({ c }: { c: Ctx }) {
           />
         </div>
       </section>
-      <PdfOpenSection />
+      <PdfOpenSection installed={view.installed} />
       <section className="st-sec" aria-labelledby="h-priv">
         <h2 className="st-h" id="h-priv">
           {t('set.data.privacy')}
@@ -152,6 +155,7 @@ export function DataTab({ c }: { c: Ctx }) {
           />
         </div>
       </section>
+      {IS_WEB ? null : <UpdateSection c={c} />}
       <div className="st-ver">
         <b>PaperLens {view.version}</b>
         <br />
@@ -161,5 +165,63 @@ export function DataTab({ c }: { c: Ctx }) {
         </a>
       </div>
     </>
+  )
+}
+
+/** 새 버전: 자동 확인 켜고 끄기, 지금 확인 */
+function UpdateSection({ c }: { c: Ctx }) {
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState<Res | null>(null)
+  const check = async () => {
+    setBusy(true)
+    setRes(null)
+    const info = await get<UpdateInfo>('/api/update?refresh=true').catch(() => null)
+    setBusy(false)
+    if (!info?.latest) return setRes({ kind: 'err', text: t('set.up.fail') })
+    if (!info.newer) return setRes({ kind: 'ok', text: t('set.up.latest') })
+    const url = safeLink(info.url)
+    setRes({
+      kind: 'info',
+      text: (
+        <>
+          {t('set.up.found')(info.latest)}{' '}
+          {url ? (
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              {info.kind === 'setup' ? t('lib.up.getSetup') : t('lib.up.getPage')}
+            </a>
+          ) : null}
+        </>
+      ),
+    })
+  }
+  return (
+    <section className="st-sec" aria-labelledby="h-up">
+      <h2 className="st-h" id="h-up">
+        {t('set.up.title')}
+      </h2>
+      <div className="st-list">
+        <Row
+          cls="inline"
+          label={t('set.up.auto')}
+          lid="l-up"
+          desc={t('set.up.autoDesc')}
+          ctl={
+            <label className="check switch">
+              <input type="checkbox" role="switch" aria-labelledby="l-up" checked={c.draft.updateCheck} onChange={(e) => c.save({ updateCheck: e.target.checked })} />
+            </label>
+          }
+        />
+        <Row
+          cls="inline"
+          label={t('set.up.now')}
+          ctl={
+            <button type="button" className="btn small" disabled={busy} onClick={check}>
+              {busy ? spin(t('set.up.checking')) : t('set.up.check')}
+            </button>
+          }
+          after={<Result r={res} />}
+        />
+      </div>
+    </section>
   )
 }

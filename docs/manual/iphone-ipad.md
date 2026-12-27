@@ -14,7 +14,7 @@ AI 기능은 지금처럼 PC의 Claude Code(구독)로 처리됩니다.
    PC 안의 PaperLens를 내 Tailscale 기기에만 HTTPS로 열어 주며, PC를 다시 켜도 유지됩니다.
    인터넷에 공개하는 **Funnel은 쓰지 않습니다.**
    `& "C:\Program Files\Tailscale\tailscale.exe" serve --bg 8765`
-4. `data\settings.json` 의 `remote` 에 PC의 Tailscale 주소와 들어올 Tailscale 로그인 이름을 적고 PaperLens를 다시 켭니다.
+4. 자료 폴더의 `settings.json`([위치](storage-delete.md))의 `remote` 에 PC의 Tailscale 주소와 들어올 Tailscale 로그인 이름을 적고 PaperLens를 다시 켭니다.
    - 주소는 `tailscale status --json` 의 `Self.DNSName`(끝의 점 빼고), 로그인 이름은 그 사용자의 `LoginName` 입니다.
    - `"remote": {"host": "<pc이름>.<tailnet>.ts.net", "users": ["<내 로그인 이름>"]}`
    - 켜지면 검은 창에 `아이폰·아이패드: https://…` 가 보입니다.

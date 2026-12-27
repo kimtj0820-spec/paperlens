@@ -87,6 +87,9 @@ export const enSettings: typeof koSettings = {
   'set.ai.easyLabel': 'Easiest way:',
   'set.ai.easyMac': (code) => ['Close the Terminal window and double-click ', code, ' again. That window will walk you through installing and signing in. To do it yourself:'],
   'set.ai.easyWin': (code) => ['Close the black window and double-click ', code, ' again. That window will walk you through installing and signing in. To do it yourself:'],
+  'set.ai.openSetup': 'Open the Claude Code setup window',
+  'set.ai.easyInstalled': 'It opens a new window that walks you through installing and signing in. To do it yourself:',
+  'set.ai.setupOpened': 'Opened a new window. Finish installing and signing in there, then check the connection again here.',
   'set.ai.loginAfterInstall': (shell) => `When installation finishes, run the command below in the same ${shell} window. When a browser opens, sign in with your Claude account (Pro/Max).`,
   'set.ai.login': (shell) => `Run the command below in ${shell}. When a browser opens, sign in with your Claude account (Pro/Max).`,
   'set.ai.pathHint': (code, mac) => [
@@ -241,6 +244,7 @@ export const enSettings: typeof koSettings = {
   'set.pdf.how1': (b) => ['Right-click a PDF file → ', b('Open with'), ' → ', b('Choose another app'), ' → choose ', b('PaperLens'), ' and click ', b('Always'), '.'],
   'set.pdf.how2': "Or click 'Open Windows default apps' and change .pdf to PaperLens. It will check again automatically when you come back.",
   'set.pdf.noPythonw': "Couldn't find the file needed to open PDFs (pythonw.exe in .venv). Check that you have started the app with start.bat at least once.",
+  'set.pdf.noPythonwInstalled': "Couldn't find the file needed to open PDFs (pythonw.exe) in the install folder. Please install PaperLens again.",
   'set.pdf.foot': 'Registers only for the current user account on this computer; no admin rights needed. Unlinking removes everything that was registered (if PaperLens was the default PDF app, Windows will let you choose another).',
 
   // Data & privacy
@@ -288,6 +292,15 @@ export const enSettings: typeof koSettings = {
   'set.data.wipeAsk': (what) => `Delete ${what} and all translations, summaries and chat history?`,
   'set.data.cantUndo': "This can't be undone.",
   'set.data.withKey': 'Also delete the saved API key and settings',
+  'set.up.title': 'Updates',
+  'set.up.auto': 'Check for new versions automatically',
+  'set.up.autoDesc': 'When on, the app asks GitHub for the latest version about once a day. No papers or personal data are sent, but GitHub can see the internet address (IP) you connect from.',
+  'set.up.now': 'Look for a new version',
+  'set.up.check': 'Check now',
+  'set.up.checking': 'Checking…',
+  'set.up.latest': 'You have the latest version.',
+  'set.up.found': (v) => `Version ${v} is available.`,
+  'set.up.fail': 'Could not check. Look at your internet connection and try again later.',
   'set.data.fonts': 'Display fonts are IBM Plex Sans KR (a modified version subset and renamed for screen use) and Hahmlet.',
   'set.data.fontLicense': 'View font licenses',
 

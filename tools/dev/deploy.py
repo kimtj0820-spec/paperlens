@@ -70,7 +70,7 @@ def main() -> None:
         except OSError:
             continue
     else:
-        sys.exit("앱이 60초 안에 켜지지 않음: start.bat 창을 확인")
+        sys.exit("앱이 60초 안에 켜지지 않음: start.bat 창을 확인(Claude Code 로그인이 풀려 있으면 '지금 로그인할까요?'에서 기다린다)")
     js = re.search(r"index-[\w-]+\.js", html)
     print(f"다시 켬: 화면 {js.group(0) if js else '?'}, 논문 {len(papers())}편")
 

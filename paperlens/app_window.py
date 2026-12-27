@@ -7,7 +7,7 @@
 다른 사용자 데이터 폴더(--user-data-dir)에 설치된 앱은 쓰지 않는다. 자동화 도구가 띄운 크롬 같은 것이라
 평소 크롬과 로그인·설정이 다르고, 그 크롬이 닫히면 창도 함께 닫힌다.
 
-open_pdf.pyw도 쓰므로 표준 라이브러리만 쓴다.
+화면(브라우저)이 없을 때 알리는 메시지 상자(message)도 여기 있다. open_pdf.pyw도 쓰므로 표준 라이브러리만 쓴다.
 """
 
 from __future__ import annotations
@@ -21,6 +21,18 @@ from pathlib import Path
 
 APP_NAME = "PaperLens"
 BROWSERS = {"chrome_proxy.exe", "chrome.exe", "msedge_proxy.exe", "msedge.exe"}
+
+
+def message(text: str, error: bool = True, ask: bool = False) -> bool:
+    """메시지 상자(윈도우). ask면 예/아니요를 묻고 '예'인지 돌려준다"""
+    if sys.platform != "win32":
+        print(text, file=sys.stderr)
+        return False
+    import ctypes
+
+    MB_YESNO, MB_ICONERROR, MB_ICONQUESTION, MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST = 0x4, 0x10, 0x20, 0x40, 0x10000, 0x40000
+    kind = MB_YESNO | MB_ICONQUESTION if ask else MB_ICONERROR if error else MB_ICONINFORMATION
+    return ctypes.windll.user32.MessageBoxW(None, text, "PaperLens", kind | MB_SETFOREGROUND | MB_TOPMOST) == 6  # IDYES
 
 
 def read_shortcut(path: Path) -> tuple[str, str] | None:

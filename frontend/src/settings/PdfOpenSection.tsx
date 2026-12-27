@@ -7,7 +7,7 @@ import { B, More, Result, Row, spin, type Res } from './parts'
 type PdfOpen = { supported: boolean; registered?: boolean; outdated?: boolean; isDefault?: boolean; ready?: boolean; error?: string }
 
 /** 파일 탐색기에서 PDF를 PaperLens로 열기(윈도우): 연결 프로그램 등록·해제, 기본 앱 안내. 윈도우 설정에서 기본 앱을 바꾸고 돌아오면 다시 읽는다 */
-export function PdfOpenSection() {
+export function PdfOpenSection({ installed }: { installed: boolean }) {
   const [st, setSt] = useState<PdfOpen | null>(null)
   const [busy, setBusy] = useState('')
   const [res, setRes] = useState<Res | null>(null)
@@ -112,7 +112,7 @@ export function PdfOpenSection() {
           />
         ) : null}
       </div>
-      {st.ready === false ? <Result r={{ kind: 'err', text: t('set.pdf.noPythonw') }} /> : null}
+      {st.ready === false ? <Result r={{ kind: 'err', text: t(installed ? 'set.pdf.noPythonwInstalled' : 'set.pdf.noPythonw') }} /> : null}
       {st.error ? <Result r={{ kind: 'err', text: st.error }} /> : null}
       <Result r={res} />
       <p className="st-foot">{t('set.pdf.foot')}</p>

@@ -74,14 +74,21 @@ export const enLanding: typeof koLanding = {
   // -- install --
   'lp.i.kicker': 'Install',
   'lp.i.h2': 'Install it on your computer',
-  'lp.i.s1.title': 'Download the zip for your computer',
-  'lp.i.s1.body': 'Get the file for Windows or for an Apple silicon Mac (M1 or later) from GitHub.',
-  'lp.i.s2.title': 'Unzip it and double-click',
-  'lp.i.s2.body': (c) => ['Open ', c('start.bat'), ' on Windows or ', c('start.command'), ' on a Mac. The first run downloads what it needs, and offers to install Python if you don’t have it.'],
+  'lp.i.s1.title': 'Download the file for your computer',
+  'lp.i.s1.body': 'Get the setup file (.exe) for Windows, or the zip for an Apple silicon Mac (M1 or later).',
+  'lp.i.s2.title': 'Install and open',
+  'lp.i.s2.body': (c) => ['On Windows, run the setup file. On a Mac, unzip and double-click ', c('start.command'), '. On a Mac the first run downloads what it needs, and offers to install Python if you don’t have it.'],
   'lp.i.s3.title': 'Sign in to Claude',
-  'lp.i.s3.body': 'Follow the prompts to install Claude Code and sign in with your Claude account in the browser. PaperLens then opens. Some prompts are in Korean; press Enter to say yes. You can skip this step if you don’t need AI.',
+  'lp.i.s3.body': 'Follow the prompts to install Claude Code and sign in with your Claude account in the browser. Some prompts are in Korean; press Enter to say yes. You can skip this step if you don’t need AI.',
   'lp.i.note': (b) => ['Reading, search, highlights and notes work without a subscription. ', b('Translation, summaries and questions need Claude Pro/Max (or a Claude API key).')],
-  'lp.i.get': 'Download from GitHub',
+  'lp.get.win': 'Download for Windows (.exe)',
+  'lp.get.mac': 'Mac (Apple silicon) zip',
+  'lp.get.all': 'All files',
+  'lp.i.win': (b) => [
+    'Windows 10/11 64-bit · No administrator rights needed · No Python install needed. If “Windows protected your PC” appears the first time you run it, click ',
+    b('More info → Run anyway'),
+    '. It appears because the app isn’t code-signed yet.',
+  ],
   'lp.i.guide': 'Install notes on GitHub',
   // not screen text: the end of the GitHub README address (the heading in tools/public/README.md)
   'lp.i.guideHash': '#english',
@@ -106,7 +113,6 @@ export const enLanding: typeof koLanding = {
   'lp.c.pro.l2': (b) => [b('Chat across papers'), ' (up to 30, with paper and page cited)'],
   'lp.c.pro.l3': 'Export to translated PDF, Excel (.xlsx) and Markdown (.md)',
   'lp.c.pro.l4': (b) => [b('No ads'), ' · Chrome extension · File Explorer (Windows) · iPhone and iPad (Tailscale)'],
-  'lp.c.pro.install': 'Download from GitHub',
   'lp.c.pro.source': 'View source code',
 
   // -- sponsor --
@@ -148,7 +154,7 @@ export const enLanding: typeof koLanding = {
     {
       q: 'What do I need to install it?',
       a: [
-        'A Windows 10/11 PC or an Apple silicon Mac (M1 or later), and an internet connection. If you don’t have Python, the first run helps you install it. Translation, summaries and questions also need Claude Pro/Max (or a Claude API key). See the ',
+        'A 64-bit Windows 10/11 PC or an Apple silicon Mac (M1 or later), and an internet connection. The Windows setup file needs no separate Python install; on a Mac, the first run helps you install Python if you don’t have it. Translation, summaries and questions also need Claude Pro/Max (or a Claude API key). See the ',
         l('install notes on GitHub', 'install'),
         ' for the steps.',
       ],

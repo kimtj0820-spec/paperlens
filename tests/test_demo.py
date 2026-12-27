@@ -89,7 +89,7 @@ def guard(c):
     assert r.status_code == 200 and "pl_vid=" in r.headers["set-cookie"] and "HttpOnly" in r.headers["set-cookie"], r.headers
     assert "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" in r.headers["content-security-policy"]
     who(c, A)
-    for m, path in [("DELETE", "/api/data"), ("PUT", "/api/settings"), ("POST", "/api/papers/import-url"), ("GET", "/api/chats"), ("POST", "/api/folders"), ("GET", "/api/feedback/config")]:
+    for m, path in [("DELETE", "/api/data"), ("PUT", "/api/settings"), ("POST", "/api/papers/import-url"), ("GET", "/api/chats"), ("POST", "/api/folders"), ("GET", "/api/feedback/config"), ("GET", "/api/update"), ("GET", "/api/update?refresh=true")]:
         r = c.request(m, path, json={})
         assert r.status_code == 403 and r.json()["code"] == "demo_locked", (m, path, r.status_code)
     assert c.post("/api/papers", headers={"origin": ""}, files={"file": ("p.pdf", pdf())}).status_code == 403  # Origin 없음

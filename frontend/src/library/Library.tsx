@@ -40,7 +40,7 @@ import { LibraryWelcome } from './LibraryWelcome'
 import { LibraryMenu, under, type At, type Menu, type MenuItem } from './menu'
 import { PaperRow } from './PaperRow'
 import { FILTER_KEY, FOLD_KEY, savedFilter, savedSort, savedTab, SIDE_KEY, SORT_KEY, type Tab } from './prefs'
-import { DemoStrip, ResumeStrip, ShelfStatus } from './ShelfNotices'
+import { DemoStrip, ResumeStrip, ShelfStatus, UpdateStrip } from './ShelfNotices'
 import { SuggestBar, type Suggestion } from './SuggestBar'
 
 type Props = {
@@ -1348,6 +1348,7 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
           </header>
           <div className="lib-content">
             {IS_WEB && !demoTipHidden ? <DemoStrip demo={demo} upLimit={upLimit} onOpenSample={onOpenSample} setDemoTipHidden={setDemoTipHidden} /> : null}
+            <UpdateStrip />
             {banner}
             {empty ? (
               welcome

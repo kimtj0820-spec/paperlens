@@ -351,4 +351,15 @@ export const koLibrary = {
   'eb.hint': '브라우저를 최신 버전으로 업데이트하거나, 새로 고침(F5)해 보세요.',
   'eb.reload': '새로 고침',
   'eb.back': '서재로',
+
+  // -- 새 버전 알림 띠 --
+  'lib.up.aria': '새 버전 알림',
+  // 0.2.0'이', 0.2.2'가': 끝 숫자를 읽는 소리에 맞춘다
+  'lib.up.new': (v: string) => `새 버전 ${v}${/[2459]$/.test(v) ? '가' : '이'} 나왔습니다.`,
+  'lib.up.current': (v: string) => `(지금 ${v})`,
+  'lib.up.how': '받은 파일을 실행하면 덮어 설치되고, 논문과 기록은 그대로입니다.',
+  'lib.up.getSetup': '설치 파일 받기',
+  'lib.up.getPage': '받으러 가기',
+  'lib.up.notes': '바뀐 점',
+  'lib.up.later': '나중에',
 }

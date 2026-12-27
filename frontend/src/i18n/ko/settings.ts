@@ -90,6 +90,9 @@ export const koSettings = {
   'set.ai.easyLabel': '가장 쉬운 방법:',
   'set.ai.easyMac': (code: ReactNode) => ['터미널 창을 닫고 ', code, '를 다시 두 번 클릭하면 그 창에서 설치와 로그인을 차례로 도와줍니다. 직접 하려면:'],
   'set.ai.easyWin': (code: ReactNode) => ['검은 창을 닫고 ', code, '을 다시 더블클릭하면 그 창에서 설치와 로그인을 차례로 도와줍니다. 직접 하려면:'],
+  'set.ai.openSetup': 'Claude Code 설치·로그인 창 열기',
+  'set.ai.easyInstalled': '새로 열리는 창에서 설치와 로그인을 차례로 도와줍니다. 직접 하려면:',
+  'set.ai.setupOpened': '새 창을 열었습니다. 그 창에서 설치와 로그인을 마친 뒤 여기서 연결 상태를 다시 확인해 주세요.',
   'set.ai.loginAfterInstall': (shell: string) => `설치가 끝나면 같은 ${shell} 창에서 아래 명령을 실행합니다. 브라우저가 열리면 지금 쓰는 Claude 계정(Pro/Max)으로 로그인하세요.`,
   'set.ai.login': (shell: string) => `${shell}에서 아래 명령을 실행합니다. 브라우저가 열리면 지금 쓰는 Claude 계정(Pro/Max)으로 로그인하세요.`,
   'set.ai.pathHint': (code: ReactNode, mac: boolean) => [code, `만 쳤을 때 ${mac ? '"command not found"' : '"인식되지 않습니다"'}가 나오면 설치 폴더가 PATH에 없어서입니다. 위처럼 전체 경로로 실행하면 됩니다.`],
@@ -241,6 +244,7 @@ export const koSettings = {
   'set.pdf.how1': (b: Wrap) => ['PDF 파일을 오른쪽 클릭 → ', b('연결 프로그램'), ' → ', b('다른 앱 선택'), ' → ', b('PaperLens'), '를 고르고 ', b('항상'), '을 누르세요.'],
   'set.pdf.how2': "또는 '윈도우 기본 앱 설정 열기'를 눌러 .pdf를 PaperLens로 바꾸세요. 바꾸고 돌아오면 자동으로 다시 확인합니다.",
   'set.pdf.noPythonw': 'PDF를 여는 데 필요한 파일(.venv의 pythonw.exe)을 찾지 못했습니다. start.bat으로 앱을 켠 적이 있는지 확인해 주세요.',
+  'set.pdf.noPythonwInstalled': 'PDF를 여는 데 필요한 파일(pythonw.exe)을 설치 폴더에서 찾지 못했습니다. PaperLens를 다시 설치해 주세요.',
   'set.pdf.foot': '이 컴퓨터의 현재 사용자 계정에만 등록하며 관리자 권한은 필요 없습니다. 연결을 해제하면 등록한 내용을 모두 지웁니다(PDF 기본 앱을 PaperLens로 정해 두었다면 윈도우가 다른 앱을 고르게 합니다).',
 
   // 데이터·개인정보
@@ -287,6 +291,15 @@ export const koSettings = {
   'set.data.wipeAsk': (what: string) => `${what} 번역·요약·대화 기록을 모두 지울까요?`,
   'set.data.cantUndo': '되돌릴 수 없습니다.',
   'set.data.withKey': '저장된 API 키와 설정도 지우기',
+  'set.up.title': '업데이트',
+  'set.up.auto': '새 버전 자동 확인',
+  'set.up.autoDesc': '켜 두면 앱이 하루에 한 번쯤 GitHub에 최신 버전을 물어봅니다. 논문이나 개인 정보는 보내지 않지만, 접속하는 인터넷 주소(IP)는 GitHub에 보입니다.',
+  'set.up.now': '새 버전이 있는지 보기',
+  'set.up.check': '지금 확인',
+  'set.up.checking': '확인 중…',
+  'set.up.latest': '최신 버전입니다.',
+  'set.up.found': (v: string) => `새 버전 ${v}${/[2459]$/.test(v) ? '가' : '이'} 있습니다.`,
+  'set.up.fail': '확인하지 못했습니다. 인터넷 연결을 보고 잠시 뒤 다시 해 주세요.',
   'set.data.fonts': '화면 글꼴은 IBM Plex Sans KR(화면용으로 줄이고 이름을 바꾼 수정본)과 Hahmlet입니다.',
   'set.data.fontLicense': '글꼴 사용 허락 보기',
 

@@ -2,11 +2,12 @@
 
 pythonw.exe로 실행되므로 검은 창이 뜨지 않는다. 하는 일:
 1) PaperLens가 꺼져 있으면 start.bat으로 켠다(평소처럼 'PaperLens' 창이 뜬다. 끝낼 때는 그 창을 닫는다).
+   설치판은 창 없이 paperlens.desktop으로 켠다(끝낼 때는 트레이 아이콘).
 2) PDF를 서재에 올린다. 이미 올린 파일이면(내용이 같으면) 그 논문을 그대로 연다(읽던 자리로).
 3) 그 논문을 연다: 크롬·엣지에 PaperLens 앱을 설치했으면 앱 창, 아니면 기본 브라우저 탭.
 
-표준 라이브러리와 같은 폴더의 app_window.py만 쓴다(앱 패키지를 불러오지 않는다). 문제가 생기면 메시지 상자로 알리고
-data\\open_pdf.log 에 짧게 남긴다.
+표준 라이브러리와 같은 폴더의 app_window.py·paths.py만 쓴다(앱 패키지를 불러오지 않는다). 문제가 생기면 메시지 상자로 알리고
+자료 폴더의 open_pdf.log 에 짧게 남긴다.
 """
 
 from __future__ import annotations
@@ -23,11 +24,14 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-import app_window  # 같은 폴더(스크립트 폴더는 파이썬이 먼저 찾는다)
+HERE = str(Path(__file__).resolve().parent)
+if HERE not in sys.path:  # 설치판의 파이썬(embeddable)은 스크립트 폴더를 찾아보지 않는다
+    sys.path.insert(0, HERE)
 
-APP_DIR = Path(__file__).resolve().parent
-ROOT = APP_DIR.parent
-DATA_DIR = Path(os.environ.get("PAPERLENS_DATA_DIR") or (ROOT / "data"))
+import app_window  # noqa: E402 - 같은 폴더
+from app_window import message  # noqa: E402
+from paths import DATA_DIR, INSTALLED, ROOT_DIR as ROOT  # noqa: E402
+
 PORT = int(os.environ.get("PAPERLENS_PORT", "8765"))
 BASE = f"http://127.0.0.1:{PORT}"
 MAX_BYTES = 200 * 1024 * 1024
@@ -47,16 +51,6 @@ def log(msg: str) -> None:
         p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except Exception:
         pass
-
-
-def message(text: str, error: bool = True) -> None:
-    if not IS_WIN:
-        print(text, file=sys.stderr)
-        return
-    import ctypes
-
-    MB_ICONERROR, MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST = 0x10, 0x40, 0x10000, 0x40000
-    ctypes.windll.user32.MessageBoxW(None, text, "PaperLens", (MB_ICONERROR if error else MB_ICONINFORMATION) | MB_SETFOREGROUND | MB_TOPMOST)
 
 
 def healthy() -> bool:
@@ -120,20 +114,29 @@ def ensure_server() -> bool:
             )
             return False
         bat = ROOT / "start.bat"
-        if not bat.exists():
+        if not INSTALLED and not bat.exists():
             message(f"start.bat을 찾지 못했습니다:\n{bat}")
             return False
         log("PaperLens 켜는 중")
-        flags = subprocess.CREATE_NEW_CONSOLE if IS_WIN else 0  # 평소처럼 'PaperLens' 창이 뜬다
-        subprocess.Popen([str(bat), "--no-browser"], cwd=str(ROOT), creationflags=flags)
+        if INSTALLED:
+            p = subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), "-m", "paperlens.desktop", "--no-browser"])
+        else:
+            flags = subprocess.CREATE_NEW_CONSOLE if IS_WIN else 0  # 평소처럼 'PaperLens' 창이 뜬다
+            subprocess.Popen([str(bat), "--no-browser"], cwd=str(ROOT), creationflags=flags)
         t0 = time.time()
         while time.time() - t0 < START_WAIT:
             time.sleep(0.5)
             if healthy():
                 return True
+            if INSTALLED and p.poll():  # 켜지 못했다는 메시지 상자는 paperlens.desktop이 이미 띄웠다
+                return False
         message(
             "PaperLens가 켜지는 데 시간이 너무 오래 걸립니다.\n"
-            "'PaperLens' 창에 나온 내용을 확인하고, 준비되면 PDF를 다시 열어 주세요."
+            + (
+                f"잠시 뒤 PDF를 다시 열어 주세요. 계속 안 되면 이 파일에 적힌 오류를 확인해 주세요:\n{DATA_DIR / 'paperlens.log'}"
+                if INSTALLED
+                else "'PaperLens' 창에 나온 내용을 확인하고, 준비되면 PDF를 다시 열어 주세요."
+            )
         )
         return False
 

@@ -2,10 +2,16 @@
 
 논문 PDF를 원문 그대로 보면서 한국어 번역을 나란히 읽고, 요약을 확인하고,
 드래그한 부분을 AI에게 물어보는 로컬 웹앱입니다.
-이 컴퓨터(127.0.0.1)에서만 열리고, 논문과 기록은 이 폴더의 `data` 안에만 저장됩니다.
+이 컴퓨터(127.0.0.1)에서만 열리고, 논문과 기록은 내 컴퓨터의 자료 폴더 `data` 안에만 저장됩니다.
 (설정하면 Tailscale로 [내 아이폰·아이패드](docs/manual/iphone-ipad.md)에서도 쓸 수 있습니다.)
 
 ## 켜는 법
+
+**Windows는 설치 파일을 추천합니다:** [PaperLens-Setup.exe](https://github.com/kimtj0820-spec/paperlens/releases/latest/download/PaperLens-Setup.exe)를 실행해 설치하고
+시작 메뉴의 **PaperLens**를 켭니다. 관리자 권한과 Python이 필요 없고, 끌 때는 알림 영역 아이콘 → **종료**입니다.
+'Windows의 PC 보호' 창이 뜨면 **추가 정보 → 실행**. 자세한 것: [설치와 실행](docs/manual/install.md)
+
+설치 없이 zip·소스로 쓸 때(맥 포함):
 
 1. 이 폴더의 **`start.bat`** 을 더블클릭합니다(맥은 **`start.command`** 를 두 번 클릭).
 2. 처음 한 번은 Python 환경을 만들고 패키지(약 100MB)를 설치하느라 1~5분 걸립니다.
@@ -19,7 +25,7 @@
 
 - PDF 열람·검색·목차는 설정 없이 쓸 수 있습니다.
 - 번역·요약·질문은 **내 Claude 요금제(Pro/Max)** 로 동작합니다(API 요금 없음).
-- `start.bat`이 Claude Code 설치와 로그인을 도와줍니다.
+- 설치판은 설정 → AI 연결의 단추가, zip·소스는 `start.bat`이 Claude Code 설치와 로그인을 도와줍니다.
   직접 하려면 [AI 연결](docs/manual/ai-connection.md)을 보세요.
 - AI 기능을 쓸 때는 필요한 논문 내용이 Anthropic으로 전송됩니다([보내는 것](docs/manual/privacy.md)).
 

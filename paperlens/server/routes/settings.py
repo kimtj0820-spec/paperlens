@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import platform
+import subprocess
+import sys
 import time
+from pathlib import Path
+
+from fastapi import Request
 
 from ... import __version__, config, demo, i18n, langs, secret_store, winassoc
 from ...ai import cc_engine, client, gemini
@@ -48,6 +54,7 @@ def settings_view(refresh: bool = False) -> dict:
         "dataBytes": 0 if config.DEMO else state.storage.data_size(),
         "platform": platform.system(),
         "version": __version__,
+        "installed": config.INSTALLED,
         "layout": analyze.layout_status(),  # 새 논문을 분석할 모델(분석 정보 탭의 '최신 모델로 다시 분석')
     }
 
@@ -65,8 +72,10 @@ async def get_settings(refresh: bool = False):
 
 @router.put("/api/settings")
 async def put_settings(body: dict):
-    allowed = {k: body[k] for k in ("engine", "claudeCode", "models", "effort", "translation", "prices", "uiLanguage", "outputLanguage") if k in body}
+    allowed = {k: body[k] for k in ("engine", "claudeCode", "models", "effort", "translation", "prices", "uiLanguage", "outputLanguage", "updateCheck") if k in body}
     config.save_settings(allowed)
+    if state.desktop:
+        state.desktop.refresh()  # 트레이 글자도 새 화면 언어로
     return await asyncio.to_thread(settings_view, True)
 
 
@@ -197,3 +206,38 @@ async def pdf_open_action(body: dict):
     except OSError as e:
         err(500, i18n.msg("system.registry_write_failed", error=e))
     err(400, i18n.msg("system.unknown_action"))
+
+
+# ---------------------------------------------------------------------------
+# 설치판: 끄기, Claude Code 설치·로그인 창
+# ---------------------------------------------------------------------------
+
+
+def _this_pc_only(request: Request) -> None:
+    """휴대폰(Tailscale)에서 온 요청은 거절한다. tailscale serve는 X-Forwarded-For를 붙이므로 Host를 이 PC 주소로 꾸며도 걸린다"""
+    from ..main import allowed_hosts  # main이 이 파일을 불러오므로 여기서 부른다
+
+    if request.headers.get("host", "") not in allowed_hosts() or "x-forwarded-for" in request.headers:
+        err(403, i18n.msg("system.this_pc_only"))
+
+
+@router.post("/api/system/quit")
+async def quit_app(request: Request):
+    """끄기를 시작하고 프로세스 번호를 돌려준다(desktop.py --quit이 그 프로세스가 끝날 때까지 기다린다)"""
+    if not state.desktop:
+        err(404, i18n.msg("system.installed_only"))
+    _this_pc_only(request)
+    if state.jobs.busy():
+        err(409, i18n.msg("system.busy"))
+    state.desktop.quit()
+    return {"ok": True, "pid": os.getpid()}
+
+
+@router.post("/api/system/claude-setup")
+async def claude_setup_window(request: Request):
+    if not config.INSTALLED:
+        err(404, i18n.msg("system.installed_only"))
+    _this_pc_only(request)
+    # 명령은 고정이다. 요청에서 받은 값을 넣지 않는다
+    subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), "-m", "paperlens.claude_setup"], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    return {"ok": True}

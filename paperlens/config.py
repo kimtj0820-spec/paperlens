@@ -12,11 +12,9 @@ import os
 import threading
 import uuid
 from contextvars import ContextVar
-from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
-ROOT_DIR = APP_DIR.parent
-DATA_DIR = Path(os.environ.get("PAPERLENS_DATA_DIR") or (ROOT_DIR / "data")).resolve()
+from .paths import APP_DIR, DATA_DIR, INSTALLED, ROOT_DIR  # noqa: F401 - INSTALLED·ROOT_DIR는 다른 파일이 config에서 읽는다
+
 PAPERS_DIR = DATA_DIR / "papers"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 DB_PATH = DATA_DIR / "paperlens.db"
@@ -119,6 +117,8 @@ DEFAULT_SETTINGS = {
     "uiLanguage": "",
     # 번역·요약·대화 답의 언어. 'auto' = 화면 언어와 같게
     "outputLanguage": "auto",
+    # 켤 때 GitHub에 새 버전이 있는지 확인(paperlens/updates.py)
+    "updateCheck": True,
 }
 
 ALLOWED_EFFORT = {"", "low", "medium", "high", "xhigh", "max"}
@@ -196,6 +196,7 @@ def save_settings(new: dict) -> dict:
         merged["uiLanguage"] = current.get("uiLanguage") if current.get("uiLanguage") in LANGS else ""
     if merged.get("outputLanguage") not in (*LANGS, "auto"):
         merged["outputLanguage"] = "auto"
+    merged["updateCheck"] = bool(merged.get("updateCheck", True))
     with _lock:
         tmp = SETTINGS_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")

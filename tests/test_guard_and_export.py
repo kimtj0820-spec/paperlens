@@ -6,7 +6,9 @@
 import os
 import sys
 import tempfile
+import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 os.environ["PAPERLENS_DATA_DIR"] = tempfile.mkdtemp(prefix="paperlens-test-")
@@ -3509,6 +3511,188 @@ def feedback_board():
     assert lay["page"] == 3 and lay["model"] == "full-v4"
 
 
+def installed_edition():
+    """설치판: 자료 폴더 정하기, 탐색기 연결 명령, 끄기(--quit)의 종료 코드. 레지스트리와 실제 앱(8765)은 건드리지 않는다"""
+    import ctypes
+    import http.server
+    import json
+    import subprocess
+    import threading
+
+    from paperlens import desktop, paths, winassoc
+
+    # 자료 폴더: 환경 변수 > 설치판은 %LOCALAPPDATA% > 앱 폴더
+    root = Path(tempfile.mkdtemp(prefix="paperlens-inst-")).resolve()
+    old = {k: os.environ.get(k) for k in ("PAPERLENS_DATA_DIR", "LOCALAPPDATA")}
+    try:
+        assert paths.data_dir(root) == config.DATA_DIR == Path(old["PAPERLENS_DATA_DIR"]).resolve()
+        del os.environ["PAPERLENS_DATA_DIR"]
+        os.environ["LOCALAPPDATA"] = str(root / "local")
+        assert paths.data_dir(root) == root / "data" and not paths.is_installed(root)
+        (root / "installed").touch()
+        assert paths.data_dir(root) == root / "local" / "PaperLens" / "data" and paths.is_installed(root)
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    assert config.INSTALLED is False
+    try:
+        desktop.run(False)
+        raise AssertionError("설치판이 아닌데 켜짐")
+    except RuntimeError:
+        pass
+    if sys.platform != "win32":
+        return
+
+    # 탐색기 연결: 함께 깔린 pythonw.exe, 지우기는 이 설치판의 것일 때만
+    (root / "python").mkdir()
+    (root / "python" / "pythonw.exe").touch()
+    removed, real = [], (winassoc._read, winassoc.uninstall, sys.executable, config.PORT)
+    config.INSTALLED, sys.executable = True, str(root / "python" / "python.exe")
+    winassoc.uninstall = lambda: removed.append(1)
+    try:
+        cmd = f'"{root / "python" / "pythonw.exe"}" "{config.APP_DIR / "open_pdf.pyw"}" "%1"'
+        assert winassoc.expected_command() == cmd
+        for found, n in ((None, 0), (cmd.replace("python", "other"), 0), (cmd.upper(), 1)):
+            winassoc._read = lambda *_a, _f=found: _f
+            assert desktop.unregister() == 0 and len(removed) == n, found
+        (root / "python" / "pythonw.exe").unlink()
+        assert winassoc.expected_command() is None
+    finally:
+        config.INSTALLED = False
+        winassoc._read, winassoc.uninstall, sys.executable, _ = real
+
+    # 끄기: 뮤텍스가 있을 때만(설치판이 켜져 있을 때만) 부탁하고, 프로세스가 끝날 때까지 기다린다
+    answer, asked = [404, {}], []
+
+    class Fake(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def reply(self, code, body):
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+        def do_GET(self):
+            self.reply(200, {"app": "PaperLens"})
+
+        def do_POST(self):
+            asked.append((self.path, self.headers["X-PaperLens"]))
+            self.reply(*answer)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    k = desktop._kernel32()
+    config.PORT = srv.server_address[1]
+    try:
+        assert desktop.quit_running() == 0 and not asked  # zip판·개발판만 켜져 있다
+        held = k.CreateMutexW(None, False, desktop._mutex_name(config.PORT))
+        answer[:] = [409, {}]
+        assert desktop.quit_running() == 2 and asked == [("/api/system/quit", "1")]
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"])
+        answer[:] = [200, {"ok": True, "pid": child.pid}]
+        assert desktop.quit_running() == 0 and child.wait(0.5) == 0
+        answer[:] = [404, {}]  # 뮤텍스를 쥔 것이 서버가 아니면 그것이 끝나기를 기다린다
+        threading.Timer(1, ctypes.windll.kernel32.CloseHandle, (ctypes.c_void_p(held),)).start()
+        assert desktop.quit_running() == 0
+    finally:
+        config.PORT = real[3]
+        srv.shutdown()
+        srv.server_close()
+
+
+def update_rules():
+    """새 버전 확인의 판단 규칙과 기억(진짜 인터넷은 부르지 않는다)"""
+    import io
+    import urllib.error
+    import urllib.request
+
+    from paperlens import updates
+    from paperlens.server.routes import update as route
+
+    base = updates.RELEASES
+    exe = {"name": "PaperLens-Setup.exe", "browser_download_url": base + "download/v0.3.0/PaperLens-Setup.exe"}
+    rel = lambda tag="v0.3.0", **kw: {"tag_name": tag, "html_url": base + "tag/" + tag, "assets": [exe], **kw}  # noqa: E731
+    view = lambda release, current="0.2.0", installed=True: updates.view(updates._parse(release), True, current, installed)  # noqa: E731
+    page = base + "tag/v0.3.0"
+    assert view(rel()) == {"enabled": True, "current": "0.2.0", "latest": "0.3.0", "newer": True, "url": exe["browser_download_url"], "notes": page, "kind": "setup"}
+    for current in ("0.3.0", "0.4.0"):  # 같은 판, 옛 판
+        assert view(rel(), current) == {"enabled": True, "current": current, "latest": "0.3.0", "newer": False, "url": None, "notes": None, "kind": "page"}
+    assert view(rel("v0.10.0"), "0.9.1")["newer"] and not view(rel("0.9.1"), "0.10.0")["newer"]
+    for got in (view(rel(assets=[])), view(rel(assets=None)), view(rel(assets=[{**exe, "name": "PaperLens-Setup.exe.txt"}])), view(rel(), installed=False)):
+        assert (got["kind"], got["url"], got["newer"]) == ("page", page, True), got
+    # 우리 릴리스 아래가 아닌 주소는 쓰지 않는다
+    for bad in ("https://evil.example/x.exe", "https://github.com/other/paperlens/releases/x", "javascript:alert(1)", None, 3):
+        got = view(rel(html_url=bad, assets=[{**exe, "browser_download_url": bad}]))
+        assert (got["kind"], got["url"], got["notes"]) == ("page", base + "latest", base + "latest"), got
+    for odd in (rel("v0.3.0-rc.1"), rel("model-full-v4"), rel("v0.3"), rel(draft=True), rel(prerelease=True), rel(tag_name=None), [], "x", None, {}):
+        try:
+            updates._parse(odd)
+        except ValueError:
+            continue
+        raise AssertionError(odd)
+
+    asked, answer, now = [], [rel()], [1000.0]
+
+    def fetch(context=None):
+        asked.append(1)
+        time.sleep(0.05)
+        if isinstance(answer[0], Exception):
+            raise answer[0]
+        return answer[0]
+
+    real = updates.fetch_latest, updates.time, route.__version__
+    updates.fetch_latest, updates.time, updates._last = fetch, types.SimpleNamespace(monotonic=lambda: now[0]), None
+    route.__version__ = "0.2.0"
+    c = TestClient(server.app)
+    get = lambda q="": c.get("/api/update" + q, headers={"host": LOCAL}).json()  # noqa: E731
+    try:
+        config.save_settings({"updateCheck": False})
+        assert get() == {"enabled": False, "current": "0.2.0", "latest": None, "newer": False, "url": None, "notes": None, "kind": "page"} and not asked
+        config.save_settings({"updateCheck": True})
+        with ThreadPoolExecutor(5) as pool:  # 동시에 와도 조회는 한 번
+            assert [x["latest"] for x in pool.map(lambda _: updates.latest_release(), range(5))] == ["0.3.0"] * 5 and len(asked) == 1
+        for later, q, count in ((59, "?refresh=true", 1), (61, "?refresh=true", 2), (updates.DAY - 1, "", 2), (1, "", 3)):
+            now[0] += later
+            assert get(q)["newer"] and len(asked) == count, (later, q, len(asked))
+        # 실패(시간 초과, 인터넷 없음, 403 한도 초과, JSON이 아님)는 조용히, 한 시간 기억
+        limit = urllib.error.HTTPError(updates.API, 403, "rate limit exceeded", {}, None)
+        for error in (TimeoutError(), urllib.error.URLError("no network"), limit, ValueError("bad json")):
+            answer[0], updates._last, before = error, None, len(asked)
+            got = get()
+            assert (got["latest"], got["newer"], got["url"]) == (None, False, None) and len(asked) == before + 1, got
+            now[0] += updates.HOUR - 1
+            assert get() == got and len(asked) == before + 1
+            now[0] += 2
+            assert get() == got and len(asked) == before + 2
+    finally:
+        updates.fetch_latest, updates.time, route.__version__ = real
+        updates._last = None
+
+    # 조회 함수: 정해진 주소, 버전 없는 User-Agent, 토큰 없음, 5초, 크기 제한
+    sent, body = [], [b'{"tag_name": "v1.0.0"}']
+
+    def urlopen(req, timeout=None, context=None):
+        sent.append((req.full_url, dict(req.header_items()), timeout))
+        return io.BytesIO(body[0])
+
+    real_open, urllib.request.urlopen = urllib.request.urlopen, urlopen
+    try:
+        assert updates.fetch_latest() == {"tag_name": "v1.0.0"}
+        url, headers, timeout = sent[0]
+        assert url == updates.API and timeout == 5 and headers == {"User-agent": "PaperLens", "Accept": "application/vnd.github+json"}, sent
+        body[0] = b" " * (updates.MAX_BYTES + 1)
+        try:
+            updates.fetch_latest()
+            raise AssertionError("큰 답을 받았다")
+        except ValueError:
+            pass
+    finally:
+        urllib.request.urlopen = real_open
+
+
+installed_edition()
+update_rules()
 picture_eqnum_without_math()
 textbook_fixes()
 feedback_board()

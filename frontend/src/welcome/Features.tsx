@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { flushSync } from 'react-dom'
 import { getLang, t } from '../i18n'
 import type { koFeatures } from '../i18n/ko/features'
-import { GITHUB_RELEASES_URL, SAMPLE_PAPER_ID } from '../release'
+import { SAMPLE_PAPER_ID } from '../release'
 import { IconCheck, IconDownload, IconSpark } from '../shared/icons'
 import { FeatureMedia, NARROW, mediaSrc } from './FeatureMedia'
 import { pageHref } from './publicPages'
@@ -230,7 +230,8 @@ export function Features() {
               <IconSpark />
               <span>{t('ft.try')}</span>
             </a>
-            <a className="btn lp-cta-lg" href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+            {/* 첫 화면의 설치 안내로: 운영체제별 내려받기 단추와 처음 실행 안내가 거기 있다 */}
+            <a className="btn lp-cta-lg" href={`${pageHref('home', getLang())}#install`}>
               <IconDownload />
               <span>{t('ft.get')}</span>
             </a>

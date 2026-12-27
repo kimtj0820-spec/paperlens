@@ -55,7 +55,7 @@ export const enDemo: typeof koDemo = {
   ],
   'dm.lm.perk1': (b: Wrap) => [b('Unlimited papers & folders'), ' — upload as many PDFs as you like, with AI folder suggestions and Excel/Markdown export'],
   'dm.lm.perk2': (b: Wrap) => [b('Multi-paper chat (up to 30 papers)'), ' — chat with a whole folder and compare methods and results across papers, with cited pages'],
-  'dm.lm.perk3': (b: Wrap, c: Wrap) => [b('Stored on your computer, no ads'), ' — Windows (', c('start.bat'), ') · Mac (', c('start.command'), '), Chrome extension'],
+  'dm.lm.perk3': (b: Wrap, c: Wrap) => [b('Stored on your computer, no ads'), ' — Windows (setup file) · Mac (zip and ', c('start.command'), '), Chrome extension'],
   'dm.lm.install': 'Install free from GitHub',
   'dm.lm.repo': 'View repository',
   'dm.lm.replaceText': (b: Wrap, title: string) => ['To keep trying with a different paper on the web, you can replace your current demo paper (', b(title), ').'],

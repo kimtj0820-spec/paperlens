@@ -161,6 +161,19 @@ export type Settings = {
   uiLanguage: string
   /** AI 출력 언어('auto' = 화면 언어와 같게) */
   outputLanguage: string
+  /** 새 버전 자동 확인 */
+  updateCheck: boolean
+}
+
+/** GET /api/update: 새 릴리스가 있는지. kind 'setup'이면 url에서 설치 파일을 바로 받고, 'page'면 릴리스 페이지다. notes는 바뀐 점이 적힌 릴리스 페이지 주소 */
+export type UpdateInfo = {
+  enabled: boolean
+  current: string
+  latest: string | null
+  newer: boolean
+  url: string | null
+  notes: string | null
+  kind: 'setup' | 'page'
 }
 
 export type ClaudeCodeStatus = {
@@ -201,6 +214,8 @@ export type SettingsView = {
   dataBytes: number
   platform: string
   version: string
+  /** 윈도우 설치 파일로 깐 것(start.bat·.venv가 없다) */
+  installed: boolean
   /** 새 논문을 분석할 레이아웃 모델(engine 'own'이면 model·ready가 있다) */
   layout?: { engine: string; model?: string; ready?: boolean }
 }

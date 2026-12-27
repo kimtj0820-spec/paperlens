@@ -55,7 +55,7 @@ export const koDemo = {
   ],
   'dm.lm.perk1': (b: Wrap) => [b('무제한 논문 & 폴더 정리'), ' — PDF를 몇 편이든 올리고 AI 폴더 추천·Excel/Markdown 내보내기'],
   'dm.lm.perk2': (b: Wrap) => [b('여러 논문 비교 대화 (최대 30편)'), ' — 폴더 전체를 묶어 논문 간 방법론·결과를 근거 쪽과 함께 비교'],
-  'dm.lm.perk3': (b: Wrap, c: Wrap) => [b('내 컴퓨터에 저장, 광고 없음'), ' — Windows(', c('start.bat'), ') · Mac(', c('start.command'), '), 크롬 확장'],
+  'dm.lm.perk3': (b: Wrap, c: Wrap) => [b('내 컴퓨터에 저장, 광고 없음'), ' — Windows(설치 파일) · Mac(zip과 ', c('start.command'), '), 크롬 확장'],
   'dm.lm.install': 'GitHub에서 무료 설치하기',
   'dm.lm.repo': '저장소 보기',
   'dm.lm.replaceText': (b: Wrap, title: string) => ['웹에서 다른 논문으로 계속 체험하고 싶다면, 기존 체험 논문(', b(title), ')을 교체할 수 있어요.'],

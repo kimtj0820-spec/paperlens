@@ -1,0 +1,3 @@
+# 설치판(.exe)에만 더 넣는 패키지: 알림 영역 아이콘(paperlens/desktop.py)
+pystray==0.19.5
+pillow==13.0.0

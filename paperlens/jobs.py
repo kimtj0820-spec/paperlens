@@ -73,6 +73,9 @@ class JobManager:
     def __init__(self):
         self.jobs: dict[str, Job] = {}
 
+    def busy(self) -> bool:
+        return any(j.status == "running" for j in list(self.jobs.values()))
+
     def active(self, paper_id: str, kind: Optional[str] = None) -> list[Job]:
         return [
             j

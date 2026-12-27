@@ -1,12 +1,15 @@
-// 논문 목록 위의 줄들: 이어 읽기, 진행·오류·알림, 체험판 안내 띠
+// 논문 목록 위의 줄들: 이어 읽기, 진행·오류·알림, 체험판 안내 띠, 새 버전 알림 띠
+import { useEffect, useState } from 'react'
 import { demoLeft, type DemoStatus } from '../welcome/DemoCta'
 import { t } from '../i18n'
 import { IconBookOpen, IconClose, IconSpark } from '../shared/icons'
+import { get } from '../shared/api'
 import { batchText } from '../chats/common'
-import { GITHUB_RELEASES_URL } from '../release'
-import { setPref } from '../shared/theme'
-import type { Job, Paper } from '../shared/types'
+import { GITHUB_RELEASES_URL, IS_WEB } from '../release'
+import { pref, setPref } from '../shared/theme'
+import type { Job, Paper, UpdateInfo } from '../shared/types'
 import { EXPORTS, rich, type ExportType } from './labels'
+import { safeLink, showUpdate, UPDATE_SKIP_KEY } from './update'
 
 export function ResumeStrip({ resume, onOpen }: { resume: Paper; onOpen: (id: string) => void }) {
   const page = resume?.position?.page || 0
@@ -134,6 +137,50 @@ export function DemoStrip({ demo, upLimit, onOpenSample, setDemoTipHidden }: Dem
           }}
         >
           <IconClose />
+        </button>
+      </span>
+    </div>
+  )
+}
+
+/** 서재를 열 때 한 번 묻고, 새 버전이 있으면 띠를 보인다. 늦거나 실패하면 아무것도 안 보인다 */
+export function UpdateStrip() {
+  const [info, setInfo] = useState<UpdateInfo | null>(null)
+  const [skipped, setSkipped] = useState(() => pref(UPDATE_SKIP_KEY, ''))
+  useEffect(() => {
+    if (IS_WEB) return
+    get<UpdateInfo>('/api/update')
+      .then(setInfo)
+      .catch(() => {})
+  }, [])
+  if (!info || !showUpdate(info, skipped, location.hostname)) return null
+  return (
+    <div className="demo-strip" role="region" aria-label={t('lib.up.aria')}>
+      <span className="demo-strip-text">
+        <IconSpark />
+        <span>
+          <strong>{t('lib.up.new')(info.latest!)}</strong> {t('lib.up.current')(info.current)}
+          {info.kind === 'setup' ? ' ' + t('lib.up.how') : ''}
+        </span>
+      </span>
+      <span className="demo-strip-acts">
+        <a className="btn small primary" href={safeLink(info.url)!} target="_blank" rel="noopener noreferrer">
+          {info.kind === 'setup' ? t('lib.up.getSetup') : t('lib.up.getPage')}
+        </a>
+        {info.kind === 'setup' && safeLink(info.notes) ? (
+          <a className="btn small" href={safeLink(info.notes)!} target="_blank" rel="noopener noreferrer">
+            {t('lib.up.notes')}
+          </a>
+        ) : null}
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            setPref(UPDATE_SKIP_KEY, info.latest!)
+            setSkipped(info.latest!)
+          }}
+        >
+          {t('lib.up.later')}
         </button>
       </span>
     </div>

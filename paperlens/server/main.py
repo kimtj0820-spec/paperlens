@@ -17,7 +17,7 @@ from ..analysis import common, reanalyze
 from ..library.storage import Storage
 from . import analyze_jobs, errors, state
 from .router import _WholeCharsRoute
-from .routes import ask, chats, export, folders, jobs, marks, papers, pdf, reading, settings, suggestions, summaries, translations
+from .routes import ask, chats, export, folders, jobs, marks, papers, pdf, reading, settings, suggestions, summaries, translations, update
 from .routes import feedback as feedback_routes
 
 log = logging.getLogger("paperlens.server")
@@ -187,7 +187,7 @@ async def _demo_cleanup():
 
 # 먼저 붙인 주소가 먼저 맞는다: 이 차례를 바꾸지 않는다.
 # include_router는 길을 묶음째 넣어(FastAPI 0.148) app.routes에 주소가 하나하나 보이지 않으므로 길을 그대로 옮겨 담는다
-for part in (settings, papers, folders, reading, suggestions, chats, export, pdf, translations, marks, summaries, jobs, ask, feedback_routes):
+for part in (settings, papers, folders, reading, suggestions, chats, export, pdf, translations, marks, summaries, jobs, ask, feedback_routes, update):
     app.router.routes.extend(part.router.routes)
 
 

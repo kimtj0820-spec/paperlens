@@ -4,7 +4,7 @@
 
 ## 시작
 
-- [설치와 실행](install.md): `start.bat`, 앱 창, 맥, 필요한 것
+- [설치와 실행](install.md): 설치 파일, 업데이트·제거, zip에서 자료 옮기기, 맥
 - [AI 연결](ai-connection.md): Claude 구독(Claude Code) 설치·로그인, API 키 방식
 
 ## 서재

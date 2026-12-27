@@ -18,11 +18,19 @@
 
 ## 설치 (Windows · Apple 실리콘 맥)
 
-1. [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest)에서 내 컴퓨터에 맞는 zip(`PaperLens-Windows-…zip` 또는 `PaperLens-Mac-…zip`)을 받습니다.
-2. 압축을 풉니다.
-3. **`start.bat`**(맥은 `start.command`)을 두 번 클릭합니다. 처음 한 번은 Python과 패키지(약 100MB)를 준비하느라 몇 분 걸리고, 필요한 것이 없으면 검은 창이 하나씩 물어봅니다. 끝나면 브라우저에 http://127.0.0.1:8765 가 열립니다.
+**Windows 10/11 64비트(x64, 추천):** [PaperLens-Setup.exe 받기](https://github.com/kimtj0820-spec/paperlens/releases/latest/download/PaperLens-Setup.exe)
 
-필요한 것: Windows 10/11 또는 Apple 실리콘(M1 이후) 맥, Python 3.11~3.13(없으면 `start.bat`이 설치를 도움), 인터넷.
+1. 받은 파일을 실행합니다. 관리자 권한과 Python 설치는 필요 없습니다.
+2. 코드 서명이 아직 없어 'Windows의 PC 보호' 창이 뜰 수 있습니다. **추가 정보 → 실행**을 누릅니다.
+3. 설치가 끝나면 브라우저에 http://127.0.0.1:8765 가 열리고, 알림 영역(시계 옆)에 PaperLens 아이콘이 남습니다(열기·데이터 폴더·종료).
+
+**Apple 실리콘(M1 이후) 맥:** [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest)의 `PaperLens-Mac.zip`을 풀고 `start.command`를 두 번 클릭합니다.
+
+**설치 없이(Windows):** 같은 곳의 `PaperLens-Windows.zip`을 풀고 `start.bat`을 두 번 클릭합니다. zip은 Python 3.11~3.13이 필요하고(없으면 설치를 도움), 처음 한 번은 패키지를 준비하느라 몇 분 걸립니다.
+
+- 받은 파일은 `SHA256SUMS.txt`로 확인할 수 있습니다.
+- 업데이트: 새 버전이 나오면 앱이 알려 줍니다. 새 설치 파일을 받아 실행하면 덮어 설치되고 자료는 남습니다.
+- zip에서 설치판으로 바꿀 때 자료는 자동으로 옮겨지지 않습니다. [옮기는 법](docs/manual/install.md#zip으로-쓰던-자료-옮기기)
 
 **AI 기능(번역·요약·질문)은 각자의 Claude 구독(Pro/Max)으로 동작합니다.** 앱이 내 컴퓨터의 공식 Claude Code를 불러 쓰므로 API 요금이 따로 들지 않고, 사용량은 요금제 한도에서 차감됩니다. 원하면 설정에서 Claude API 키 방식으로 바꿀 수 있습니다. PDF 열기·검색·목차는 AI 없이 쓸 수 있습니다.
 
@@ -30,7 +38,8 @@
 
 ## 개인정보
 
-- 앱은 이 컴퓨터(127.0.0.1)에서만 열리고, 논문·번역·대화는 앱 폴더의 `data`에만 저장됩니다.
+- 앱은 이 컴퓨터(127.0.0.1)에서만 열리고, 논문·번역·대화는 `data` 폴더에만 저장됩니다(설치판은 `%LOCALAPPDATA%\PaperLens\data`, 업데이트·제거해도 남음).
+- 하루에 한 번쯤 GitHub에 새 버전이 있는지 묻습니다. 접속 IP와 'PaperLens'라는 이름만 가며, 설정에서 끌 수 있습니다.
 - AI 기능을 쓸 때만 필요한 논문 내용이 Anthropic(Claude)으로 전송됩니다. 무엇을 보내는지는 [개인정보와 외부 전송](docs/manual/privacy.md)에 모두 적혀 있습니다.
 - 웹 체험판은 별도 서버에서 돌며, 올린 논문은 올린 사람만 보고 72시간 뒤 지워집니다. 체험판의 AI는 Google Gemini API를 씁니다.
 
@@ -79,9 +88,19 @@ Korean translation (or draws the translation over the original layout), writes s
 their source paragraphs, and lets you ask an AI about any selected sentence, figure, table, equation or region. Papers,
 translations and notes stay in the app's `data` folder on your computer.
 
-- **Install (Windows, Apple silicon Mac):** download the zip from
-  [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest), unzip it, and double-click `start.bat`
-  (`start.command` on a Mac). It sets up Python and the packages on first run and opens http://127.0.0.1:8765.
+- **Install on Windows 10/11 64-bit (x64, recommended):** download
+  [PaperLens-Setup.exe](https://github.com/kimtj0820-spec/paperlens/releases/latest/download/PaperLens-Setup.exe) and run it. No admin rights or Python needed.
+  The file is not code-signed yet, so if "Windows protected your PC" appears, choose **More info → Run anyway**.
+  PaperLens runs from a tray icon (open, data folder, quit).
+- **Mac (Apple silicon):** unzip `PaperLens-Mac.zip` from [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest)
+  and double-click `start.command`. **Without installing on Windows:** unzip `PaperLens-Windows.zip` and double-click
+  `start.bat` (needs Python 3.11–3.13; it helps you install it).
+- **Updates:** the app asks GitHub about once a day whether there is a newer version (only your IP and the name
+  "PaperLens" are sent; you can turn it off in Settings). You download and run the new installer yourself; your data stays.
+  `SHA256SUMS.txt` lets you verify downloads.
+- **Moving from the zip version:** data is not moved automatically. Close the old app and the new one. In
+  `%LOCALAPPDATA%\PaperLens`, rename the `data` folder if there is one (don't copy over it), then *copy* the whole old
+  `data` folder there. Keep the old folder until you have checked the new app.
 - **AI:** translation, summaries and Q&A run through your own Claude subscription (Pro/Max) via the official Claude Code
   CLI, so there are no separate API charges. A Claude API key mode is also available. Reading, search and the table of
   contents work without AI.

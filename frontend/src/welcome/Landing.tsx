@@ -18,7 +18,7 @@ import {
   IconSide,
   IconSpark,
 } from '../shared/icons'
-import { DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, SPONSOR_LABEL, SPONSOR_URL } from '../release'
+import { DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, MAC_ZIP_URL, SPONSOR_LABEL, SPONSOR_URL, WINDOWS_SETUP_URL } from '../release'
 import { PageLink, SiteChrome } from './SiteChrome'
 
 type Props = {
@@ -37,6 +37,21 @@ const L = (s: string, to: 'features' | 'install') =>
   ) : (
     <a key={s} href={GITHUB_URL + t('lp.i.guideHash')} target="_blank" rel="noopener noreferrer">{s}</a>
   )
+
+// 설치 안내와 비교표가 함께 쓰는 내려받기 단추. exe·zip은 바로 받고(새 탭 없이), '모든 파일'은 릴리스 페이지
+const Downloads = () => (
+  <>
+    <a className="btn primary" href={WINDOWS_SETUP_URL}>
+      <IconDownload /> {t('lp.get.win')}
+    </a>
+    <a className="btn" href={MAC_ZIP_URL}>
+      <IconDownload /> {t('lp.get.mac')}
+    </a>
+    <a className="btn ghost" href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+      {t('lp.get.all')} <IconExternal />
+    </a>
+  </>
+)
 
 // 미리보기는 샘플 논문을 연 실제 앱 화면 캡처(tools/dev/landing_shots.js가 만든 public/landing/{ko,en}-*.webp, 1280×700을 1.5배로).
 // 체험판 빌드에만 싣는다(vite.config.ts의 dropLandingShots)
@@ -277,13 +292,12 @@ export function Landing({ onTryUpload, onTrySample }: Props) {
           </div>
           <p className="lp-inst-note">{t('lp.i.note')(B)}</p>
           <div className="lp-plan-acts lp-inst-acts">
-            <a className="btn primary" href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
-              <IconDownload /> {t('lp.i.get')} <IconExternal />
-            </a>
+            <Downloads />
             <a className="btn ghost" href={GITHUB_URL + t('lp.i.guideHash')} target="_blank" rel="noopener noreferrer">
               <IconGitHub /> {t('lp.i.guide')}
             </a>
           </div>
+          <p className="lp-inst-note">{t('lp.i.win')(B)}</p>
         </section>
 
         {/* Slot A: Landing Mid Sponsor Banner (CLS=0, Web Mode Only) */}
@@ -331,9 +345,7 @@ export function Landing({ onTryUpload, onTrySample }: Props) {
                 <li><IconCheck /> <span>{t('lp.c.pro.l4')(B)}</span></li>
               </ul>
               <div className="lp-plan-acts">
-                <a className="btn primary" href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">
-                  <IconDownload /> {t('lp.c.pro.install')} <IconExternal />
-                </a>
+                <Downloads />
                 <a className="btn ghost" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                   <IconGitHub /> {t('lp.c.pro.source')}
                 </a>
