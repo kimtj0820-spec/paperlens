@@ -23,6 +23,7 @@
 - 서버는 `127.0.0.1`에만 묶인다(`config.HOST`). "이 컴퓨터에서만 열린다"는 것이 지금의 보호 장치다.
 - `main.py`의 `local_only_guard`가 모든 요청을 거른다.
   - `Host`가 `127.0.0.1:포트`, `localhost:포트`, `[::1]:포트`가 아니면 403. DNS 리바인딩을 막기 위해서다.
+  - 이 PC 주소인데 `X-Forwarded-For`·`X-Forwarded-Host`가 있어도 403. `tailscale serve`는 다른 기기가 꾸민 `Host`를 그대로 넘기므로, 없으면 계정 확인을 건너뛸 수 있다.
   - `/api/`의 GET이 아닌 요청은 `X-PaperLens: 1` 헤더가 꼭 있어야 한다(화면 `shared/api.ts`가 붙인다). CSRF를 막기 위해서다.
   - `Origin`도 위 주소만 허용한다. 예외 하나: 크롬 확장(`browser-extension/`, `chrome-extension://…`)의 `POST /api/papers`.
 - CSP: `script-src 'self'`(인라인 스크립트 불가), `font-src 'self' data:` 등.

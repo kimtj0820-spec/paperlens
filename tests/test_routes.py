@@ -371,8 +371,10 @@ def installed_app():
     state.desktop, config.INSTALLED = SimpleNamespace(quit=lambda: did.append("quit"), refresh=lambda: did.append("refresh")), True
     try:
         assert call("GET", "/api/settings")["installed"] is True
-        for far in ({"host": TS, "tailscale-user-login": ME}, {"x-forwarded-for": "100.64.0.2"}):  # 두 번째: Host를 이 PC 주소로 꾸민 것
-            assert call("POST", off, status=403, headers=far) == call("POST", setup, status=403, headers=far) == {"error": i18n.msg("system.this_pc_only")}
+        far = {"host": TS, "tailscale-user-login": ME}
+        assert call("POST", off, status=403, headers=far) == call("POST", setup, status=403, headers=far) == {"error": i18n.msg("system.this_pc_only")}
+        for path in (off, setup):  # Host를 이 PC 주소로 꾸민 것은 local_only_guard가 먼저 막는다
+            call("POST", path, status=403, headers={"x-forwarded-for": "100.64.0.2"})
         state.jobs.jobs["busy"] = Job("translate", P, "시험")
         assert call("POST", off, status=409) == {"error": i18n.msg("system.busy")} and not did
         state.jobs.jobs["busy"].status = "done"

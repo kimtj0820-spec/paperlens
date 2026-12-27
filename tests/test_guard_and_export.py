@@ -35,6 +35,11 @@ def guard():
     assert c.get("/api/health", headers={"host": TS}).status_code == 403  # 로그인 이름 없음
     assert c.get("/api/health", headers={"host": TS, "tailscale-user-login": "other@example.com"}).status_code == 403
     assert c.get("/api/health", headers={"host": "evil.example", "tailscale-user-login": "me@example.com"}).status_code == 403
+    # 중계(tailscale serve)를 거친 요청이 Host를 이 PC 주소로 꾸며도 막힌다. 내 계정이어도, 원격 접속이 꺼져 있어도
+    for h in (LOCAL, f"localhost:{config.PORT}"):
+        for relayed in ({"x-forwarded-for": "100.64.0.9"}, {"x-forwarded-host": h}, {"x-forwarded-for": "100.64.0.9", "tailscale-user-login": "me@example.com"}):
+            assert c.get("/api/health", headers={"host": h, **relayed}).status_code == 403, (h, relayed)
+    assert c.get("/api/health", headers={"host": TS, "tailscale-user-login": "me@example.com", "x-forwarded-for": "100.64.0.9", "x-forwarded-host": TS}).status_code == 200
     me = {"host": TS, "tailscale-user-login": "me@example.com", "x-paperlens": "1"}
     # 상태를 바꾸는 요청: 같은 주소에서 온 것만(지금은 없는 경로라 막히지 않으면 405)
     assert c.post("/api/health", headers={**me, "origin": f"https://{TS}"}).status_code == 405

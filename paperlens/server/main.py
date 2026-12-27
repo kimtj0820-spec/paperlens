@@ -84,6 +84,9 @@ async def local_only_guard(request: Request, call_next):
             return blocked
         origins = demo.origins()
     elif host in allowed_hosts():
+        # tailscale serve는 다른 기기가 보낸 Host를 그대로 넘긴다. 이 PC 주소로 꾸며 계정 확인을 건너뛰지 못하게, 중계를 거친 표시가 있으면 거절한다
+        if "x-forwarded-for" in request.headers or "x-forwarded-host" in request.headers:
+            return PlainTextResponse("Forbidden host", status_code=403)
         origins = {f"http://{h}" for h in allowed_hosts()}
     elif rh and host in (rh, f"{rh}:443"):
         # tailscale serve가 붙여 주는 로그인 이름(기기 주인의 Tailscale 계정)
