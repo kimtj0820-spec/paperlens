@@ -13,7 +13,7 @@
   var theme = saved('pl.theme')
   if (theme === 'light' || theme === 'dark') root.setAttribute('data-theme', theme)
   var lang = saved('pl.lang')
-  if (/^#\/(app|paper|settings|feedback)\b/.test(location.hash)) {
+  if (/^#\/(app|paper|settings)\b/.test(location.hash)) {
     // 앱 주소: 찍어 둔 첫 화면이 번쩍이지 않게 숨긴다(landing.css). main.tsx가 지우고 다시 보인다
     root.classList.add('booting')
   } else if (page.pair && lang !== page.lang && (lang === 'ko' || lang === 'en')) {

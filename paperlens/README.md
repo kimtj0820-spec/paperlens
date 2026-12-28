@@ -21,7 +21,8 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
 | `open_pdf.pyw`, `winassoc.py` | 파일 탐색기에서 'PaperLens로 열기'(윈도우만) |
 | `demo.py` | 웹 체험판(`PAPERLENS_MODE=demo`): 방문자, 요청마다의 언어(`config.REQ_LANG`), 한도, 청소 |
 | `updates.py` | 새 버전 확인: GitHub 최신 릴리스를 읽어 하루 기억한다. 주소만 알려 주고 받거나 실행하지 않는다 |
-| `feedback.py` | 피드백 게시판 중계(개인 경로·키는 가리고 보낸다) |
+| `feedback.py` | 설치판의 피드백 게시판 중계(paperlens-ai.com으로. 개인 경로·키는 가리고 보낸다), 이미지 종류 확인 |
+| `feedback_hub.py` | 피드백 게시판의 저장소(체험판 서버에서만): `feedback.db`와 `feedback/`(이미지), 쓴 사람 구분, 하루 상한, 관리자. 주소 표는 [server](server/README.md)의 '피드백 게시판' |
 | `static.zip` | 빌드한 화면. 켤 때 바뀐 경우에만 `static/`으로 푼다 |
 | `models/layout.json` | 레이아웃 모델 판 목록과 sha256. `.onnx` 파일은 git 밖 |
 | `fonts/` | 겹쳐 보기와 번역본 PDF가 쓰는 글꼴 |

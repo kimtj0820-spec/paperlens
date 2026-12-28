@@ -4,7 +4,7 @@ import { t } from '../i18n'
 type State = { error: Error | null }
 
 /** 화면 일부가 오류로 멈춰도 빈 화면 대신 이유와 돌아갈 길을 보여 준다. */
-export class ErrorBoundary extends Component<{ children: ReactNode; onBack: () => void }, State> {
+export class ErrorBoundary extends Component<{ children: ReactNode; onBack: () => void; /** 돌아가는 단추의 글(없으면 '서재로') */ back?: string }, State> {
   state: State = { error: null }
   static getDerivedStateFromError(error: Error) {
     return { error }
@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; onBack: () =
               this.props.onBack()
             }}
           >
-            {t('eb.back')}
+            {this.props.back ?? t('eb.back')}
           </button>
         </div>
       </div>

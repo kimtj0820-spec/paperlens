@@ -5,6 +5,13 @@ import { handleSampleGet, handleSampleSend, handleSampleStream } from '../welcom
 
 const H = () => ({ 'X-PaperLens': '1', ...langHeaders() })
 
+// 피드백 게시판의 관리자 키(FeedbackPage.tsx). 피드백 주소에만 싣는다
+let adminKey = ''
+export const setAdminKey = (key: string) => {
+  adminKey = key
+}
+const headers = (url: string) => (adminKey && url.startsWith('/api/feedback/') ? { ...H(), 'X-Admin-Secret': adminKey } : H())
+
 export class ApiError extends Error {
   status: number
   /** 서버가 붙인 오류 종류(화면이 글 대신 이것으로 판단한다). 'ai_setup' = AI 연결이 안 됨(키·로그인·설치) */
@@ -42,17 +49,17 @@ async function handle<T>(res: Response): Promise<T> {
 export async function get<T = any>(url: string): Promise<T> {
   const sample = handleSampleGet(url)
   if (sample !== undefined) return sample as T
-  return handle<T>(await fetch(url, { headers: H() }))
+  return handle<T>(await fetch(url, { headers: headers(url) }))
 }
 
 /** keepalive: 창을 닫는 중에도 끝까지 보낸다(보내는 글이 64KB 아래일 때만 쓸 수 있다) */
-export async function send<T = any>(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, keepalive = false): Promise<T> {
+export async function send<T = any>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, keepalive = false): Promise<T> {
   const sample = handleSampleSend(method, url, body)
   if (sample !== undefined) return sample as T
   return handle<T>(
     await fetch(url, {
       method,
-      headers: body !== undefined ? { ...H(), 'Content-Type': 'application/json' } : H(),
+      headers: body !== undefined ? { ...headers(url), 'Content-Type': 'application/json' } : headers(url),
       body: body !== undefined ? JSON.stringify(body) : undefined,
       keepalive,
     }),
@@ -62,6 +69,12 @@ export async function send<T = any>(method: 'POST' | 'PUT' | 'DELETE', url: stri
 /** POST 후 받은 파일(Blob) */
 export async function sendForBlob(url: string, body: unknown): Promise<Blob> {
   const res = await fetch(url, { method: 'POST', headers: { ...H(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!res.ok) await handle(res)
+  return res.blob()
+}
+
+export async function getBlob(url: string): Promise<Blob> {
+  const res = await fetch(url, { headers: headers(url) })
   if (!res.ok) await handle(res)
   return res.blob()
 }
@@ -77,10 +90,13 @@ export function downloadBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
-export async function upload<T = any>(url: string, file: File): Promise<T> {
-  const fd = new FormData()
-  fd.append('file', file)
-  return handle<T>(await fetch(url, { method: 'POST', headers: H(), body: fd }))
+export async function upload<T = any>(url: string, file: File | FormData): Promise<T> {
+  let fd = file
+  if (fd instanceof File) {
+    fd = new FormData()
+    fd.append('file', file as File)
+  }
+  return handle<T>(await fetch(url, { method: 'POST', headers: headers(url), body: fd }))
 }
 
 /** POST 후 server-sent events를 읽는다. */

@@ -6,6 +6,7 @@ export const enSite: typeof koSite = {
   'st.install': 'Install',
   'st.compare': 'Demo vs. install',
   'st.faq': 'FAQ',
+  'st.feedback': 'Feedback',
   'st.theme': 'Theme',
   'st.themeTitle': 'Switch between light and dark',
   'st.try': 'Try it',

@@ -98,7 +98,7 @@ def fresh_copy(name: str) -> Path:
             j.result()
     s = json.loads((dst / "settings.json").read_text(encoding="utf-8"))
     s["remote"] = {"host": "", "users": []}
-    s["feedback"] = {"url": "", "betaCode": "", "testerId": "00000000-0000-4000-8000-000000000000", "alias": ""}
+    s["feedback"] = {"testerId": "00000000-0000-4000-8000-000000000000", "alias": ""}
     fake = BASE / "tmp" / "claude.exe"  # 빈 파일(모든 포트가 함께 쓴다): 이 PC에 Claude Code가 있든 없든 '설치됨'으로 보이게(실행은 fake_ai가 가로챈다)
     fake.parent.mkdir(exist_ok=True)
     fake.touch()

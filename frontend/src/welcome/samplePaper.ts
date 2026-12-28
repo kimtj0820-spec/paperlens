@@ -214,7 +214,7 @@ export function handleSampleGet(url: string): unknown | undefined {
   return undefined
 }
 
-export function handleSampleSend(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: any): unknown | undefined {
+export function handleSampleSend(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: any): unknown | undefined {
   const p = samplePath(url)
   if (p === null) return undefined
   if (method === 'POST' && p === '/opened') return { ok: true }

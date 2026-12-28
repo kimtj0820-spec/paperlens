@@ -270,9 +270,9 @@ export const enSettings: typeof koSettings = {
   'set.data.sentRegion': 'Region questions: all of the above plus an image of the selected region',
   'set.data.sent3': 'The PDF file itself, your Library list and other papers are not sent. Opening, reading and searching PDFs sends nothing.',
   'set.data.sentFeedback': (b) => [
-    'Only when you post on the ',
+    'When you post on the ',
     b('feedback board'),
-    ' are the title, description and technical metadata (app, model, prompt and analyzer versions, OS) sent to the feedback server (Supabase). Excerpts of the original or translation and screenshots are stored in a separate private area (visible only to you and the developer) only if you tick them to attach, and you choose whether they may be used to improve the model when you write the post.',
+    ', the title, details, nickname and technical information (app, model, prompt and analyzer versions, OS, an unreadable code for the paper) are sent to the paperlens-ai.com server. Posts are public right away; a private post is visible only to you and the admin. Excerpts and screenshots are sent only if you choose to attach them, and only you and the admin can see them. Opening the board loads the posts from that server. The app version, display language and a random number for this installation go along whenever you open the board, post, comment or vote. Nothing is sent before you open it.',
   ],
   'set.data.sent4': 'Whether content sent from a personal Claude plan (Pro/Max) is used for model training follows your claude.ai privacy settings. If you don’t want that, check those settings.',
   'set.data.sent5':

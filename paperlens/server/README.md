@@ -36,6 +36,75 @@
   언어는 요청의 `X-PL-Lang`·`X-PL-Out`을 `config.LANGS`와 견주어 `config.load_settings()`에 얹는다. 스레드로 넘길 때는
   `asyncio.to_thread`를 쓴다(`run_in_executor`는 이 값을 넘기지 않아 한국어가 나온다).
 
+## 피드백 게시판 (`routes/feedback.py`)
+
+글은 paperlens-ai.com 한 곳에 있다. 체험판 모드(`config.DEMO`)는 `feedback_hub.py`로 직접 저장하고, 설치판은 같은 주소를 `feedback.relay`가 그리로 중계한다.
+**화면은 어느 쪽이든 자기 서버의 같은 주소를 부른다.** 게시판 주소는 `config.FEEDBACK_URL`(시험할 때만 `PAPERLENS_FEEDBACK_URL`).
+
+보내는 것은 다른 API와 같다: GET이 아니면 `X-PaperLens: 1`, 언어는 `X-PL-Lang`(`shared/api.ts`가 붙인다). 관리자는 여기에 `X-Admin-Secret`.
+응답은 모두 200, 오류는 `{"error": 화면 언어의 글, "code": …}`. 글 번호는 UUID(아니면 404).
+
+| 주소 | 보내는 것 | 받는 것 | 설치판 |
+|---|---|---|---|
+| `GET /api/feedback/config` | | `{configured: true, alias, context, adminEnabled}`. 웹은 `alias`가 늘 `""`, `context`는 `{app_version}`뿐 | 직접 답함, `adminEnabled`는 늘 false |
+| `PUT /api/feedback/config` | `{alias}`(40자까지) | 위와 같음 | 직접 답함. **웹은 403 `demo_locked`** |
+| `GET /api/feedback/context` | `?paper_id&seg_id&feature_type&view_mode&page` | `{autoMeta, excerptCandidate}`(읽기 화면에서 채워 넣을 값) | 직접 답함. **웹은 403 `demo_locked`** |
+| `GET /api/feedback/posts` | `?category&status&sort=latest\|upvotes&q&mine=1&limit(50까지)&offset` | `{posts: [글], total}`. 공개 글과 내 비공개 글 | 중계 |
+| `GET /api/feedback/posts/{id}` | | `{post: 글, comments: [댓글], private_payload}`. `private_payload`는 쓴 사람·관리자만, 아니면 `null` | 중계 |
+| `POST /api/feedback/posts` | 아래 '글 쓰기' | `{post: 글}` | 중계 |
+| `POST /api/feedback/posts/{id}/extra` | 아래 '보태기' | `{post: 글}`. 쓴 사람만(관리자도 남의 글은 못 고친다) | 중계 |
+| `DELETE /api/feedback/posts/{id}` | | `{ok: true}`. 쓴 사람·관리자. 댓글·공감·이미지도 지워진다 | 중계 |
+| `POST /api/feedback/posts/{id}/vote` | | `{voted, upvote_count}`(누를 때마다 뒤집힘) | 중계 |
+| `POST /api/feedback/posts/{id}/comments` | `{body(3000자), author_alias?}` | `{comment: 댓글}`. 관리자 키가 있으면 공식 답변(`is_admin: true`) | 중계 |
+| `DELETE /api/feedback/comments/{id}` | | `{ok: true}`. 쓴 사람·관리자 | 중계 |
+| `POST /api/feedback/attachments` | multipart `file`(PNG·JPEG·WebP, 2MB까지), `width?`, `height?` | `{attachment: 이미지}` | 중계 |
+| `GET /api/feedback/attachments/{id}` | | 이미지 바이트. 올린 사람·관리자만 | 중계 |
+| `GET /api/feedback/admin` | 관리자 키 | `{ok: true}`. 키가 맞는지 확인하는 길 | 늘 403 `feedback_admin` |
+| `PATCH /api/feedback/posts/{id}` | 관리자 키, `{status?, hidden?: bool, training_status?, admin_note?}` | `{post: 글}` | 늘 403 `feedback_admin` |
+| `GET /api/feedback/export` | 관리자 키 | 전부(`posts, comments, votes, attachments`). `tools/dev/export_feedback.py`가 쓴다 | 늘 403 `feedback_admin` |
+
+- **글**: `frontend/src/shared/types.ts`의 `FeedbackPost` + `source_channel`(`desktop_app` 앱, `web_portal` 웹, 서버가 정함).
+  쓴 사람과 관리자에게는 `app_version, build_id, ai_engine, analysis_version, os_platform, viewport, paper_hash`도,
+  관리자에게는 `hidden, training_status, admin_note`도 온다. 관리자 키로 목록을 부르면 숨긴 글과 모든 비공개 글이 함께 온다.
+- **댓글**: `{id, author_alias, is_admin, body, created_at, is_mine}`. 공식 답변은 이름이 아니라 `is_admin`으로 가린다(이름은 누구나 적을 수 있다).
+- **이미지**: `{path, mime, size, width, height, signed_url}`. `path`는 이미지 번호, `signed_url`은 `/api/feedback/attachments/<번호>`(만료 없음).
+  관리자가 남의 이미지를 볼 때는 `<img>`가 헤더를 못 붙이므로 `fetch`로 받아 `blob:` 주소로 보인다.
+- **글 쓰기**: `category`(bug·translation_ai·layout·feature)와 `title`(2~150자)은 꼭. 나머지는 `FeedbackPost`의 칸과
+  `private_payload: {source_text, model_output, user_correction, context_before, layout_payload, diagnostics, attachments: [올리고 받은 이미지, 3개까지]}`.
+  앱은 `paper_id`·`seg_id`를 함께 보내면 버전·모델을 서버가 채운다(이 번호는 밖으로 안 나간다). 올리고 하루 안에 글에 붙이지 않은 이미지는 지워진다(모두 합쳐 `FEEDBACK_LOOSE_MB`를 넘으면 10분 지난 것부터).
+  `issue_tags`·`feature_type`·`viewport`는 소문자로 시작하는 영문·숫자·밑줄만 받고 나머지는 버린다(화면이 이 id로 이름표를 찾는다).
+- **보태기**: `{description?, feature_type?, issue_tags?, severity?, private_payload?, consent_training?}`. 보낸 칸만 바뀌고 빈 칸은 무시한다(하나도 없으면 400).
+  제목·종류·공개 여부는 못 바꾼다. 이미지는 이미 붙은 것까지 3개. 같은 이미지를 다시 보내도 된다(답을 못 받아 다시 보낸 경우).
+- 숨긴 글과 남의 비공개 글은 없는 글과 똑같이 404다. 숨긴 글은 쓴 사람에게도 안 보인다(지울 수는 있다).
+
+| 상태 | `code` | 뜻 |
+|---|---|---|
+| 400 | `feedback_invalid` | 틀린 값(제목이 짧음, 종류 없음, 빈 댓글, 없어진 이미지, 이미지 3개 넘음, 보탤 것 없음, `layout_payload`·`diagnostics`가 20겹보다 깊음 등). `error`를 그대로 보여 준다 |
+| 400, 413 | `feedback_image` | 이미지 종류나 크기(413은 본문이 3MB를 넘어 읽다가 멈춘 것) |
+| 413 | `feedback_too_large` | `layout_payload`와 `diagnostics`를 합쳐 10만 바이트가 넘거나, 본문 전체가 512KB를 넘음 |
+| 403 | `feedback_not_owner` | 남의 글·댓글을 지우거나 남의 글에 보태려 함 |
+| 403 | `feedback_admin` | 관리자 키가 없거나 틀림, 관리자 기능 꺼짐, 설치판에서 부름 |
+| 404 | `feedback_not_found` | 없거나 볼 수 없음 |
+| 429 | `feedback_limit` | 이 사람이나 이 네트워크의 하루 상한. 같은 글의 공감은 한 IP에서 하루 다섯 사람까지(취소는 늘 된다) |
+| 429 | `feedback_full` | 게시판 전체의 하루 상한이나 저장 공간이 참(관리자는 막히지 않는다) |
+| 429 | `feedback_admin_tries` | 한 IP에서 관리자 키를 하루 10번 넘게 틀림. 맞는 키는 그 뒤에도 받는다 |
+| 429 | `feedback_busy` | 설치판만: 게시판 서버의 분당 요청 한도. 잠시 뒤 다시 |
+| 502 | `feedback_unreachable` | 설치판만: 게시판 서버에 못 닿음(인터넷 없음) |
+| 502 | `feedback_down` | 설치판만: 게시판 서버가 이상한 답을 함(5xx, 막힘, 아직 배포 전) |
+| 504 | `feedback_timeout` | 설치판만: 답이 늦음(15초) |
+| 429 | `demo_limit` | 웹만: 체험판 공통의 분당 요청 한도(`kind: "rate"`) |
+
+지킬 것:
+
+- 쓴 사람의 번호(설치판 `settings.json`의 `feedback.testerId`, 웹의 방문자 쿠키)는 비공개 글을 여는 열쇠다.
+  게시판은 HMAC 값만 저장하고, 어떤 응답에도(설치판의 `config`·`/api/settings`에도) 넣지 않는다. 소금은 `demo_salt`라 이 파일을 잃으면 모두 자기 글을 잃는다.
+- 상한은 `config.py`의 `FEEDBACK_*`: 사람·IP·전체, `feedback/` 폴더와 `feedback.db`의 크기. 24시간으로 센다.
+- IP: `fly-client-ip`는 바로 앞의 주소라 Cloudflare를 거치면 Cloudflare의 것이다. 그 주소가 Cloudflare 대역일 때만 `cf-connecting-ip`를 믿는다(`demo.client_ip`). IPv6는 /56으로 묶는다.
+  체험판 공통의 분당 한도도 이것을 쓴다. 논문·AI 횟수(`demo.charge`)는 아직 `demo.ip_key`다.
+- 본문 크기는 `demo.BodyLimit`이 받은 바이트로 센다(길이를 안 적은 chunked도). `local_only_guard`의 안쪽에 두고, 본문을 미리 읽는 미들웨어를 그 앞에 넣지 않는다.
+- 관리자 키는 게시판 서버의 환경 변수 `PAPERLENS_FEEDBACK_ADMIN`(16자 이상, 짧거나 없으면 꺼짐)으로만. `fly secrets set`으로 넣고 저장소·로그에 적지 않는다.
+- 중계는 `User-Agent: PaperLens/<버전>`과 게시판 주소의 `Origin`을 꼭 붙인다(없으면 Cloudflare와 `demo.check`가 막는다). 옮김(3xx)은 따라가지 않는다.
+
 ## 지킬 규칙
 
 - 새 라우터는 `new_router()`로만 만든다. 아니면 깨진 글자(짝 없는 서로게이트)가 저장·AI 호출을 멈춘다.

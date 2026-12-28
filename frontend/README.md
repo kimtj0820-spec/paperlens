@@ -14,7 +14,7 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 - `vite.config.ts`는 빌드 때 pdf.js 워커의 한 식을 고쳐 싣는다(`fixPdfjsGlyphNames`). pdf.js 판을 올려 그 식이
   없어지면 빌드가 멈춘다. 그때 pdf.js가 고쳤는지 보고 뺀다.
 - 배포판 화면은 `VITE_PL_REPORTS=0`(신고 단추 없음), 웹 체험판은 `VITE_PL_MODE=web`(`src/release.ts`만 읽는다).
-- `index.html`의 애드센스 스크립트는 웹 빌드에만 남는다(`vite.config.ts`의 `dropAds`).
+- `index.html`의 애드센스 스크립트는 웹 빌드에만 남는다(`vite.config.ts`의 `dropAds`). 그중 피드백 페이지에서는 뺀다(`publicPages.ts`의 `NO_ADS`).
 - 첫 화면의 내려받기 단추는 윈도우 설치 파일·맥 zip을 바로 받고(`release.ts`의 `WINDOWS_SETUP_URL`·`MAC_ZIP_URL`), 앱 안의 '설치' 단추는
   릴리스 페이지(`GITHUB_RELEASES_URL`)로 간다(맥 방문자도 보고, 단추 글이 GitHub이다).
 
@@ -26,7 +26,7 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 | [`src/library/`](src/library/README.md) | 서재 |
 | [`src/chats/`](src/chats/README.md) | 여러 논문 대화 |
 | [`src/settings/`](src/settings/README.md) | 설정 창 |
-| `src/feedback/` | 피드백 게시판 창(순수 로직은 `feedback.ts`) |
+| [`src/feedback/`](src/feedback/README.md) | 피드백 게시판: 앱의 작은 창과 웹의 `/feedback` |
 | `src/welcome/` | 웹 체험판 공개 페이지(아래), 샘플 논문, 첫 사용 안내 |
 | `src/shared/` | 서버 API(`api.ts`), 아이콘, 마크다운, 단축키, 밝기, 터치, 공통 형식 |
 | `src/i18n/` | 화면 말(ko·en). 서버 쪽 말은 `paperlens/i18n.py`. 언어 목록은 `config.LANGS`와 같이 고친다 |
@@ -36,16 +36,17 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 
 ## 웹 체험판의 공개 페이지 (`VITE_PL_MODE=web`만)
 
-`/`, `/features`, `/en`, `/en/features`, `/about`, `/privacy`, `/terms`는 자바스크립트 없이도 제목과 본문이 보이는 HTML이다.
+`/`, `/features`, `/feedback`, `/en`, `/en/features`, `/en/feedback`, `/about`, `/privacy`, `/terms`는 자바스크립트 없이도 제목과 본문이 보이는 HTML이다.
 
 | 파일 | 맡은 일 |
 |---|---|
-| `src/welcome/publicPages.ts` | 페이지 목록(주소·언어·짝·파일 이름), 링크 주소 |
+| `src/welcome/publicPages.ts` | 페이지 목록(주소·언어·짝·파일 이름), 링크 주소, 광고 스크립트를 뺄 페이지(`NO_ADS`) |
 | `src/welcome/prerender.tsx` | 페이지 하나를 HTML로(제목·설명·canonical·hreflang·og·본문). 빌드 끝에 `vite.config.ts`의 `publicPages()`가 부른다 |
 | `src/welcome/SiteChrome.tsx` | 공통 머리글·아래 줄. 문구는 `i18n/{ko,en}/site.ts`(`st.`) |
 | `src/welcome/Landing.tsx` | 첫 화면. 제목·설명·문구는 `i18n/{ko,en}/landing.ts`(`lp.`), 모양은 `styles/landing.css` |
 | `src/welcome/Features.tsx` | 기능 페이지: 묶음 8개 탭(`#g1`~`#g8`)과 큰 기능의 그림·영상. 설치판 표시·파일 이름·탭 차례는 `APP`·`BIG`·`PICKS`, 글은 `i18n/{ko,en}/features.ts`(`ft.`), 모양은 `styles/features.css` |
 | `src/welcome/FeatureMedia.tsx` | 큰 그림 한 칸(첫 사진·영상·재생 단추). 파일은 `public/landing/features/{ko,en}-<이름>[-m].{webp,mp4}`(`-m`은 폭 700 이하). `public/landing/{ko,en}-ft-overlay.webp`는 공유 그림(`feature_shots.mjs og`)에만 쓴다 |
+| [`src/feedback/FeedbackPage.tsx`](src/feedback/README.md) | 피드백 게시판. HTML에는 제목과 소개만 있고 글은 브라우저에서 받는다 |
 | `src/welcome/InfoPage.tsx` | 소개·개인정보처리방침·이용약관(한국어만). 제목·설명은 `INFO_META` |
 | `public/naver2cebd1bc01e3e9ee9b388fa92ff8005c.html` | 네이버 서치어드바이저 소유 확인. 고치거나 지우지 않는다(목록·`sitemap.xml`에도 넣지 않는다) |
 | `public/boot.js` | 화면보다 먼저 돈다: 앱 주소면 첫 화면을 숨김, 저장된 밝기, 고른 언어의 짝 주소로 |

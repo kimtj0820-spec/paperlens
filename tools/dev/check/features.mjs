@@ -813,11 +813,18 @@ const LOCAL = {
         await p.locator('.dlg .lang-sel select').first().selectOption('ko')
         await until(async () => /설정/.test(await p.locator('.dlg').textContent()), '다시 한국어')
       },
-      'S6 피드백 창(연결 안 함)': async (p) => {
+      'S6 피드백 창(게시판에 못 닿음): 쓰던 글이 남는다': async (p) => {
         await go(p, '#/feedback')
-        await p.waitForSelector('.fb-modal')
+        await p.fill('.fb-dock .fb-title', '시험 글입니다')
+        await p.click('.fb-dock .fb-send-end')
+        await p.waitForSelector('.fb-dock .fb-err')
+        await p.focus('.fb-dock .fb-title')
         await key(p, 'Escape')
-        await p.waitForSelector('.fb-modal', { state: 'detached' })
+        await p.waitForSelector('.fb-dock', { state: 'detached' })
+        await go(p, '#/feedback')
+        same(await p.inputValue('.fb-dock .fb-title'), '시험 글입니다', '쓰던 글')
+        await p.fill('.fb-dock .fb-title', '')
+        await key(p, 'Escape')
       },
       'S7 API 키 넣기·지우기(AI)': async (p) => {
         const set = () => get('/api/settings')

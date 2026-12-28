@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import hmac
+import ipaddress
 import re
 import secrets
 import time
@@ -22,6 +23,7 @@ from . import config, i18n
 VISITOR: ContextVar[str] = ContextVar("pl_vid", default="")  # 지금 요청의 방문자. 내 컴퓨터 앱에서는 늘 ""
 COOKIE = "pl_vid"
 DAY = 86400
+U = r"[0-9a-f-]{36}"  # 피드백 글·댓글·이미지 번호(UUID)
 P = r"[0-9a-f]{8,64}"  # 논문 번호(server.state.get_paper_or_404와 같은 꼴)
 
 # 체험판에서 열어 두는 API. 여기 없는 길은 모두 403('설치판에서 쓸 수 있어요'). "메서드 경로"를 정규식으로 통째로 맞춘다
@@ -41,13 +43,17 @@ ALLOW = {
         r"POST /api/jobs/\w+/cancel",
     ],
     "AI": [f"POST /api/papers/{P}/(translate|summary|ask)"],  # 각 길에서 charge()로 횟수를 센다
-    # 피드백 게시판(wt-feedback-board, 서버가 Supabase Edge Function으로 중계)이 들어올 자리. 켜기: PAPERLENS_DEMO_FEEDBACK=1
-    # 연결할 때 지킬 것:
-    # 1) 열 길: GET /api/feedback/config, 글 목록·읽기·쓰기, 공감, 댓글, 첨부. PUT /api/feedback/config는 열지 않는다(주소·베타 코드는 서버 환경 변수로만)
-    # 2) testerId는 settings.json 하나를 모두가 쓰므로 방문자 쿠키(VISITOR)에서 만든 값으로 바꾼다
-    # 3) 자동 진단 정보(feedback.collect_context)는 그 방문자의 논문만 보게 한다
-    # 4) 글쓰기·첨부는 charge(storage, request, "feedback")로 센다(config.DEMO_LIMITS에 "feedback"을 더한다)
-    "FEEDBACK": [],
+    # 피드백 게시판(feedback_hub.py). 켜기: PAPERLENS_DEMO_FEEDBACK=1
+    # PUT /api/feedback/config(설치판의 별명)와 GET /api/feedback/context(설정·논문을 읽는다)는 열지 않는다.
+    # 하루 횟수는 charge()가 아니라 feedback_hub._charge가 센다: charge는 AI 금액 상한이 차도 막는다. 관리자 길은 그 안에서 키를 본다
+    "FEEDBACK": [
+        "GET /api/feedback/(config|posts|admin|export)",
+        "POST /api/feedback/(posts|attachments)",
+        f"(GET|PATCH|DELETE) /api/feedback/posts/{U}",
+        f"POST /api/feedback/posts/{U}/(vote|comments|extra)",
+        f"DELETE /api/feedback/comments/{U}",
+        f"GET /api/feedback/attachments/{U}",
+    ],
 }
 _ALLOW = re.compile("|".join(f"(?:{r})" for g, rules in ALLOW.items() if g != "FEEDBACK" or config.DEMO_FEEDBACK for r in rules))
 
@@ -91,9 +97,37 @@ def _salt() -> bytes:
 
 
 def ip_key(request: Request) -> str:
+    """charge()의 IP. shortcut: Cloudflare를 거치면 여러 사람이 한 값을 나눠 쓴다, 바꾸려면 client_ip로(돈이 드는 한도라 사용자에게 묻는다)"""
     ip = request.headers.get(config.DEMO_IP_HEADER, "") if config.DEMO_IP_HEADER else ""
     ip = ip.split(",")[0].strip() or (request.client.host if request.client else "")
     return hmac.new(_salt(), ip.encode(), "sha256").hexdigest()[:24]
+
+
+# https://www.cloudflare.com/ips-v4, ips-v6 (2026-12-28 확인, 마지막으로 바뀐 때는 2023-09-28)
+_CLOUDFLARE = [
+    ipaddress.ip_network(n)
+    for n in (
+        "173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20"
+        " 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22"
+        " 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32"
+    ).split()
+]
+
+
+def client_ip(request: Request) -> str:
+    """방문자의 IP. Fly의 fly-client-ip는 바로 앞의 주소라 Cloudflare를 거치면 Cloudflare의 것이다(Fly 문서).
+    그때만 cf-connecting-ip를 믿는다: 곧장 fly.dev로 온 요청은 그 헤더를 마음대로 적을 수 있다.
+    shortcut: 남의 Cloudflare Worker로 fly.dev를 부르면 여전히 꾸밀 수 있어 전체 하루 상한이 뒤를 받친다, 심해지면 Fly가 우리 Cloudflare의 인증서(Authenticated Origin Pulls)만 받게"""
+    ip = request.headers.get(config.DEMO_IP_HEADER, "") if config.DEMO_IP_HEADER else ""
+    ip = ip.strip() or (request.client.host if request.client else "")
+    try:
+        a = ipaddress.ip_address(ip)
+        if any(a in n for n in _CLOUDFLARE):
+            a = ipaddress.ip_address(request.headers.get("cf-connecting-ip", "").strip() or ip)
+        a = getattr(a, "ipv4_mapped", None) or a  # ::ffff:1.2.3.4 꼴을 그대로 묶으면 IPv4 전체가 한 사람이 된다
+    except ValueError:
+        return ip
+    return str(ipaddress.ip_network((a, 56), strict=False)) if a.version == 6 else str(a)  # IPv6는 한 집이 /56까지 통째로 받는다
 
 
 _rate: dict = {"min": 0, "n": {}}
@@ -132,20 +166,68 @@ def check(request: Request, storage, jobs) -> Optional[Response]:
     # 설정 하나를 방문자 모두가 쓰므로 언어는 요청마다 화면(i18n/index.ts의 langHeaders)이 보낸다. 없거나 모르는 값('auto' 포함)은 기본대로
     langs = {"uiLanguage": request.headers.get("x-pl-lang"), "outputLanguage": request.headers.get("x-pl-out")}
     config.REQ_LANG.set({k: v for k, v in langs.items() if v in config.LANGS})
-    if _too_fast(ip_key(request)):
+    if _too_fast(hmac.new(_salt(), client_ip(request).encode(), "sha256").hexdigest()[:24]):
         return limit_response("rate")
     method = "GET" if request.method == "HEAD" else request.method
     if not _ALLOW.fullmatch(f"{method} {path}"):
         return JSONResponse({"error": i18n.msg("demo.locked"), "code": "demo_locked"}, status_code=403)
     if method != "GET" and not request.headers.get("origin"):
         return JSONResponse({"error": "요청이 거부되었습니다(Origin 없음)."}, status_code=403)
-    if int(request.headers.get("content-length") or 0) > (config.DEMO_MAX_MB + 1) * 2**20:
-        return JSONResponse({"error": i18n.msg("demo.too_large", mb=config.DEMO_MAX_MB)}, status_code=413)
+    if int(request.headers.get("content-length") or 0) > _body_max(path):
+        return _too_big(path)
     pid = _paper_of(path, jobs)
     rows = storage.q("SELECT owner FROM papers WHERE id=?", (pid,)) if pid else []
     if rows and rows[0]["owner"] != vid:
         return JSONResponse({"error": i18n.msg("paper.not_found")}, status_code=404)  # 남의 논문은 있는지도 알리지 않는다
     return None
+
+
+def _body_max(path: str) -> int:
+    if not path.startswith("/api/feedback/"):
+        return (config.DEMO_MAX_MB + 1) * 2**20
+    return 3 * 2**20 if path == "/api/feedback/attachments" else 512 * 1024  # 이미지는 2MB까지, 글은 칸을 다 채워도 200KB쯤이다
+
+
+def _too_big(path: str) -> Response:
+    if not path.startswith("/api/feedback/"):
+        return JSONResponse({"error": i18n.msg("demo.too_large", mb=config.DEMO_MAX_MB)}, status_code=413)
+    if path == "/api/feedback/attachments":
+        return JSONResponse({"error": i18n.msg("feedback.image_size"), "code": "feedback_image"}, status_code=413)
+    return JSONResponse({"error": i18n.msg("feedback.body_size"), "code": "feedback_too_large"}, status_code=413)
+
+
+class BodyLimit:
+    """길이(Content-Length)를 안 적고 나눠 보내는(chunked) 본문: 받은 바이트를 세다가 상한을 넘으면 413으로 답하고 그만 읽는다.
+    길이가 없다고 거절하지는 않는다(앞의 Cloudflare·Fly가 정상 요청도 그렇게 바꿀 수 있다). local_only_guard의 안쪽에 둔다"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        got, started, cut = 0, False, False
+
+        async def count():
+            nonlocal got, cut
+            if cut:
+                return {"type": "http.disconnect"}
+            m = await receive()
+            got += len(m.get("body") or b"")
+            if got > _body_max(scope["path"]):
+                cut = True
+                if not started:
+                    await _too_big(scope["path"])(scope, receive, send)
+                return {"type": "http.disconnect"}  # 앱에는 끊긴 것으로 알린다. 그 뒤 앱이 만드는 답은 버린다
+            return m
+
+        async def reply(m):
+            nonlocal started
+            if not cut or started:
+                started = True
+                await send(m)
+
+        await self.app(scope, count, reply)
 
 
 def finish(request: Request, resp: Response) -> None:

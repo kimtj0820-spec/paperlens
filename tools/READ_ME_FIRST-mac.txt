@@ -80,6 +80,7 @@ LICENSE, NOTICE, READ_ME_FIRST.txt)를 모두 골라
 
 
 ■ 피드백 보내기
+앱 왼쪽 아래의 '피드백' 단추로 게시판에 바로 올릴 수 있습니다(올리면 누구나 볼 수 있고, 비공개 글도 됩니다).
 GitHub의 Issues(https://github.com/kimtj0820-spec/paperlens/issues)나 kimtj0820@gmail.com으로 알려 주세요. 무엇이든 좋습니다.
 - 번역이 어색한 문단, 글자가 깨지거나 겹친 곳, 느린 곳, 헷갈리는 버튼, 있으면 좋겠는 기능
 - 보내 주실 때: 논문 제목, 쪽 번호, 무엇이 이상했는지, 화면 캡처(Cmd+Shift+4)

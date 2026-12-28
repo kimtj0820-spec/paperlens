@@ -1518,26 +1518,11 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
             <IconGitHub />
             <span className="r3-ph-hide">{t('rd.install')}</span>
           </a>
-        ) : (
-          <button
-            className="r3-hbtn"
-            onClick={() =>
-              onOpenFeedback({
-                mode: 'compose',
-                category: view === 'overlay' || view === 'split' || view === 'text' ? 'translation_ai' : 'layout',
-                featureType: view === 'overlay' ? 'translate_overlay' : view === 'pdf' ? 'layout_parse' : 'translate_full',
-                viewMode: view,
-                paperId: pid,
-                page,
-              })
-            }
-            aria-label={t('rd.feedbackLabel')}
-            title={t('rd.feedbackTitle')}
-          >
-            <IconFeedback />
-            <span>{t('rd.feedback')}</span>
-          </button>
-        )}
+        ) : null}
+        <button className="r3-hbtn" onClick={() => onOpenFeedback({ viewMode: view, paperId: pid })} aria-label={t('rd.feedbackLabel')} title={t('rd.feedbackTitle')}>
+          <IconFeedback />
+          <span className={IS_WEB ? 'r3-ph-hide' : undefined}>{t('rd.feedback')}</span>
+        </button>
         {onOpenGuide ? (
           <button className="r3-hbtn r3-guide" onClick={() => onOpenGuide('features')} aria-label={t('rd.guideLabel')} title={t('rd.guideTitle')}>
             <IconHelp />
@@ -1742,9 +1727,6 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
                   ? undefined
                   : (seg, tr) =>
                       onOpenFeedback({
-                        mode: 'compose',
-                        category: 'translation_ai',
-                        featureType: 'translate_full',
                         viewMode: view,
                         paperId: pid,
                         segId: seg.id,

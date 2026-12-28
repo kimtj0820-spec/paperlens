@@ -44,7 +44,7 @@ flowchart TD
 flowchart TD
   main["__main__.py, desktop.py<br/>(시작)"] --> server["server<br/>(주소와 작업)"]
   server --> ai & analysis & library & export
-  server --> fb["feedback.py<br/>(의견 보내기)"]
+  server --> fb["feedback.py, feedback_hub.py<br/>(피드백 게시판)"]
   fb --> ai & analysis
   setup["claude_setup.py<br/>(Claude Code 준비)"] --> ai
   ai -->|migrate만| analysis
@@ -70,10 +70,10 @@ flowchart TD
 | [frontend/src/library/](frontend/src/library/README.md) | 서재 화면 |
 | [frontend/src/chats/](frontend/src/chats/README.md) | 여러 논문 대화 화면 |
 | [frontend/src/settings/](frontend/src/settings/README.md) | 설정 창 |
+| [frontend/src/feedback/](frontend/src/feedback/README.md) | 피드백 게시판 |
 | [tools/](tools/README.md) | 개발 도구, 배포 도구 |
 | [tests/](tests/README.md) | 서버 쪽 시험 |
 | [browser-extension/](browser-extension/README.md) | 크롬 확장 'PaperLens로 열기' |
-| [supabase/](supabase/README.md) | 피드백 게시판의 서버 자료(Edge Function, DB 만들기) |
 | [docs/manual/](docs/manual/README.md) | 사용자용 설명서(기능을 바꾸면 함께 고침) |
 
 그 밖에 `paperlens/models/`(레이아웃 모델 설정 `layout.json`, `.onnx` 파일은 git 밖),
@@ -95,5 +95,6 @@ flowchart TD
 | 색·모양 | `frontend/src/styles/`(`index.css`의 차례를 지킨다) |
 | 앱 켜기·창·파일 연결 | `__main__.py`, `app_window.py`, `open_pdf.pyw`, `winassoc.py` |
 | 윈도우 설치 파일 | `tools/installer/`, `paperlens/desktop.py`, `paths.py` |
+| 피드백 게시판 | [feedback](frontend/src/feedback/README.md), `server/routes/feedback.py`, `feedback.py`(중계), `feedback_hub.py`(저장) |
 | 새 버전 알림 | `paperlens/updates.py`, `server/routes/update.py`, `library/ShelfNotices.tsx`, `settings/DataTab.tsx` |
 | 배포 zip, 공개 저장소 | `tools/make_release.py`, `tools/publish.py` |

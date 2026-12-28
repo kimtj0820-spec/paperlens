@@ -3312,135 +3312,91 @@ cut_math_glyphs()
 lone_surrogate()
 low_font_boxes()
 def feedback_board():
-    # 피드백 게시판 프록시 · 익명 UUID · 민감정보 마스킹 · 베타 코드 헤더 전달 · 모델 학습용 JSONL 내보내기
+    """피드백 게시판: 설치판 서버 → 게시판 서버(체험판 모드로 따로 띄운 진짜 서버)로 실제로 이어 쓰기·읽기·이미지·지우기, 중계 오류, 백업·내보내기 도구"""
     import http.server
     import importlib.util
     import json
+    import secrets
+    import socket
+    import subprocess
     import threading
-    import urllib.parse
-    from pathlib import Path
+    import urllib.error
+    import urllib.request
 
-    from paperlens import feedback
+    from paperlens import __version__, feedback, i18n
     from paperlens.ai import prompts
 
     # 1) 민감정보 마스킹(로컬 경로·API 키·Tailscale 호스트)
     s = feedback.scrub_text(r"err at C:\Users\Alice\PaperLens and /Users/bob/doc sk-ant-api03-ABCDEFGH1234 mypc.tail123.ts.net")
     assert "Alice" not in s and "bob" not in s and "ABCDEFGH" not in s and "tail123.ts.net" not in s, s
 
-    # 2) 가짜 Supabase Edge Function HTTP 서버로 프록시 엔드투엔드 점검
-    seen_headers = []
-    store = {"posts": [], "votes": set(), "comments": []}
+    repo_root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("export_feedback", repo_root / "tools" / "dev" / "export_feedback.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
 
-    class MockEdge(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def _send(self, code, obj):
-            raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def _check_auth(self):
-            seen_headers.append((self.headers.get("X-Beta-Code"), self.headers.get("X-Tester-Id")))
-            if self.headers.get("X-Beta-Code") != "lab-beta-2026":
-                self._send(401, {"error": "베타 코드가 올바르지 않습니다."})
-                return False
-            return True
-
-        def do_GET(self):
-            u = urllib.parse.urlparse(self.path)
-            if u.path == "/health":
-                return self._send(200, {"ok": True, "betaCodeRequired": True})
-            if not self._check_auth():
-                return
-            if u.path == "/posts":
-                return self._send(200, {"posts": [p["post"] for p in store["posts"]], "total": len(store["posts"])})
-            if u.path.startswith("/posts/"):
-                pid = u.path.split("/")[-1]
-                hit = next((p for p in store["posts"] if p["post"]["id"] == pid), None)
-                if not hit:
-                    return self._send(404, {"error": "없음"})
-                return self._send(200, {"post": hit["post"], "comments": store["comments"], "private_payload": hit["priv"]})
-            return self._send(404, {"error": "Not Found"})
-
-        def do_POST(self):
-            if not self._check_auth():
-                return
-            n = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
-            if self.path == "/posts":
-                pid = "11111111-1111-4111-8111-111111111111"
-                post = {
-                    "id": pid,
-                    "category": body["category"],
-                    "status": "new",
-                    "visibility": body.get("visibility", "public"),
-                    "title": body["title"],
-                    "description": body.get("description", ""),
-                    "author_alias": body.get("author_alias", "익명 테스터"),
-                    "source_lang": body.get("source_lang", "en"),
-                    "target_lang": body.get("target_lang", "ko"),
-                    "rating": body.get("rating"),
-                    "issue_tags": body.get("issue_tags", []),
-                    "llm_model": body.get("llm_model"),
-                    "prompt_version": body.get("prompt_version"),
-                    "analysis_version": body.get("analysis_version"),
-                    "has_private_data": bool(body.get("private_payload")),
-                    "consent_training": bool(body.get("consent_training")),
-                    "upvote_count": 0,
-                    "comment_count": 0,
-                    "created_at": "2026-12-21T00:00:00Z",
-                    "updated_at": "2026-12-21T00:00:00Z",
-                }
-                store["posts"].append({"post": post, "priv": body.get("private_payload"), "raw": body})
-                return self._send(201, {"post": post})
-            if self.path.endswith("/vote"):
-                tid = self.headers.get("X-Tester-Id")
-                if tid in store["votes"]:
-                    store["votes"].remove(tid)
-                    voted = False
-                else:
-                    store["votes"].add(tid)
-                    voted = True
-                return self._send(200, {"voted": voted, "upvote_count": len(store["votes"])})
-            if self.path.endswith("/comments"):
-                c = {"id": "c1", "author_alias": body.get("author_alias"), "is_admin": False, "body": body["body"], "created_at": "2026-12-21T00:01:00Z"}
-                store["comments"].append(c)
-                return self._send(201, {"comment": c})
-            if self.path == "/attachments":
-                tid = self.headers.get("X-Tester-Id")
-                return self._send(201, {"attachment": {"path": f"{tid}/shot.png", "mime": body["mime"], "size": 4}})
-            return self._send(404, {"error": "Not Found"})
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockEdge)
-    port = srv.server_address[1]
-    th = threading.Thread(target=srv.serve_forever, daemon=True)
-    th.start()
+    # 2) 진짜 두 서버를 잇는다
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    hub, hub_data, admin = f"http://127.0.0.1:{port}", Path(tempfile.mkdtemp(prefix="paperlens-hub-test-")), secrets.token_hex(16)
+    env = {k: v for k, v in os.environ.items() if k not in ("PAPERLENS_PUBLIC_HOSTS", "PAPERLENS_DEMO_IP_HEADER", "GEMINI_API_KEY")}
+    env |= {"PAPERLENS_MODE": "demo", "PAPERLENS_DEMO_FEEDBACK": "1", "PAPERLENS_DATA_DIR": str(hub_data), "PAPERLENS_PORT": str(port), "PAPERLENS_FEEDBACK_ADMIN": admin, "PYTHONPATH": str(repo_root), "PYTHONIOENCODING": "utf-8"}
+    code = f"import uvicorn; from paperlens import server; uvicorn.run(server.app, host='127.0.0.1', port={port})"
+    log_file = hub_data / "server.log"
+    log = log_file.open("wb")
+    proc = subprocess.Popen([sys.executable, "-c", code], env=env, cwd=hub_data, stdout=log, stderr=subprocess.STDOUT)
+    real_url, config.FEEDBACK_URL = config.FEEDBACK_URL, hub
+    assert real_url == "https://paperlens-ai.com" or os.environ.get("PAPERLENS_FEEDBACK_URL"), real_url
+    before = config.SETTINGS_PATH.read_bytes() if config.SETTINGS_PATH.exists() else None
+    c = TestClient(server.app)
+    h = {"host": LOCAL, "x-paperlens": "1"}
+    png = b"\x89PNG\r\n\x1a\n" + b"pixels" * 9
     try:
-        c = TestClient(server.app)
-        h = {"host": LOCAL, "x-paperlens": "1"}
-        # X-PaperLens 없는 POST는 여전히 차단되어야 한다
+        end = time.time() + 60
+        while True:
+            try:
+                urllib.request.urlopen(urllib.request.Request(hub + "/api/health", headers={"User-Agent": "t"}), timeout=2).read()
+                break
+            except (urllib.error.URLError, TimeoutError):
+                assert proc.poll() is None and time.time() < end, log_file.read_text(encoding="utf-8", errors="replace")[-2000:]
+                time.sleep(0.2)
+
+        # 설정: 옛 url·betaCode가 남아 있어도 무시하고, 번호는 화면에 보내지 않는다
+        tid = "3d107e97-0000-4000-8000-0000000000aa"
+        old = json.loads(before or b"{}") | {"feedback": {"url": "https://old.example", "betaCode": "old-code", "testerId": tid, "alias": "연구실A"}}
+        config.SETTINGS_PATH.write_text(json.dumps(old), encoding="utf-8")
+        answers = []  # 앱이 화면에 준 답 전부
+
+        def ask(method, path, status=200, **kw):
+            r = c.request(method, "/api/feedback/" + path, headers=h, **kw)
+            assert r.status_code == status, (method, path, r.status_code, r.text[:300])
+            answers.append(r.text)
+            return r.json() if r.headers["content-type"].startswith("application/json") else r
+
+        got = ask("GET", "config")
+        assert got["configured"] and got["alias"] == "연구실A" and got["context"]["app_version"] == __version__ and got["adminEnabled"] is False and "url" not in got, got
+        ask("PUT", "config", json={"url": "https://evil.example", "alias": " 연구실B "})
+        saved = json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))["feedback"]
+        assert saved == {"testerId": tid, "alias": "연구실B"} and config.FEEDBACK_URL == hub, saved
+        answers.append(c.get("/api/settings", headers={"host": LOCAL}).text)
+
+        # X-PaperLens 없는 POST는 여전히 차단
         assert c.post("/api/feedback/posts", headers={"host": LOCAL}, json={"category": "bug", "title": "x"}).status_code == 403
-        # 잘못된 스킴 주소 거절
-        assert c.put("/api/feedback/config", headers=h, json={"url": "file:///etc/passwd"}).status_code == 400
-        # 연결 설정 저장 및 헬스체크
-        r = c.put("/api/feedback/config", headers=h, json={"url": f"http://127.0.0.1:{port}", "betaCode": "lab-beta-2026", "alias": "연구실A"})
-        assert r.status_code == 200 and r.json()["configured"] and r.json()["hasBetaCode"] and r.json()["testerId"], r.text
-        tid = r.json()["testerId"]
-        assert c.post("/api/feedback/test", headers=h).json()["ok"] is True
 
-        # 이미지 첨부: 허용 MIME 통과, 비이미지 거절
-        assert c.post("/api/feedback/attachments", headers=h, files={"file": ("a.txt", b"hi", "text/plain")}).status_code == 400
-        up = c.post("/api/feedback/attachments", headers=h, files={"file": ("shot.png", b"\x89PNG", "image/png")})
-        assert up.status_code == 200 and up.json()["attachment"]["path"].startswith(tid + "/"), up.text
+        # 이미지: 파일 앞 바이트로 확인(적은 종류는 믿지 않는다), 2MB까지, 같은 서버 주소로 다시 받는다
+        assert ask("POST", "attachments", 400, files={"file": ("a.png", b"hi", "image/png")})["code"] == "feedback_image"
+        assert ask("POST", "attachments", 400, files={"file": ("a.png", png + b"0" * 2 * 2**20, "image/png")})["code"] == "feedback_image"
+        att = ask("POST", "attachments", files={"file": ("shot.txt", png, "text/plain")}, data={"width": 640, "height": 480})["attachment"]
+        assert (att["mime"], att["size"], att["width"], att["height"]) == ("image/png", len(png), 640, 480), att
+        assert att["signed_url"] == f"/api/feedback/attachments/{att['path']}"
+        r = c.get(att["signed_url"], headers={"host": LOCAL})
+        assert r.content == png and r.headers["content-type"] == "image/png" and "no-store" in r.headers["cache-control"], r.headers
 
-        # 게시글 작성: 자동 메타데이터(prompt_version·analysis_version) 및 진단 경로 마스킹 확인
-        cr = c.post(
-            "/api/feedback/posts",
-            headers=h,
+        # 글: 버전 정보가 저절로 붙고 진단의 PC 경로는 가려진다
+        post = ask(
+            "POST",
+            "posts",
             json={
                 "category": "translation_ai",
                 "title": "전문용어 번역 피드백",
@@ -3448,36 +3404,132 @@ def feedback_board():
                 "rating": 2,
                 "issue_tags": ["terminology"],
                 "consent_training": True,
+                "source_channel": "web_portal",
                 "private_payload": {
                     "source_text": "The blocked force is invariant.",
                     "model_output": "차단된 힘은 불변이다.",
                     "user_correction": "blocked force는 불변이다.",
                     "diagnostics": {"note": r"C:\Users\SecretName\test.pdf"},
+                    "attachments": [att],
                 },
             },
-        )
-        assert cr.status_code == 200, cr.text
-        raw_sent = store["posts"][0]["raw"]
-        assert raw_sent["prompt_version"] == prompts.PROMPT_VERSION and raw_sent["analysis_version"] == common.ANALYSIS_VERSION
-        assert raw_sent["source_lang"] == "en" and raw_sent["target_lang"] == "ko"
-        assert "SecretName" not in raw_sent["private_payload"]["diagnostics"]["note"]
-        assert any(bc == "lab-beta-2026" and t == tid for bc, t in seen_headers)
+        )["post"]
+        assert post["is_mine"] and post["source_channel"] == "desktop_app" and post["prompt_version"] == prompts.PROMPT_VERSION and post["analysis_version"] == common.ANALYSIS_VERSION, post
+        assert (post["source_lang"], post["target_lang"], post["sentiment"], post["author_alias"], post["issue_tags"]) == ("en", "ko", "negative", "연구실B", ["terminology"]), post
+        pid = post["id"]
+        assert ask("GET", "posts?q=" + "전문용어")["total"] == 1 and ask("GET", "posts?mine=1&category=bug")["posts"] == []
+        assert ask("POST", f"posts/{pid}/vote") == {"voted": True, "upvote_count": 1}
+        com = ask("POST", f"posts/{pid}/comments", json={"body": "동감합니다", "author_alias": "연구실C"})["comment"]
+        assert com["is_mine"] and com["author_alias"] == "연구실C" and not com["is_admin"] and config.load_settings()["feedback"]["alias"] == "연구실C", com
+        det = ask("GET", f"posts/{pid}")
+        priv = det["private_payload"]
+        assert priv["user_correction"] == "blocked force는 불변이다." and "SecretName" not in priv["diagnostics"]["note"] and [x["path"] for x in priv["attachments"]] == [att["path"]], priv
+        assert len(det["comments"]) == 1 and det["post"]["voted"] and det["post"]["comment_count"] == 1
 
-        pid = cr.json()["post"]["id"]
-        assert len(c.get("/api/feedback/posts", headers={"host": LOCAL}).json()["posts"]) == 1
-        assert c.post(f"/api/feedback/posts/{pid}/vote", headers=h).json() == {"voted": True, "upvote_count": 1}
-        assert c.post(f"/api/feedback/posts/{pid}/comments", headers=h, json={"body": "동감합니다"}).status_code == 200
-        det = c.get(f"/api/feedback/posts/{pid}", headers={"host": LOCAL}).json()
-        assert det["private_payload"]["user_correction"] == "blocked force는 불변이다." and len(det["comments"]) == 1
+        # 올린 글에 보태기: PC 경로는 가리고 논문 번호는 넘기지 않는다
+        att2 = ask("POST", "attachments", files={"file": ("b.png", png, "image/png")})["attachment"]
+        up = ask("POST", f"posts/{pid}/extra", json={"description": "보탠 내용", "paper_id": "비밀번호", "private_payload": {"diagnostics": {"note": r"D:\x C:\Users\SecretName\a"}, "attachments": [att2]}})["post"]
+        got = ask("GET", f"posts/{pid}")["private_payload"]
+        assert up["description"] == "보탠 내용" and up["consent_training"] is True and "SecretName" not in got["diagnostics"]["note"] and len(got["attachments"]) == 2, got
+
+        # 다른 PC(다른 번호): 글은 보이지만 발췌·이미지는 안 보이고 지울 수 없다
+        config.save_settings({"feedback": {"testerId": "3d107e97-0000-4000-8000-0000000000bb"}})
+        det = ask("GET", f"posts/{pid}")
+        assert det["private_payload"] is None and not det["post"]["is_mine"] and "app_version" not in det["post"] and "admin_note" not in det["post"], det
+        assert ask("GET", f"attachments/{att['path']}", 404)["code"] == "feedback_not_found"
+        assert ask("POST", f"posts/{pid}/extra", 403, json={"description": "남"})["code"] == "feedback_not_owner"
+        assert ask("DELETE", f"posts/{pid}", 403)["code"] == "feedback_not_owner" and ask("DELETE", f"comments/{com['id']}", 403)["code"] == "feedback_not_owner"
+        config.save_settings({"feedback": {"testerId": tid}})
+
+        # 게시판의 오류는 앱의 화면 언어로 그대로 온다. 이상한 번호는 보내지도 않는다
+        config.save_settings({"uiLanguage": "en"})
+        bad = ask("POST", "posts", 400, json={"category": "bug", "title": "x"})
+        assert bad == {"error": i18n.MESSAGES["en"]["feedback.need_title"], "code": "feedback_invalid"}, bad
+        config.save_settings({"uiLanguage": "ko"})
+        ask("GET", "posts/..%2f..%2fsettings", 404)
+        ask("GET", "posts/x", 404)
+        # 설치판은 관리자 헤더를 넘기지 않는다
+        for m, path in (("GET", "admin"), ("GET", "export"), ("PATCH", f"posts/{pid}")):
+            r = c.request(m, "/api/feedback/" + path, headers={**h, "x-admin-secret": admin}, json={"hidden": True} if m == "PATCH" else None)
+            assert r.status_code == 403 and r.json()["code"] == "feedback_admin", (m, path, r.text)
+
+        # 백업·내보내기 도구(관리자 키로)
+        path, new = mod.backup(hub, admin, hub_data / "backup")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert new == 2 and (path.parent / "images" / f"{att['path']}.png").read_bytes() == png and mod.backup(hub, admin, hub_data / "backup")[1] == 0
+        assert data["posts"][0]["source_text"] == "The blocked force is invariant." and len(data["comments"]) == len(data["votes"]) == 1 and tid not in path.read_text(encoding="utf-8")
+        assert mod.export_records(data["posts"], hub_data / "set")["exported_ids"] == [pid]
+        mod.call(hub, admin, f"posts/{pid}", "PATCH", {"training_status": "exported"})
+        assert json.loads(mod.call(hub, admin, "export"))["posts"][0]["training_status"] == "exported"
+        try:
+            mod.call("http://example.com", admin, "export")
+            raise AssertionError("https가 아닌데 관리자 키를 보냄")
+        except SystemExit:
+            pass
+
+        # 자기 댓글과 글 지우기: 이미지도 함께
+        assert ask("DELETE", f"comments/{com['id']}") == {"ok": True} and ask("GET", f"posts/{pid}")["comments"] == []
+        assert ask("DELETE", f"posts/{pid}") == {"ok": True}
+        ask("GET", f"posts/{pid}", 404)
+        assert not list((hub_data / "feedback").iterdir()) and ask("GET", "posts")["total"] == 0
+        # 번호는 화면에 준 답에도, 게시판 서버의 자료·로그에도 없다
+        log.flush()
+        files = [f for f in hub_data.rglob("*") if f.is_file()]
+        assert not any("3d107e97" in x for x in answers) and not any(b"3d107e97" in f.read_bytes() for f in files) and admin.encode() not in log_file.read_bytes()
+        assert (hub_data / "feedback.db").exists()
+
+        # 중계 실패를 화면이 code로 가린다: 게시판이 만들지 않은 429·403·5xx·옮김·이상한 글, 늦음, 못 닿음
+        seen = []
+
+        class Broken(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                seen.append(dict(self.headers.items()))
+                if reply[0] == "slow":
+                    time.sleep(1)
+                    return
+                self.send_response(reply[0])
+                self.send_header("Content-Type", "application/json" if reply[1].startswith("{") else "text/html")
+                self.send_header("Location", f"http://127.0.0.1:{srv.server_address[1]}/elsewhere")
+                self.end_headers()
+                self.wfile.write(reply[1].encode())
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Broken)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        config.FEEDBACK_URL, feedback.HTTP_TIMEOUT = f"http://127.0.0.1:{srv.server_address[1]}", 0.3
+        demo_429 = json.dumps({"error": "요청이 너무 잦아요", "code": "demo_limit", "kind": "rate"})
+        try:
+            for reply, status, name in (
+                ((429, demo_429), 429, "busy"),
+                ((429, "<html>"), 429, "busy"),
+                ((403, "<html>blocked"), 502, "down"),
+                ((403, json.dumps({"error": "x", "code": "demo_locked"})), 502, "down"),
+                ((500, "oops"), 502, "down"),
+                ((302, ""), 502, "down"),
+                (("slow", ""), 504, "timeout"),
+            ):
+                n = len(seen)
+                assert ask("GET", "posts", status) == {"error": i18n.MESSAGES["ko"][f"feedback.{name}"], "code": f"feedback_{name}"}, reply
+                assert len(seen) == n + 1, "옮겨 간 주소를 따라감"
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            feedback.HTTP_TIMEOUT = 15
+        assert seen[0]["User-Agent"] == f"PaperLens/{__version__}" and seen[0]["X-Tester-Id".title()] == tid, seen[0]
+        assert ask("GET", "posts", 502)["code"] == "feedback_unreachable"
     finally:
-        srv.shutdown()
-        srv.server_close()
+        config.FEEDBACK_URL = real_url
+        proc.kill()
+        proc.wait()
+        log.close()
+        if before is None:
+            config.SETTINGS_PATH.unlink(missing_ok=True)
+        else:
+            config.SETTINGS_PATH.write_bytes(before)
 
-    # 3) 모델 개선용 내보내기 스크립트(tools/dev/export_feedback.py) 단위 검증 + 중복 방지
-    repo_root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("export_feedback", repo_root / "tools" / "dev" / "export_feedback.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    # 3) 내보내기 도구가 고르는 것 + 중복 방지
     sample = [
         {
             "id": "fb-1",

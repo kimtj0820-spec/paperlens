@@ -74,13 +74,17 @@ export function SideBottom({ tab, openChats, onOpenFeedback, onOpenGuide, setDra
         <span className="nm">{t('lib.multiChat')}</span>
         {IS_WEB ? <span className="nav-tag">{t('lib.localTag')}</span> : null}
       </button>
-      {/* 체험판: 피드백 API(demo.py의 FEEDBACK 묶음)는 기본 꺼짐이라 단추도 뺀다 */}
-      {IS_WEB ? null : (
-        <button type="button" className="nav-item" onClick={() => onOpenFeedback()}>
-          <IconFeedback />
-          <span className="nm">{t('lib.feedback')}</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className="nav-item"
+        onClick={() => {
+          setDrawer(false)
+          onOpenFeedback()
+        }}
+      >
+        <IconFeedback />
+        <span className="nm">{t('lib.feedback')}</span>
+      </button>
       {onOpenGuide ? (
         <button
           type="button"

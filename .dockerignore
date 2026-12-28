@@ -13,7 +13,6 @@ dist
 cost_analysis
 tests
 tools
-supabase
 browser-extension
 docs
 **/*.md

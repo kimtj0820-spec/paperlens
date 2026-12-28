@@ -8,13 +8,13 @@
 | 도구 | 하는 일 |
 |---|---|
 | `snapshot_data.py <이름> [--pdf]` | 실제 data를 작업 폴더로 백업·복사(data는 읽기만) |
-| `test_server.py <복사본> [--build] [--ai] [--fake-ai]` | 복사본 data로 시험 서버(기본 포트 8799). 기본은 AI를 막는다 |
+| `test_server.py <복사본> [--build] [--ai] [--fake-ai]` | 복사본 data로 시험 서버(기본 포트 8799). 기본은 AI를 막고, 피드백 게시판도 진짜 paperlens-ai.com에 잇지 않는다(이어 보려면 `--demo --port 8798` 서버를 함께 켜고 `PAPERLENS_FEEDBACK_URL=http://127.0.0.1:8798`) |
 | `dryrun_reanalyze.py <복사본>` | 다시 분석 모의 실험: 버려지는 번역·다시 번역할 문단 수 |
 | `import_translations.py <복사본> <대상>` | 복사본에서 확인한 번역을 같은 문단에 넣기(AI 없음) |
 | `remap_marks.py <새 번역> <대상> --base <전>` | 다시 번역한 문단의 형광펜 자리 옮기기(AI) |
 | `deploy.py [--restart]` | 화면 빌드 → `static.zip` → 앱 다시 켜기(작업·AI 실행 중이면 멈춤) |
 | `build.py` | 도구가 함께 쓰는 화면 빌드(`build_static_zip`) |
-| `export_feedback.py` | 피드백 게시판 자료를 내보내기 |
+| `export_feedback.py [--backup]` | 피드백 게시판의 전체 백업(글·댓글·이미지) 또는 모델 개선용 JSONL. 관리자 키는 환경 변수 `PAPERLENS_FEEDBACK_ADMIN`으로만 |
 
 그 밖: `fake_ai.py`(가짜 AI와 막기), `nosync.py`(시험 DB 빠르게), `landing_shots.js`(소개 화면 사진), `feature_shots.mjs`(기능 페이지의 영상·사진과 공유 그림 og, 포트는 `PL_URL`), `feature_cam.mjs`(그 촬영 틀: 시간을 멈추고 한 장씩 찍어 ffmpeg로 묶음).
 

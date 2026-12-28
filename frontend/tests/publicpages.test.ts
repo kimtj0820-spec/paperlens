@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
-import { PUBLIC_PAGES, isAppHash, pageIn, pageOf } from '../src/welcome/publicPages.ts'
+import { PUBLIC_PAGES, isAppHash, pageIn, pageOf, withoutAds } from '../src/welcome/publicPages.ts'
 
 const boot = readFileSync(new URL('../public/boot.js', import.meta.url), 'utf-8')
 
@@ -48,6 +48,7 @@ test('boot.js: 고른 언어가 다르면 짝 주소로 한 번만', () => {
   assert.equal(run('/', '#faq', { 'pl.lang': 'en' }, '?a=1').to, '/en?a=1#faq')
   assert.equal(run('/en', '#faq', { 'pl.lang': 'en' }).to, '')
   assert.equal(run('/en/features', '', { 'pl.lang': 'ko' }).to, '/features')
+  assert.equal(run('/feedback', '', { 'pl.lang': 'en' }, '?p=1').to, '/en/feedback?p=1') // 글 하나를 가리키는 주소도 이어진다
   assert.equal(run('/privacy', '', { 'pl.lang': 'en' }).to, '') // 짝이 없다
   assert.equal(run('/', '', {}).to, '')
   assert.equal(run('/', '', { 'pl.lang': 'fr' }).to, '')
@@ -56,4 +57,13 @@ test('boot.js: 고른 언어가 다르면 짝 주소로 한 번만', () => {
 test('boot.js: 저장된 밝기만 미리 적용', () => {
   assert.equal(run('/', '', { 'pl.theme': 'dark' }).theme, 'dark')
   assert.equal(run('/', '', { 'pl.theme': 'x' }).theme, '')
+})
+
+test('광고 스크립트: 피드백 페이지에만 없다', () => {
+  const template = readFileSync(new URL('../index.html', import.meta.url), 'utf-8')
+  for (const p of PUBLIC_PAGES) {
+    const html = withoutAds(p, template)
+    assert.equal(html.includes('googlesyndication'), p.name !== 'feedback', p.path)
+    assert.ok(html.includes('<title>PaperLens</title>') && html.includes('src="/src/main.tsx"'), p.path)
+  }
 })

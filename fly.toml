@@ -19,6 +19,8 @@ primary_region = "nrt"
   PAPERLENS_PORT = "8080"
   # 레이아웃 모델 파일(.onnx)은 이미지에 없다: 새 논문도 PyMuPDF 레이아웃으로 분석한다
   PAPERLENS_LAYOUT = "pymupdf"
+  # 피드백 게시판(/data/feedback.db, /data/feedback/). 관리자 키는 fly secrets set PAPERLENS_FEEDBACK_ADMIN=…(16자 이상, 없으면 관리자 기능 꺼짐)
+  PAPERLENS_DEMO_FEEDBACK = "1"
 
 # 논문·DB는 볼륨에(먼저 fly volumes create paperlens_data --region nrt --size 1)
 [[mounts]]

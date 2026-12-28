@@ -72,6 +72,10 @@ def load_remote() -> None:
     _remote.update(host=host if on else "", users=users if on else set())
 
 
+if config.DEMO:
+    app.add_middleware(demo.BodyLimit)  # 먼저 넣은 것이 안쪽이다: 아래 local_only_guard를 지난 요청의 본문만 센다
+
+
 @app.middleware("http")
 async def local_only_guard(request: Request, call_next):
     """DNS 리바인딩·다른 사이트의 요청(CSRF)을 막는다. 이 PC 주소가 아니면 Tailscale로 들어온 내 계정의 기기만 받는다.
@@ -202,8 +206,10 @@ for part in (settings, papers, folders, reading, suggestions, chats, export, pdf
 # "/"(index.html)와 여기 없는 주소(404)는 아래 StaticFiles가 맡는다
 PAGES = {
     "/features": "features.html",
+    "/feedback": "feedback.html",
     "/en": "en.html",
     "/en/features": "en-features.html",
+    "/en/feedback": "en-feedback.html",
     "/about": "about.html",
     "/privacy": "privacy.html",
     "/terms": "terms.html",

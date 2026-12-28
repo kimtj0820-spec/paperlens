@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { get } from './shared/api'
 import { DemoLimitModal } from './welcome/DemoCta'
 import { ErrorBoundary } from './shared/ErrorBoundary'
-import { FeedbackBoard } from './feedback/FeedbackBoard'
-import { syncLang, syncOutput, t, useLang, useOutLang } from './i18n'
+import { FeedbackDock } from './feedback/FeedbackDock'
+import { getLang, syncLang, syncOutput, t, useLang, useOutLang } from './i18n'
 import { Landing } from './welcome/Landing'
 import { Library } from './library/Library'
 import { GuideModal, resetTourFlag, type GuideTab } from './welcome/Onboarding'
@@ -15,9 +15,9 @@ import { loadFonts } from './shared/theme'
 import type { FeedbackPrefill, SettingsView } from './shared/types'
 import { pageHref, pageOf } from './welcome/publicPages'
 
-/** #/feedback 이면 피드백 게시판 창을 지금 화면 위에 띄운다 */
+/** #/feedback 이면 피드백 창을 지금 화면 위에 띄운다. 웹에는 창 대신 /feedback 페이지가 있다 */
 function feedbackOpen(): boolean {
-  return /^feedback(?:\/|$)/.test(window.location.hash.replace(/^#\/?/, ''))
+  return !IS_WEB && /^feedback(?:\/|$)/.test(window.location.hash.replace(/^#\/?/, ''))
 }
 
 export default function App() {
@@ -105,7 +105,8 @@ export default function App() {
     else window.location.replace(behind())
   }
   const openFeedback = (prefill?: FeedbackPrefill) => {
-    fbPushed.current = true
+    if (IS_WEB) return window.location.assign(pageHref('feedback', getLang()))
+    if (!fbOpen) fbPushed.current = true // 열린 채로 다른 문단을 고르면 주소는 그대로다
     setFbPrefill(prefill || null)
     go('#/feedback')
   }
@@ -178,7 +179,7 @@ export default function App() {
       ) : null}
       {fbOpen ? (
         <ErrorBoundary onBack={closeFeedback}>
-          <FeedbackBoard prefill={fbPrefill} onClose={closeFeedback} />
+          <FeedbackDock prefill={fbPrefill} onClose={closeFeedback} />
         </ErrorBoundary>
       ) : null}
       <GuideModal

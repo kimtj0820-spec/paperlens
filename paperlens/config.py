@@ -64,7 +64,18 @@ DEMO_MAX_MB = int(_env_num("PAPERLENS_DEMO_MAX_MB", 20))
 DEMO_MAX_PAGES = int(_env_num("PAPERLENS_DEMO_MAX_PAGES", 30))
 DEMO_KEEP_HOURS = _env_num("PAPERLENS_DEMO_KEEP_HOURS", 72)  # 마지막으로 연 뒤 이만큼 지나면 지운다
 DEMO_RPM = int(_env_num("PAPERLENS_DEMO_RPM", 600))  # IP 하나의 /api 요청 수(1분)
-DEMO_FEEDBACK =os.environ.get("PAPERLENS_DEMO_FEEDBACK") == "1"  # 피드백 게시판 API를 열지(demo.ALLOW의 FEEDBACK 묶음)
+DEMO_FEEDBACK = os.environ.get("PAPERLENS_DEMO_FEEDBACK") == "1"  # 피드백 게시판 API를 열지(demo.ALLOW의 FEEDBACK 묶음)
+
+# 피드백 게시판. 설치판은 이 주소로 중계한다(환경 변수는 시험할 때만)
+FEEDBACK_URL = (os.environ.get("PAPERLENS_FEEDBACK_URL") or "https://paperlens-ai.com").strip().rstrip("/")
+# 아래는 게시판 서버(체험판, feedback_hub.py)의 값
+FEEDBACK_ADMIN = os.environ.get("PAPERLENS_FEEDBACK_ADMIN", "").strip()  # 관리자 키(16자 이상). 비면 관리자 기능 꺼짐. fly secrets로만 넣는다
+FEEDBACK_ADMIN_TRIES = 10  # IP 하나가 하루에 틀릴 수 있는 횟수
+FEEDBACK_DAY = {"post": 10, "extra": 20, "comment": 40, "vote": 100, "upload": 15}  # 한 사람이 하루(24시간)에 쓰는 횟수
+FEEDBACK_IP_FACTOR = 4  # IP 하나 = 한 사람 × 이 값(연구실처럼 여럿이 한 IP를 쓴다)
+FEEDBACK_DAY_TOTAL = {"post": 200, "extra": 400, "comment": 800, "vote": 4000, "upload": 200}  # 모두 합쳐. 번호·쿠키·IP를 바꿔 가며 쓰는 것을 막는다
+FEEDBACK_LOOSE_MB = 50  # 올리고 아직 글에 붙이지 않은 이미지를 모두 합친 크기. 아래의 폴더 상한보다 작아야 한다
+FEEDBACK_MAX_MB = 200  # feedback/ 폴더와 feedback.db 각각의 크기(볼륨은 논문과 함께 1GB)
 
 # 작업 종류: 번역(문단), 요약, 질문(선택 영역/대화)
 TASKS = ("translate", "summary", "qa")
@@ -110,9 +121,8 @@ DEFAULT_SETTINGS = {
     # users: 들어올 수 있는 Tailscale 로그인 이름. 둘 중 하나라도 비면 꺼진다.
     # 화면(설정 API)에서는 바꿀 수 없고 settings.json에서만 바꾼다(앱을 다시 켜야 적용).
     "remote": {"host": "", "users": []},
-    # 피드백 게시판 연동(Supabase Edge Function). url·betaCode는 환경변수(PAPERLENS_FEEDBACK_URL, PAPERLENS_FEEDBACK_BETA_CODE)로도 줄 수 있다.
-    # testerId는 이 설치의 익명 식별자(UUIDv4)로, 처음 쓸 때 한 번 만들어 보관한다.
-    "feedback": {"url": "", "betaCode": "", "testerId": "", "alias": ""},
+    # 피드백 게시판. testerId는 이 설치의 익명 식별자(UUIDv4)로, 처음 쓸 때 한 번 만들어 보관한다. 내 비공개 글을 여는 열쇠라 화면에도 보내지 않는다.
+    "feedback": {"testerId": "", "alias": ""},
     # 화면 언어. ''이면 아직 안 정함(화면이 처음 켤 때 브라우저 언어로 정해 저장한다)
     "uiLanguage": "",
     # 번역·요약·대화 답의 언어. 'auto' = 화면 언어와 같게
@@ -177,21 +187,13 @@ def save_settings(new: dict) -> dict:
     tr["batchChars"] = max(800, min(12000, int(tr.get("batchChars") or 3200)))
     tr["concurrency"] = max(1, min(8, int(tr.get("concurrency") or 3)))
     fb = merged.get("feedback") or {}
-    fb_url = str(fb.get("url") or "").strip()[:300].rstrip("/")
-    if fb_url and not (fb_url.startswith("https://") or fb_url.startswith("http://")):
-        fb_url = ""
     tid = str(fb.get("testerId") or "").strip()[:64]
     if tid:
         try:
             tid = str(uuid.UUID(tid))
         except Exception:
             tid = ""
-    merged["feedback"] = {
-        "url": fb_url,
-        "betaCode": str(fb.get("betaCode") or "").strip()[:120],
-        "testerId": tid,
-        "alias": str(fb.get("alias") or "").strip()[:40],
-    }
+    merged["feedback"] = {"testerId": tid, "alias": str(fb.get("alias") or "").strip()[:40]}  # 옛 url·betaCode는 버린다
     if merged.get("uiLanguage") not in LANGS:
         merged["uiLanguage"] = current.get("uiLanguage") if current.get("uiLanguage") in LANGS else ""
     if merged.get("outputLanguage") not in (*LANGS, "auto"):

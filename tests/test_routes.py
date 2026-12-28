@@ -21,8 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(tempfile.mkdtemp(prefix="paperlens-routes-test-")).resolve()
 os.environ["PAPERLENS_DATA_DIR"] = str(DATA)
-for name in ("PAPERLENS_MODE", "ANTHROPIC_API_KEY", "PAPERLENS_FEEDBACK_URL", "PAPERLENS_FEEDBACK_BETA_CODE"):
+for name in ("PAPERLENS_MODE", "ANTHROPIC_API_KEY", "PAPERLENS_FEEDBACK_ADMIN"):
     os.environ.pop(name, None)
+os.environ["PAPERLENS_FEEDBACK_URL"] = "http://127.0.0.1:9"  # 아무도 듣지 않는 곳: 진짜 게시판에 닿지 않게
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "dev")]
 
 import fake_ai  # noqa: E402
@@ -49,13 +50,19 @@ c: TestClient = None  # type: ignore[assignment]
 
 # 여기서 부르지 않는 주소: 잘 되는 길과 틀린 길을 다른 시험이 본다
 ELSEWHERE = {
-    ("POST", "/api/feedback/test"): "test_guard_and_export.feedback_board (가짜 피드백 서버)",
-    ("GET", "/api/feedback/posts"): "같음",
+    ("GET", "/api/feedback/posts"): "test_guard_and_export.feedback_board (진짜 게시판 서버를 따로 띄워 잇는다)",
     ("GET", "/api/feedback/posts/{post_id}"): "같음",
     ("POST", "/api/feedback/posts"): "같음",
+    ("DELETE", "/api/feedback/posts/{post_id}"): "같음",
+    ("POST", "/api/feedback/posts/{post_id}/extra"): "같음",
     ("POST", "/api/feedback/posts/{post_id}/vote"): "같음",
     ("POST", "/api/feedback/posts/{post_id}/comments"): "같음",
+    ("DELETE", "/api/feedback/comments/{comment_id}"): "같음",
     ("POST", "/api/feedback/attachments"): "같음",
+    ("GET", "/api/feedback/attachments/{att_id}"): "같음",
+    ("GET", "/api/feedback/admin"): "test_demo.feedback_board (관리자는 웹에서만)",
+    ("PATCH", "/api/feedback/posts/{post_id}"): "같음",
+    ("GET", "/api/feedback/export"): "같음",
 }
 
 
@@ -257,7 +264,7 @@ def settings():
     saved = lambda: json.loads((DATA / "settings.json").read_text(encoding="utf-8"))  # noqa: E731
     got = call("PUT", "/api/settings", {"models": {"qa": "opus"}, "translation": {"concurrency": 99}, "remote": {"host": "evil.ts.net", "users": ["x"]}, "feedback": {"url": "https://evil.example"}})
     assert got["settings"]["models"]["qa"] == saved()["models"]["qa"] == "opus" and saved()["translation"]["concurrency"] == 8
-    assert saved()["remote"] == {"host": TS, "users": [ME]} and saved()["feedback"]["url"] == ""  # 원격 접속은 화면(API)에서 바꿀 수 없다
+    assert saved()["remote"] == {"host": TS, "users": [ME]} and "url" not in saved()["feedback"] and "testerId" not in got["settings"]["feedback"]  # 원격 접속은 화면(API)에서 바꿀 수 없다
     got = call("PUT", "/api/settings", {"engine": "xx", "effort": {"qa": "zz"}, "outputLanguage": "xx", "models": {"qa": ""}, "translation": {"concurrency": 1}})["settings"]
     assert (got["engine"], got["effort"]["qa"], got["outputLanguage"], got["models"]["qa"]) == ("claude_code", "", "auto", "sonnet"), got
     call("PUT", "/api/settings", [1], 422)
@@ -675,11 +682,10 @@ def chats():
 
 def feedback():
     got = call("GET", "/api/feedback/config")
-    assert got["configured"] is False and got["context"]["app_version"] == __version__, got
+    assert got["configured"] is True and got["context"]["app_version"] == __version__ and got["adminEnabled"] is False, got
     saved = json.loads((DATA / "settings.json").read_text(encoding="utf-8"))["feedback"]
-    assert saved["testerId"] == got["testerId"] != "" and call("GET", "/api/feedback/config")["testerId"] == got["testerId"]  # 한 번 만든 번호를 지킨다
-    assert call("PUT", "/api/feedback/config", {"alias": " 별명 "})["alias"] == "별명"
-    call("PUT", "/api/feedback/config", {"url": "ftp://x"}, 400)
+    assert set(saved) == {"testerId", "alias"} and "testerId" not in got, (saved, got)
+    assert call("PUT", "/api/feedback/config", {"alias": " 별명 ", "url": "https://evil.example"})["alias"] == "별명"
     # 무엇이 붙어 가는가: 논문 번호·제목은 해시로만, 글은 사용자가 고를 때만 보낼 후보에만
     got = call("GET", f"/api/feedback/context?paper_id={P}&seg_id=s2&feature_type=summary&view_mode=overlay&page=1")
     meta, text = got["autoMeta"], got["excerptCandidate"]
@@ -689,8 +695,19 @@ def feedback():
     got = call("GET", f"/api/feedback/context?paper_id={NOWHERE}")
     assert got["autoMeta"]["paper_hash"] is None and got["excerptCandidate"]["source_text"] == ""
     call("GET", "/api/feedback/context?page=abc", status=422)
-    for m, path in (("GET", "posts"), ("GET", "posts/x"), ("POST", "test"), ("POST", "posts/x/vote")):  # 연결 안 함
-        assert call(m, f"/api/feedback/{path}", status=503)["error"] == i18n.msg("feedback.not_connected")
+    one = "00000000-0000-4000-8000-000000000000"
+    tester = lambda: json.loads((DATA / "settings.json").read_text(encoding="utf-8"))["feedback"]["testerId"]  # noqa: E731
+    ids = set()
+    for m, path, body in (("GET", "posts", None), ("GET", f"posts/{one}", None), ("POST", "posts", {"category": "bug", "title": "제목"}), ("POST", f"posts/{one}/vote", None), ("POST", f"posts/{one}/extra", {"description": "x"}),
+                          ("POST", f"posts/{one}/comments", {"body": "x"}), ("DELETE", f"posts/{one}", None), ("DELETE", f"comments/{one}", None), ("GET", f"attachments/{one}", None)):  # fmt: skip
+        assert call(m, f"/api/feedback/{path}", body, status=502) == {"error": i18n.msg("feedback.unreachable"), "code": "feedback_unreachable"}  # 게시판에 못 닿음
+        ids.add(tester())
+    assert len(ids) == 1 and ids != {""}  # 한 번 만든 번호를 지킨다
+    for m, path in (("GET", "posts/x"), ("POST", "posts/x/vote"), ("DELETE", "posts/x"), ("DELETE", "comments/x"), ("GET", "attachments/x")):
+        assert call(m, f"/api/feedback/{path}", status=404)["code"] == "feedback_not_found"
+    for m, path in (("GET", "admin"), ("GET", "export"), ("PATCH", f"posts/{one}")):
+        assert call(m, f"/api/feedback/{path}", {} if m == "PATCH" else None, status=403)["code"] == "feedback_admin"
+    assert c.post("/api/feedback/test").status_code in (404, 405)
 
 
 def delete_everything():

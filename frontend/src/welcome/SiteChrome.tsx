@@ -1,4 +1,4 @@
-// 공개 페이지(첫 화면·기능·안내 페이지)가 함께 쓰는 머리글과 아래 줄. 문구는 i18n/{ko,en}/site.ts.
+// 공개 페이지(첫 화면·기능·피드백·안내 페이지)가 함께 쓰는 머리글과 아래 줄. 문구는 i18n/{ko,en}/site.ts.
 // 페이지 사이는 진짜 <a href>다(검색 로봇과 새 탭). 설치판의 #/welcome에서는 웹사이트로 보낸다(publicPages.ts의 pageHref)
 import { useEffect, useState, type ReactNode } from 'react'
 import { getLang, pickLang, t } from '../i18n'
@@ -108,6 +108,9 @@ export function SiteChrome({ page, className, children }: { page: PageName; clas
             <PageLink to="home" anchor="#faq">
               {t('st.faq')}
             </PageLink>
+            <PageLink to="feedback" current={page === 'feedback'}>
+              {t('st.feedback')}
+            </PageLink>
           </nav>
 
           <div className="lp-nav-acts">
@@ -141,6 +144,7 @@ export function SiteChrome({ page, className, children }: { page: PageName; clas
             <PageLink to="home" anchor="#install">
               {t('st.install')}
             </PageLink>
+            <PageLink to="feedback">{t('st.feedback')}</PageLink>
             <PageLink to="about">{t('st.about')}</PageLink>
             <PageLink to="privacy">{t('st.privacy')}</PageLink>
             <PageLink to="terms">{t('st.terms')}</PageLink>

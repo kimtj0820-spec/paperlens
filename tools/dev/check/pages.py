@@ -15,7 +15,7 @@ from pathlib import Path
 SITE = "https://paperlens-ai.com"  # canonical·og:url·hreflang은 어느 주소로 열어도 이 주소다
 MIN_FAQ = 7  # 첫 화면(/, /en)의 FAQ 수. 질문을 더하면 올린다
 MIN_TEXT = 300  # <main> 안의 글자 수
-MIN_TEXT_OF = {}  # MIN_TEXT보다 적어도 되는 페이지의 최소 글자 수(지금은 없음)
+MIN_TEXT_OF = {"/feedback": 80, "/en/feedback": 150}  # MIN_TEXT보다 적어도 되는 페이지(피드백은 제목과 소개만 찍고 글은 브라우저에서 받는다)
 FEATURES = 34  # 기능 페이지의 기능 수
 
 NAVER = "naver2cebd1bc01e3e9ee9b388fa92ff8005c.html"  # 네이버 소유 확인 파일(frontend/public). 공개 페이지 목록에는 없다
@@ -118,7 +118,7 @@ def check(base: str) -> list[str]:
         if not ok:
             bad.append(f"{where}: {what}")
 
-    need(len(PAGES) == 7, "페이지 목록", f"7개가 아니라 {len(PAGES)}개")
+    need(len(PAGES) == 9, "페이지 목록", f"9개가 아니라 {len(PAGES)}개")
     by_path = {p["path"]: p for p in PAGES}
     with ThreadPoolExecutor(6) as pool:
         got = dict(zip(by_path, pool.map(lambda p: fetch(base + p), by_path)))
@@ -132,6 +132,7 @@ def check(base: str) -> list[str]:
             n = len(g.text)
             print(f"{path:14} lang={g.lang} 본문 {n}자  details {len(g.details)}  {g.title}")
             need(bool(g.title), path, "제목이 없음")
+            need(("googlesyndication" in got[path][1]) == (not path.endswith("/feedback")), path, "광고 스크립트가 있어야 할 곳에 없거나 없어야 할 곳에 있음")
             need(bool(g.meta.get("description")), path, "설명(meta description)이 없음")
             need(n >= MIN_TEXT_OF.get(path, MIN_TEXT), path, f"본문 글이 적음({n}자)")
             need(g.lang == p["lang"], path, f"lang이 {p['lang']}가 아니라 {g.lang!r}")

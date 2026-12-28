@@ -41,7 +41,7 @@ def _sse_error(e: Exception) -> dict:
 
 
 async def feedback_exc(request: Request, exc: feedback.FeedbackError):
-    return JSONResponse({"error": exc.message}, status_code=exc.status)
+    return JSONResponse(_error_body(exc.message, exc.code), status_code=exc.status)
 
 
 async def demo_limit_exc(request: Request, exc: demo.DemoLimit):

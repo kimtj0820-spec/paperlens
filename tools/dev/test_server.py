@@ -64,8 +64,10 @@ def main() -> None:
     data = Path(a.data_dir).resolve()
     if data == DATA.resolve() or not (a.demo or (data / "paperlens.db").exists()):
         sys.exit(f"복사본 data 폴더가 아닙니다: {data}")
+    os.environ.setdefault("PAPERLENS_FEEDBACK_URL", "http://127.0.0.1:9")  # 진짜 게시판(paperlens-ai.com)에 시험 글을 쓰지 않게. 이어 보려면 --demo 서버의 주소를 넣는다
     if a.demo:
         os.environ["PAPERLENS_MODE"] = "demo"
+        os.environ.setdefault("PAPERLENS_DEMO_FEEDBACK", "1")
         if a.fake_ai:
             os.environ["GEMINI_API_KEY"] = "test-not-real"
         data.mkdir(parents=True, exist_ok=True)

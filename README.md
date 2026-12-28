@@ -14,6 +14,7 @@
 - **요약과 근거:** 논문 요약의 문장을 누르면 근거가 된 원문 문단으로 갑니다.
 - **고른 곳 질문:** 문장·그림·표·수식을 고르거나 영역을 그려서 묻습니다.
 - **서재:** 폴더, 형광펜·밑줄·메모·노트, 여러 논문을 함께 넣은 대화, 엑셀·Markdown 내보내기.
+- **피드백 게시판:** 앱이나 [웹](https://paperlens-ai.com/feedback)에서 불편한 점과 바라는 기능을 한 줄로 남기고 답변을 봅니다(로그인 없음, [쓰는 법](docs/manual/feedback.md)).
 - **레이아웃 분석:** 문단·제목·캡션·각주·참고문헌을 나눠 번역할 곳만 고릅니다(PyMuPDF).
 
 ## 설치 (Windows · Apple 실리콘 맥)
@@ -41,6 +42,7 @@
 - 앱은 이 컴퓨터(127.0.0.1)에서만 열리고, 논문·번역·대화는 `data` 폴더에만 저장됩니다(설치판은 `%LOCALAPPDATA%\PaperLens\data`, 업데이트·제거해도 남음).
 - 하루에 한 번쯤 GitHub에 새 버전이 있는지 묻습니다. 접속 IP와 'PaperLens'라는 이름만 가며, 설정에서 끌 수 있습니다.
 - AI 기능을 쓸 때만 필요한 논문 내용이 Anthropic(Claude)으로 전송됩니다. 무엇을 보내는지는 [개인정보와 외부 전송](docs/manual/privacy.md)에 모두 적혀 있습니다.
+- 피드백 게시판을 열거나 글을 올릴 때만 그 내용이 PaperLens 서버(paperlens-ai.com)로 갑니다. 올린 글은 비공개로 고르지 않으면 누구나 볼 수 있습니다([보내는 것](docs/manual/privacy.md#피드백-게시판)).
 - 웹 체험판은 별도 서버에서 돌며, 올린 논문은 올린 사람만 보고 72시간 뒤 지워집니다. 체험판의 AI는 Google Gemini API를 씁니다.
 
 ## 소스에서 실행하기 (개발자)
@@ -101,6 +103,8 @@ translations and notes stay in the app's `data` folder on your computer.
 - **Moving from the zip version:** data is not moved automatically. Close the old app and the new one. In
   `%LOCALAPPDATA%\PaperLens`, rename the `data` folder if there is one (don't copy over it), then *copy* the whole old
   `data` folder there. Keep the old folder until you have checked the new app.
+- **Feedback board:** leave a one-line bug report or feature request from the app or [on the web](https://paperlens-ai.com/en/feedback) (no sign-in).
+  Nothing is sent until you open it; posts are public unless you mark them private.
 - **AI:** translation, summaries and Q&A run through your own Claude subscription (Pro/Max) via the official Claude Code
   CLI, so there are no separate API charges. A Claude API key mode is also available. Reading, search and the table of
   contents work without AI.

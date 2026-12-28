@@ -38,6 +38,10 @@
 - 'PDF를 열지 못했습니다: Setting up fake worker failed … pdf.worker…mjs' → 브라우저에 남은 예전 화면 파일 때문입니다.
   지웁니다: Ctrl+Shift+Delete → 기간 '전체 기간', '캐시된 이미지 및 파일'만 체크 → 삭제.
 
+## 피드백 게시판
+
+- '피드백 서버에 연결할 수 없습니다' → 인터넷 연결을 확인하고 **다시 불러오기**(쓰던 글은 남습니다. [연결이 안 될 때](feedback.md#연결이-안-될-때)).
+
 ## 아이폰·아이패드
 
 - 아주 느리거나 'PDF를 열지 못했습니다 … module script'가 뜨면: Tailscale이 기기와 PC를 바로 잇지 못해

@@ -1,14 +1,15 @@
-"""Supabase 피드백 데이터를 모델 개선용 JSONL 데이터셋으로 내보낸다.
+"""피드백 게시판(paperlens-ai.com)의 자료를 백업하거나 모델 개선용 JSONL 데이터셋으로 내보낸다. 게시판의 관리자만 쓸 수 있다.
 
 사용:
+  .venv\\Scripts\\python.exe tools\\dev\\export_feedback.py --backup [<폴더>]   # 글·댓글·공감·비공개 자료 전부(JSON)와 이미지. 이미 받은 이미지는 건너뛴다
   .venv\\Scripts\\python.exe tools\\dev\\export_feedback.py [--out <폴더>] [--status approved] [--dry-run] [--mark-exported]
-  .venv\\Scripts\\python.exe tools\\dev\\export_feedback.py --from-json sample.json --out <폴더>   # 오프라인·시험용
+  .venv\\Scripts\\python.exe tools\\dev\\export_feedback.py --from-json <백업 파일> --out <폴더>   # 받아 둔 백업에서(인터넷 없이)
 
-필수 환경변수(--from-json 미사용 시):
-  SUPABASE_URL               예: https://<project-ref>.supabase.co
-  SUPABASE_SERVICE_ROLE_KEY  Supabase service_role 키(비공개 발췌 열람용)
+환경 변수:
+  PAPERLENS_FEEDBACK_ADMIN  관리자 키(--from-json이 아니면 필수. 명령줄 인자로는 받지 않는다)
+  PAPERLENS_FEEDBACK_URL    게시판 주소(기본 https://paperlens-ai.com)
 
-출력 파일(out 폴더, id 기준 중복 건너뛰기 · append-only):
+출력 파일(out 폴더, id 기준 중복 건너뛰기 · append-only). '학습에 써도 좋다'고 한 글만:
   translation_pairs.jsonl   원문(prompt) + 모델 출력(rejected) + 사용자 수정안(chosen) (SFT/DPO 학습용)
   eval_cases.jsonl          번역·요약·질문 피드백 회귀 평가 케이스 (프롬프트·모델 비교용)
   layout_feedback.jsonl     레이아웃 오류 피드백 (PaperLens_layout reports.jsonl과 호환 구조)
@@ -20,55 +21,54 @@ import argparse
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-
-def fetch_from_supabase(url: str, service_key: str, status: str) -> list[dict[str, Any]]:
-    base = url.rstrip("/")
-    params = [
-        ("select", "*"),
-        ("order", "created_at.asc"),
-        ("limit", "1000"),
-    ]
-    if status != "all":
-        params.append(("training_status", f"eq.{status}"))
-    endpoint = f"{base}/rest/v1/v_feedback_training_ready?{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(
-        endpoint,
-        headers={
-            "apikey": service_key,
-            "Authorization": f"Bearer {service_key}",
-            "Accept": "application/json",
-        },
-        method="GET",
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+WORK = Path(os.environ.get("PAPERLENS_WORK") or Path(__file__).resolve().parents[3] / "PaperLens_work")
+EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
-def mark_exported(url: str, service_key: str, ids: list[str]) -> None:
-    if not ids:
-        return
-    base = url.rstrip("/")
-    in_list = ",".join(ids)
-    endpoint = f"{base}/rest/v1/feedback_posts?id=in.({urllib.parse.quote(in_list, safe=',')})"
-    data = json.dumps({"training_status": "exported"}).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=data,
-        headers={
-            "apikey": service_key,
-            "Authorization": f"Bearer {service_key}",
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal",
-        },
-        method="PATCH",
-    )
-    with urllib.request.urlopen(req, timeout=20):
-        pass
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # 옮겨 간 주소로 관리자 키를 넘기지 않는다
+
+
+def call(base: str, key: str, path: str, method: str = "GET", body: dict | None = None) -> bytes:
+    u = urllib.parse.urlsplit(base)
+    if u.scheme != "https" and u.hostname not in ("127.0.0.1", "localhost"):
+        sys.exit("관리자 키를 보내므로 https 주소만 됩니다.")
+    headers = {"User-Agent": "PaperLens-export", "X-PaperLens": "1", "Origin": base, "X-Admin-Secret": key, "Content-Type": "application/json"}
+    req = urllib.request.Request(f"{base}/api/feedback/{path}", data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
+    with urllib.request.build_opener(_NoRedirect).open(req, timeout=60) as r:
+        return r.read()
+
+
+def backup(base: str, key: str, folder: Path) -> tuple[Path, int]:
+    """(JSON 파일, 새로 받은 이미지 수). JSON은 받을 때마다 새 이름으로 쓴다"""
+    raw = call(base, key, "export")
+    images = folder / "images"
+    images.mkdir(parents=True, exist_ok=True)
+    path = folder / f"feedback-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    path.write_bytes(raw)
+    new = 0
+    for a in json.loads(raw)["attachments"]:
+        f = images / f"{a['id']}.{EXT[a['mime']]}"
+        if not f.exists():
+            tmp = f.with_suffix(".tmp")
+            try:
+                tmp.write_bytes(call(base, key, f"attachments/{a['id']}"))
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                print(f"이미지 없음(그 사이 지워짐): {a['id']}")
+                continue
+            tmp.replace(f)
+            new += 1
+    return path, new
 
 
 def _existing_ids(path: Path) -> set[str]:
@@ -207,24 +207,26 @@ def export_records(rows: list[dict[str, Any]], out_dir: Path, *, dry_run: bool =
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Supabase 피드백 데이터를 모델 개선용 JSONL로 내보냅니다.")
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parents[3] / "PaperLens_work" / "feedback_dataset"))
+    ap = argparse.ArgumentParser(description="피드백 게시판의 자료를 백업하거나 모델 개선용 JSONL로 내보냅니다.")
+    ap.add_argument("--backup", nargs="?", const=str(WORK / "feedback_backup"), help="전체 백업만 하고 끝낸다(기본 폴더 PaperLens_work\\feedback_backup)")
+    ap.add_argument("--out", default=str(WORK / "feedback_dataset"))
     ap.add_argument("--status", default="approved", choices=("approved", "pending", "all"))
-    ap.add_argument("--from-json", default="", help="오프라인 JSON 배열 파일에서 읽기(시험용)")
+    ap.add_argument("--from-json", default="", help="--backup으로 받아 둔 JSON 파일에서 읽기")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--mark-exported", action="store_true", help="내보낸 항목의 training_status를 exported로 갱신")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    if a.from_json:
-        rows = json.loads(Path(a.from_json).read_text(encoding="utf-8"))
-        sb_url = sb_key = ""
-    else:
-        sb_url = (os.environ.get("SUPABASE_URL") or "").strip()
-        sb_key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
-        if not sb_url or not sb_key:
-            sys.exit("SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY 환경변수를 설정해 주세요(또는 --from-json 사용).")
-        rows = fetch_from_supabase(sb_url, sb_key, a.status)
+    base = (os.environ.get("PAPERLENS_FEEDBACK_URL") or "https://paperlens-ai.com").strip().rstrip("/")
+    key = (os.environ.get("PAPERLENS_FEEDBACK_ADMIN") or "").strip()
+    if not key and not a.from_json:
+        sys.exit("환경 변수 PAPERLENS_FEEDBACK_ADMIN에 관리자 키를 넣어 주세요(또는 --from-json).")
+    if a.backup:
+        path, new = backup(base, key, Path(a.backup).resolve())
+        print(f"백업: {path} (새 이미지 {new}개)")
+        return
+    raw = Path(a.from_json).read_bytes() if a.from_json else call(base, key, "export")
+    rows = [r for r in json.loads(raw)["posts"] if r["consent_training"] and a.status in ("all", r["training_status"])]
 
     out_dir = Path(a.out).resolve()
     res = export_records(rows, out_dir, dry_run=a.dry_run)
@@ -233,8 +235,9 @@ def main() -> None:
         f"eval_cases={res['eval_cases']}, layout_feedback={res['layout_feedback']}"
         + (" (--dry-run)" if a.dry_run else f" -> {out_dir}")
     )
-    if a.mark_exported and not a.dry_run and sb_url and sb_key and res["exported_ids"]:
-        mark_exported(sb_url, sb_key, res["exported_ids"])
+    if a.mark_exported and not a.dry_run and not a.from_json:
+        for rid in res["exported_ids"]:
+            call(base, key, f"posts/{rid}", "PATCH", {"training_status": "exported"})
         print(f"training_status='exported' 갱신 완료: {len(res['exported_ids'])}건")
 
 

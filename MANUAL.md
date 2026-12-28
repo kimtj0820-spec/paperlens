@@ -50,6 +50,7 @@
 | 내보내기, 크롬 확장 | [내보내기](docs/manual/export.md) · [확장](docs/manual/chrome-extension.md) |
 | 아이폰·아이패드, 저장·삭제 | [휴대폰](docs/manual/iphone-ipad.md) · [저장·삭제](docs/manual/storage-delete.md) |
 | 설정, 모델, 처리 범위 | [설정](docs/manual/settings.md) · [모델](docs/manual/models-usage.md) · [한계](docs/manual/limits.md) |
+| 불편한 점·바라는 기능 남기기 | [피드백 게시판](docs/manual/feedback.md) |
 | 안 될 때 | [문제 해결](docs/manual/troubleshooting.md) |
 
 개발자용 안내는 소스 저장소의 `ARCHITECTURE.md`와 폴더마다 있는 `README.md`에 있습니다.

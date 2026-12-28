@@ -5,6 +5,7 @@ export const koSite = {
   'st.install': '설치 안내',
   'st.compare': '체험판과 설치판',
   'st.faq': 'FAQ',
+  'st.feedback': '피드백',
   'st.theme': '화면 밝기',
   'st.themeTitle': '밝은/어두운 화면 전환',
   'st.try': '체험하기',

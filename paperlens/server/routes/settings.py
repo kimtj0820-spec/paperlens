@@ -44,6 +44,7 @@ def engine_status(s: dict, refresh: bool = False) -> dict:
 
 def settings_view(refresh: bool = False) -> dict:
     s = config.load_settings()
+    s["feedback"] = {"alias": s["feedback"].get("alias", "")}  # testerId는 비공개 글을 여는 열쇠라 화면에 보내지 않는다
     return {
         "settings": s,
         "outputLang": langs.output_lang(s),  # 'auto'를 푼 지금 출력 언어

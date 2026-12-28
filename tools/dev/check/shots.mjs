@@ -51,12 +51,12 @@ const reader = (name, kinds, id, opts, act) => [name, kinds, opts, `#/paper/${id
 const settings = (id) => [`settings-${id}`, id === 'ai' || id === 'keys' ? EN : ALL, {}, `#/settings/${id}`, (p) => p.waitForSelector('.dlg .st-sec, .dlg .sc-list')]
 
 const AUTO = { analysis_version: 46, app_version: '0', platform: 'Windows' }
-const POST = (n, x) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, category: 'translation_ai', status: 'new', visibility: 'public', title: `시험 글 ${n}`, description: '정해 둔 시험 글입니다.', author_alias: '시험', source_lang: 'en', target_lang: 'ko', rating: 4, issue_tags: ['terminology'], has_private_data: false, consent_training: false, upvote_count: n, comment_count: n - 1, is_mine: n === 1, voted: n === 2, created_at: `2026-12-2${n}T01:00:00Z`, updated_at: `2026-12-2${n}T01:00:00Z`, ...x })
+const POST = (n, x) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, category: 'translation_ai', status: 'new', visibility: 'public', title: `시험 글 ${n}`, description: '정해 둔 시험 글입니다.', author_alias: '시험', source_lang: 'en', target_lang: 'ko', issue_tags: ['terminology'], has_private_data: false, consent_training: false, upvote_count: n, comment_count: n - 1, is_mine: n === 1, voted: n === 2, created_at: `2026-12-2${n}T01:00:00Z`, updated_at: `2026-12-2${n}T01:00:00Z`, ...x })
 /** 피드백 서버 대신 정해 둔 글 두 개 */
 const feedbackServer = async (p) => {
   const json = (r, body) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
-  const posts = [POST(1), POST(2, { category: 'bug', status: 'resolved', rating: null, issue_tags: [] })]
-  await p.route('**/api/feedback/config', (r) => json(r, { configured: true, url: 'http://127.0.0.1:1', urlFromEnv: false, hasBetaCode: true, betaCodeFromEnv: false, alias: '시험', testerId: '00000000-0000-4000-8000-000000000000', context: AUTO }))
+  const posts = [POST(1), POST(2, { category: 'bug', status: 'resolved', issue_tags: [] })]
+  await p.route('**/api/feedback/config', (r) => json(r, { configured: true, alias: '시험', adminEnabled: false, context: AUTO }))
   await p.route('**/api/feedback/posts?*', (r) => json(r, { posts, total: 2 }))
   await p.route('**/api/feedback/posts/0*', (r) => json(r, { post: posts[1], comments: [{ id: 'c1', post_id: posts[1].id, author_alias: '시험', body: '정해 둔 댓글', is_admin: false, created_at: '2026-12-22T02:00:00Z' }], private_payload: null }))
 }
@@ -147,10 +147,10 @@ const LOCAL = [
   ['multi-pick', PC, { ls: { 'pl-lib-tab': 'chats' } }, '#/', async (p) => { await p.locator('.mc-seg [role="tab"]').nth(1).click(); await p.locator('.mc-pk-row').nth(1).click() }],
   ['multi-chat', ALL, { ls: { 'pl-lib-tab': 'chats', 'pl-chat': String(chat) } }, '#/', (p) => p.waitForSelector('.mc-conv .answer')],
   // 피드백
-  ['feedback-off', ALL, {}, '#/feedback', (p) => p.waitForSelector('.fb-modal')],
-  ['feedback-list', EN, { before: feedbackServer }, '#/feedback', (p) => p.waitForSelector('.fb-modal >> text=시험 글 1')],
-  ['feedback-detail', ALL, { before: feedbackServer }, '#/feedback', async (p) => { await p.click('.fb-modal >> text=시험 글 2'); await p.waitForSelector('.fb-comments') }],
-  ['feedback-compose', ALL, { before: feedbackServer }, '#/feedback', async (p) => { await p.waitForSelector('.fb-modal >> text=시험 글 1'); await p.locator('.fb-modal header .btn.primary, .fb-modal .fb-head .btn.primary').first().click() }],
+  ['feedback-off', ALL, {}, '#/feedback', (p) => p.waitForSelector('.fb-dock .fb-none')],
+  ['feedback-list', EN, { before: feedbackServer }, '#/feedback', (p) => p.waitForSelector('.fb-dock >> text=시험 글 1')],
+  ['feedback-detail', ALL, { before: feedbackServer }, '#/feedback', async (p) => { await p.click('.fb-dock >> text=시험 글 2'); await p.waitForSelector('.fb-cms') }],
+  ['feedback-compose', ALL, { before: feedbackServer }, '#/feedback', async (p) => { await p.waitForSelector('.fb-dock >> text=시험 글 1'); await p.fill('.fb-title', '시험 글을 정해 둡니다') }],
   // 안내
   ...[0, 1, 2, 3].map((n) =>
     reader(`tour-${n + 1}`, n ? ALL : EN, paper2, { position: { page: 1, view: 'overlay' }, ls: { 'pl.onboarded.v1': null, 'pl.aiOpen': '0' } }, async (p) => {

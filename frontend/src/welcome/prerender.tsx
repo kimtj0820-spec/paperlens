@@ -1,11 +1,12 @@
 // 웹 빌드가 끝난 뒤 공개 페이지를 HTML로 찍는다(vite.config.ts의 publicPages가 node에서 부른다. 브라우저 묶음에는 들어가지 않는다).
 // 브라우저에서는 main.tsx가 같은 화면을 createRoot로 다시 그린다(이어받기 아님).
 import { renderToStaticMarkup } from 'react-dom/server'
+import { FeedbackPage } from '../feedback/FeedbackPage'
 import { forceLang, t } from '../i18n'
 import { Features } from './Features'
 import { INFO_META, InfoPage } from './InfoPage'
 import { Landing } from './Landing'
-import { PUBLIC_PAGES, SITE, type PublicPage } from './publicPages'
+import { PUBLIC_PAGES, SITE, withoutAds, type PublicPage } from './publicPages'
 
 export { PUBLIC_PAGES }
 
@@ -23,6 +24,7 @@ const WEBSITE = {
 function view(p: PublicPage) {
   if (p.name === 'home') return { title: t('lp.docTitle'), desc: t('lp.metaDesc'), body: <Landing onTryUpload={none} onTrySample={none} /> }
   if (p.name === 'features') return { title: t('ft.docTitle'), desc: t('ft.metaDesc'), body: <Features /> }
+  if (p.name === 'feedback') return { title: t('fb.docTitle'), desc: t('fb.metaDesc'), body: <FeedbackPage /> }
   return { ...INFO_META[p.name], body: <InfoPage page={p.name} /> }
 }
 
@@ -54,7 +56,7 @@ export function renderPage(p: PublicPage, template: string, bootSrc: string, ogI
     if (html.split(from).length !== 2) throw new Error(`공개 페이지를 찍을 자리를 index.html에서 못 찾음: ${from}`)
     return html.replace(from, () => to)
   }
-  let html = swap(template, '<html lang="ko">', `<html lang="${p.lang}">`)
+  let html = swap(withoutAds(p, template), '<html lang="ko">', `<html lang="${p.lang}">`)
   html = swap(html, '<title>PaperLens</title>', head)
   return swap(html, '<div id="root"></div>', `<div id="root">${renderToStaticMarkup(body)}</div>`)
 }

@@ -277,8 +277,6 @@ export type FeedbackCategory = 'bug' | 'translation_ai' | 'layout' | 'feature'
 export type FeedbackStatus = 'new' | 'triaged' | 'in_progress' | 'resolved' | 'wont_fix' | 'duplicate'
 export type FeedbackVisibility = 'public' | 'private'
 export type FeedbackSeverity = 'critical' | 'normal' | 'minor'
-export type FeedbackUrgency = 'must' | 'nice' | 'idea'
-export type FeedbackSentiment = 'positive' | 'neutral' | 'negative'
 
 export type FeedbackAutoMeta = {
   app_version?: string | null
@@ -296,6 +294,7 @@ export type FeedbackAutoMeta = {
   feature_type?: string | null
   view_mode?: ViewMode | null
   segment_kind?: string | null
+  viewport?: string | null
   paper_hash?: string | null
 }
 
@@ -329,12 +328,8 @@ export type FeedbackPost = {
   feature_type?: string | null
   view_mode?: ViewMode | null
   severity?: FeedbackSeverity | null
-  urgency?: FeedbackUrgency | null
   source_lang: string
   target_lang: string
-  academic_domain?: string | null
-  rating?: number | null
-  sentiment?: FeedbackSentiment | null
   issue_tags: string[]
   segment_kind?: string | null
   llm_model?: string | null
@@ -348,6 +343,14 @@ export type FeedbackPost = {
   comment_count: number
   is_mine?: boolean
   voted?: boolean
+  // 쓴 사람과 관리자에게만 온다
+  app_version?: string | null
+  ai_engine?: string | null
+  analysis_version?: number | null
+  os_platform?: string | null
+  viewport?: string | null
+  /** 관리자에게만 온다 */
+  hidden?: boolean
   created_at: string
   updated_at: string
 }
@@ -363,20 +366,13 @@ export type FeedbackComment = {
 
 export type FeedbackConfig = {
   configured: boolean
-  url: string
-  urlFromEnv: boolean
-  hasBetaCode: boolean
-  betaCodeFromEnv: boolean
   alias: string
-  testerId: string
   context: FeedbackAutoMeta
+  adminEnabled: boolean
 }
 
-/** 읽기 화면 등 맥락에서 피드백 창을 열 때 미리 채워 주는 값 */
+/** 읽기 화면 등에서 피드백 창을 열 때 넘기는 것 */
 export type FeedbackPrefill = {
-  mode?: 'list' | 'compose'
-  category?: FeedbackCategory
-  featureType?: string
   viewMode?: ViewMode
   paperId?: string
   segId?: string
@@ -385,5 +381,4 @@ export type FeedbackPrefill = {
   sourceText?: string
   modelOutput?: string
   llmModel?: string
-  rating?: number
 }

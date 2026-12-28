@@ -199,7 +199,7 @@ class Storage:
             self.db.execute("ALTER TABLE papers ADD COLUMN must_read INTEGER")  # 1: 꼭 읽을 논문(별표). 읽음으로 바꾸면 지운다
         if "owner" not in cols:
             self.db.execute("ALTER TABLE papers ADD COLUMN owner TEXT")  # 웹 체험판에서 올린 방문자(demo.VISITOR). 내 컴퓨터 앱은 늘 ""
-        if DEMO:  # 웹 체험판의 한도 기록(demo.py). kind: upload·translate·summary·ask, 피드백을 붙이면 feedback
+        if DEMO:  # 웹 체험판의 한도 기록(demo.py). kind: upload·translate·summary·ask
             self.db.execute("CREATE TABLE IF NOT EXISTS demo_events (visitor TEXT, ip TEXT, kind TEXT, at REAL)")
             self.db.execute("CREATE INDEX IF NOT EXISTS idx_demo_events ON demo_events(kind, at)")
         if "position" not in {r["name"] for r in self.db.execute("PRAGMA table_info(folders)")}:
