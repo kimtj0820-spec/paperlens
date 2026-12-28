@@ -1,14 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { answerSponsor, onSponsorQuiet, quietSponsor, showSponsor, SPONSOR_KEY, sponsorQuiet } from '../src/library/sponsor'
-import { sponsorUrlFor } from '../src/release'
+import { sponsorsFor } from '../src/release'
 
-test('후원 주소: 화면 언어의 것, 비었으면 다른 쪽, 둘 다 비면 빈 글', () => {
-  assert.equal(sponsorUrlFor('ko', 'K', 'E'), 'K')
-  assert.equal(sponsorUrlFor('en', 'K', 'E'), 'E')
-  assert.equal(sponsorUrlFor('ko', '', 'E'), 'E')
-  assert.equal(sponsorUrlFor('en', 'K', ''), 'K')
-  assert.equal(sponsorUrlFor('ko', '', ''), '')
+test('후원할 곳: 한국어는 리틀리, 영어는 Ko-fi·GitHub 중 있는 것, 없으면 다른 쪽, 모두 비면 빈 목록', () => {
+  const ko = { id: 'litt.ly', url: 'K' }
+  const kofi = { id: 'kofi', url: 'F' }
+  const github = { id: 'github', url: 'G' }
+  assert.deepEqual(sponsorsFor('ko', 'K', 'F', 'G'), [ko])
+  assert.deepEqual(sponsorsFor('ko', '', 'F', ''), [kofi])
+  assert.deepEqual(sponsorsFor('ko', '', 'F', 'G'), [kofi, github])
+  assert.deepEqual(sponsorsFor('en', 'K', '', ''), [ko])
+  assert.deepEqual(sponsorsFor('en', 'K', 'F', ''), [kofi])
+  assert.deepEqual(sponsorsFor('en', 'K', '', 'G'), [github])
+  assert.deepEqual(sponsorsFor('en', 'K', 'F', 'G'), [kofi, github])
+  assert.deepEqual(sponsorsFor('en', '', '', ''), [])
 })
 
 const DAY = 24 * 3600

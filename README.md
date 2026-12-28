@@ -75,7 +75,7 @@ start.bat              # 맥: ./start.command
 
 ## 개발자 응원하기
 
-PaperLens는 개인 개발자가 만드는 무료 오픈소스입니다. 도움이 되셨다면 [리틀리](https://litt.ly/paperlens)에서 응원해 주세요. 후원하지 않아도 기능은 같습니다.
+PaperLens는 개인 개발자가 만드는 무료 오픈소스입니다. 도움이 되셨다면 [리틀리](https://litt.ly/paperlens)나 [Ko-fi](https://ko-fi.com/paperlens)에서 응원해 주세요. 후원하지 않아도 기능은 같습니다.
 
 ## 라이선스
 
@@ -117,6 +117,6 @@ translations and notes stay in the app's `data` folder on your computer.
 - **Build from source:** `cd frontend && npm ci && npm run build`, then run `start.bat`. Tests: `python tests/test_guard_and_export.py`, `cd frontend && npm test`.
 - **Code map:** [ARCHITECTURE.md](ARCHITECTURE.md) and the `README.md` in each folder (in Korean).
 - **Support the developer:** PaperLens is free and made by one person. If it helps you, you can chip in at
-  [litt.ly/paperlens](https://litt.ly/paperlens) (Korean won). Every feature stays the same either way.
+  [ko-fi.com/paperlens](https://ko-fi.com/paperlens) or [litt.ly/paperlens](https://litt.ly/paperlens) (Korean won). Every feature stays the same either way.
 - **License:** GNU AGPL v3 (PaperLens builds on PyMuPDF, which is AGPL v3). Third-party notices are in [NOTICE](NOTICE).
   The UI and the manual ([MANUAL.md](MANUAL.md), [docs/manual](docs/manual/README.md)) are in Korean; the UI also has an English mode.

@@ -401,6 +401,14 @@ export const IconHeart = (p: P) => (
   </svg>
 )
 
+/** 컵: Ko-fi로 후원 */
+export const IconCup = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 6h8v4a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6Z" />
+    <path d="M11 7h.75a1.75 1.75 0 0 1 0 3.5H11M5.5 2.5v1.25M8.5 2.5v1.25" />
+  </svg>
+)
+
 /** 반짝이: 샘플·추천 강조 */
 export const IconSpark = (p: P) => (
   <svg {...base(p)}>
