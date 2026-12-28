@@ -7,8 +7,9 @@
 | `LibrarySidebar.tsx` | 왼쪽 사이드바: 보기(전체·꼭 읽을 논문·폴더 없음), 폴더 나무와 끌기 |
 | `LibraryWelcome.tsx` | 논문이 하나도 없을 때의 첫 화면 |
 | `PaperRow.tsx` | 논문 한 줄의 안쪽. 줄의 틀(끌기·오른쪽 클릭)은 `Library.tsx` |
-| `ShelfNotices.tsx`, `SuggestBar.tsx` | 목록 위의 알림 줄(새 버전 띠 포함), 줄 아래의 폴더 제안 |
+| `ShelfNotices.tsx`, `SuggestBar.tsx` | 목록 위의 알림 줄(새 버전 띠와 후원 안내 띠 포함), 줄 아래의 폴더 제안 |
 | `update.ts` | 새 버전 띠를 보일지(나중에 누른 버전, 이 PC에서만, GitHub 주소만) |
+| `sponsor.ts` | 후원 안내 띠를 보일지(논문 5편, 첫 논문 뒤 7일, 아직 답하지 않음, 설치판만), 답함·미룸 기억 |
 | `BulkBar.tsx` | 여러 편 고르기의 아래 막대 |
 | `menu.tsx`, `NameInput.tsx`, `labels.tsx` | 메뉴, 이름 고치는 칸, 이름과 그림 |
 | `folders.ts` | 폴더·보기·정렬(화면 없는 함수, 여러 논문 대화도 쓴다) |
@@ -32,8 +33,11 @@
 - 여러 편 고르기 막대는 지금 보이는 논문에만 일하고, 보기를 바꾸면 고른 것을 지운다.
 - 여러 편 고르기의 Esc는 글 칸 안에서는 무시한다.
 - 논문 줄 끌기는 자료 종류 `application/x-paperlens-paper`를 쓴다(PDF 파일 놓기와 섞이지 않게).
+- 목록 위의 띠는 한 번에 하나: 후원 안내는 새 버전 확인의 답이 온 뒤에, 새 버전 띠도 AI 연결 경고도 없을 때만 뜬다.
+  그 답이 1초 넘게 걸리면 이번에는 건너뛴다(목록이 밀리지 않게). 어느 자리의 후원 링크든 열면(`SponsorLink`) 답한 것이라 띠도 사라진다.
+  새 버전 띠의 '나중에'와 답은 `sponsor.ts`의 변수에도 남아, 화면을 오가거나 저장이 막혀도 앱을 새로 열 때까지는 다시 안 뜬다.
 - 메뉴는 `openMenu` 하나를 폴더·논문·정렬·내보내기가 함께 쓴다.
 
 ## 고친 뒤
 
-`npm test`(`folders.test.ts`, `search.test.ts`, `update.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.
+`npm test`(`folders.test.ts`, `search.test.ts`, `update.test.ts`, `sponsor.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.

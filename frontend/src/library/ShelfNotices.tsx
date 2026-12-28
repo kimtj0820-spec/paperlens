@@ -1,14 +1,16 @@
 // 논문 목록 위의 줄들: 이어 읽기, 진행·오류·알림, 체험판 안내 띠, 새 버전 알림 띠
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { demoLeft, type DemoStatus } from '../welcome/DemoCta'
 import { t } from '../i18n'
-import { IconBookOpen, IconClose, IconSpark } from '../shared/icons'
+import { IconBookOpen, IconClose, IconHeart, IconSpark } from '../shared/icons'
 import { get } from '../shared/api'
 import { batchText } from '../chats/common'
 import { GITHUB_RELEASES_URL, IS_WEB } from '../release'
+import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import { pref, setPref } from '../shared/theme'
 import type { Job, Paper, UpdateInfo } from '../shared/types'
 import { EXPORTS, rich, type ExportType } from './labels'
+import { answerSponsor, onSponsorQuiet, quietSponsor, showSponsor, SPONSOR_KEY, sponsorQuiet } from './sponsor'
 import { safeLink, showUpdate, UPDATE_SKIP_KEY } from './update'
 
 export function ResumeStrip({ resume, onOpen }: { resume: Paper; onOpen: (id: string) => void }) {
@@ -143,17 +145,23 @@ export function DemoStrip({ demo, upLimit, onOpenSample, setDemoTipHidden }: Dem
   )
 }
 
-/** 서재를 열 때 한 번 묻고, 새 버전이 있으면 띠를 보인다. 늦거나 실패하면 아무것도 안 보인다 */
-export function UpdateStrip() {
-  const [info, setInfo] = useState<UpdateInfo | null>(null)
-  const [skipped, setSkipped] = useState(() => pref(UPDATE_SKIP_KEY, ''))
+/** 서재를 열 때 한 번 묻고, 새 버전이 있으면 띠를 보인다. 없거나 묻지 못했으면 그 자리에 children.
+ *  답이 오기 전에는 아무것도 안 보이고, 답이 1초 넘게 걸리면 children은 건너뛴다(보고 있던 목록이 뒤늦게 밀리지 않게) */
+export function UpdateStrip({ children }: { children: ReactNode }) {
+  const [info, setInfo] = useState<UpdateInfo | null>()
+  const [later, setLater] = useState(false)
+  const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (IS_WEB) return
-    get<UpdateInfo>('/api/update')
-      .then(setInfo)
-      .catch(() => {})
+    const asked = performance.now()
+    const done = (v: UpdateInfo | null) => {
+      setSlow(performance.now() - asked > 1000)
+      setInfo(v)
+    }
+    get<UpdateInfo>('/api/update').then(done, () => done(null))
   }, [])
-  if (!info || !showUpdate(info, skipped, location.hostname)) return null
+  if (info === undefined || later) return null
+  if (!info || !showUpdate(info, pref(UPDATE_SKIP_KEY, ''), location.hostname)) return slow ? null : children
   return (
     <div className="demo-strip" role="region" aria-label={t('lib.up.aria')}>
       <span className="demo-strip-text">
@@ -177,10 +185,34 @@ export function UpdateStrip() {
           className="btn small"
           onClick={() => {
             setPref(UPDATE_SKIP_KEY, info.latest!)
-            setSkipped(info.latest!)
+            setLater(true)
+            quietSponsor() // 띠를 막 치웠는데 후원 띠가 잇달아 뜨지 않게
           }}
         >
           {t('lib.up.later')}
+        </button>
+      </span>
+    </div>
+  )
+}
+
+/** 며칠 쓴 사람에게 한 번만 보이는 후원 안내. 논문과 설정을 다 읽은 뒤에 그린다: 뜰지는 처음 그릴 때 한 번 정하고, 그때 막혔으면(AI 연결 경고) 이번에는 안 뜬다 */
+export function SponsorStrip({ papers, blocked }: { papers: Paper[]; blocked: boolean }) {
+  const [open] = useState(() => !blocked && showSponsor({ papers, now: Date.now() / 1000, url: sponsorUrl(), answered: !!pref(SPONSOR_KEY, ''), web: IS_WEB }))
+  const quiet = useSyncExternalStore(onSponsorQuiet, sponsorQuiet)
+  if (!open || blocked || quiet) return null
+  return (
+    <div className="demo-strip" role="region" aria-label={t('c.sponsor')}>
+      <span className="demo-strip-text">
+        <IconHeart />
+        <span>{t('lib.sponsor.ask')}</span>
+      </span>
+      <span className="demo-strip-acts">
+        <SponsorLink className="btn small primary">
+          {t('c.sponsor')}
+        </SponsorLink>
+        <button type="button" className="btn small" onClick={answerSponsor}>
+          {t('c.close')}
         </button>
       </span>
     </div>

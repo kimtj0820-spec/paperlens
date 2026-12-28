@@ -16,7 +16,7 @@ export const INFO_META: Record<InfoPageName, { title: string; desc: string }> = 
   privacy: { title: '개인정보처리방침 — PaperLens', desc: 'PaperLens 웹 체험판이 어떤 정보를 왜, 얼마 동안 다루고 어디로 보내는지 알려 드립니다.' },
   terms: { title: '이용약관 — PaperLens', desc: 'PaperLens 웹 체험판의 이용 조건과 한도, 올린 자료의 권리, AI 결과에 관한 약관입니다.' },
 }
-const UPDATED = '2026년 12월 28일'
+const UPDATED = '2026년 12월 29일'
 
 const Ext = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noopener noreferrer">
@@ -53,7 +53,7 @@ function Privacy() {
   return (
     <>
       <p>
-        PaperLens 웹 체험판(paperlens-ai.com, 이하 ‘서비스’)은 「개인정보 보호법」 등 관련 법령을 지키며, 어떤 정보를 왜, 얼마 동안 다루는지 이 방침으로 알려 드립니다. 서비스에는 회원가입과 로그인이 없고 이름·이메일·전화번호를 받지 않습니다.
+        PaperLens 웹 체험판(paperlens-ai.com, 이하 ‘서비스’)은 「개인정보 보호법」 등 관련 법령을 지키며, 어떤 정보를 왜, 얼마 동안 다루는지 이 방침으로 알려 드립니다. 서비스에는 회원가입과 로그인이 없고 이름·이메일·전화번호를 받지 않습니다. 다만 후원은 예외이며 7항에서 설명합니다.
       </p>
 
       <Sec title="1. 처리하는 정보와 목적">
@@ -146,22 +146,30 @@ function Privacy() {
         </ul>
       </Sec>
 
-      <Sec title="7. 파기">
+      <Sec title="7. 후원">
+        <ul>
+          <li>‘개발자 응원하기’ 단추는 외부 후원 페이지(리틀리, GitHub Sponsors)를 열 뿐이며, PaperLens는 카드·계좌 같은 결제 정보를 받거나 저장하지 않습니다.</li>
+          <li>후원할 때 넣은 정보는 리틀리나 GitHub가 그 서비스의 정책에 따라 처리·보관합니다.</li>
+          <li>운영자는 후원을 확인하기 위해 그 서비스에서 후원 내역(후원자가 적은 이름과 메시지가 보일 수 있습니다)을 볼 수 있으며, 이를 PaperLens 서버에 저장하지 않습니다.</li>
+        </ul>
+      </Sec>
+
+      <Sec title="8. 파기">
         <p>보관 기간이 정해진 자료는 기간이 지나면 서버가 자동으로 지우며 되살릴 수 없습니다. 피드백은 3항의 방법으로 지웁니다. 이용자는 체험 서재에서 올린 논문을 언제든 직접 지울 수 있고, 브라우저에서 쿠키를 지우면 방문자 번호도 사라집니다.</p>
       </Sec>
 
-      <Sec title="8. 이용자의 권리">
+      <Sec title="9. 이용자의 권리">
         <p>
           이용자는 자신의 정보를 열람·정정·삭제하거나 처리 정지를 요청할 수 있습니다. 서비스는 계정이 없어 이용자를 따로 확인할 수 없으므로, 위의 방법으로 직접 지우는 것이 가장 빠릅니다. 그 밖의 요청은 아래 문의처로 보내 주세요.
         </p>
       </Sec>
 
-      <Sec title="9. 개인정보 보호책임자와 문의처">
+      <Sec title="10. 개인정보 보호책임자와 문의처">
         <p>서비스는 개인 개발자가 운영하며, 운영자가 개인정보 보호책임자를 맡습니다.</p>
         <Contact />
       </Sec>
 
-      <Sec title="10. 방침의 변경">
+      <Sec title="11. 방침의 변경">
         <p>이 방침이 바뀌면 이 페이지에 알리고 아래 시행일을 고칩니다.</p>
       </Sec>
     </>
@@ -221,13 +229,17 @@ function Terms() {
         <p>서비스에는 Google AdSense를 통한 광고가 게재될 수 있습니다. 광고와 쿠키에 관한 내용은 개인정보처리방침에 있습니다.</p>
       </Sec>
 
-      <Sec title="제9조 (오픈소스)">
+      <Sec title="제9조 (후원)">
+        <p>후원은 하고 싶은 분만 하는 것이며, 후원하지 않아도 쓸 수 있는 기능은 같습니다. 후원은 외부 서비스(리틀리, GitHub Sponsors)에서 이루어지고, 결제와 환불은 그 서비스의 정책을 따릅니다.</p>
+      </Sec>
+
+      <Sec title="제10조 (오픈소스)">
         <p>
           PaperLens의 소스 코드는 GNU AGPL-3.0 라이선스로 <Ext href={GITHUB_URL}>GitHub</Ext>에 공개되어 있습니다. 소스 코드의 이용은 이 약관이 아니라 그 라이선스를 따릅니다.
         </p>
       </Sec>
 
-      <Sec title="제10조 (약관의 변경)">
+      <Sec title="제11조 (약관의 변경)">
         <p>운영자는 관련 법령을 어기지 않는 범위에서 이 약관을 바꿀 수 있으며, 바뀐 약관은 시행일과 함께 이 페이지에 알립니다.</p>
       </Sec>
 

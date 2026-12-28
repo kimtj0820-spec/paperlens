@@ -4,8 +4,9 @@
 import { useEffect, useState } from 'react'
 import { get } from '../shared/api'
 import { t } from '../i18n'
-import { IconClose, IconDownload, IconExternal, IconGitHub, IconHeart, IconSpark } from '../shared/icons'
-import { ADS_ENABLED, DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB, SPONSOR_LABEL, SPONSOR_URL } from '../release'
+import { IconClose, IconDownload, IconExternal, IconGitHub, IconSpark } from '../shared/icons'
+import { ADS_ENABLED, DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB } from '../release'
+import { SponsorLink } from '../shared/SponsorLink'
 import { pref, setPref } from '../shared/theme'
 
 // ----- 서버 한도(paperlens/demo.py) -----
@@ -142,12 +143,7 @@ export function DemoSidebarCard({ used, limit = DEMO_PAPER_LIMIT, onMore }: { us
         <IconGitHub />
         <span>{t('dm.ghInstall')}</span>
       </a>
-      {SPONSOR_URL && (
-        <a className="btn small ghost dsc-btn dsc-sponsor" href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-          <IconHeart />
-          <span>{SPONSOR_LABEL || t('c.sponsor')}</span>
-        </a>
-      )}
+      <SponsorLink className="btn small ghost dsc-btn dsc-sponsor" />
     </div>
   )
 }
@@ -228,12 +224,7 @@ export function LimitModal({
             <IconGitHub />
             <span>{t('dm.lm.repo')}</span>
           </a>
-          {SPONSOR_URL && (
-            <a className="btn ghost sponsor-link" href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-              <IconHeart />
-              <span>{SPONSOR_LABEL || t('c.sponsor')}</span>
-            </a>
-          )}
+          <SponsorLink className="btn ghost" />
         </div>
 
         {reason === 'upload' && onReplace && existingTitle ? (
@@ -285,12 +276,7 @@ export function PostAhaBanner({ message, onClose }: { message: string; onClose: 
           <IconGitHub />
           <span>{t('dm.ghInstall')}</span>
         </a>
-        {SPONSOR_URL && (
-          <a className="btn small ghost" href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-            <IconHeart />
-            <span>{t('dm.sponsorShort')}</span>
-          </a>
-        )}
+        <SponsorLink className="btn small ghost" />
       </div>
     </div>
   )

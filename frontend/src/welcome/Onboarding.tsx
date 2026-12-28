@@ -10,16 +10,16 @@ import {
   IconDownload,
   IconExternal,
   IconGitHub,
-  IconHeart,
   IconHelp,
   IconNote,
   IconRegion,
   IconSide,
   IconSpark,
 } from '../shared/icons'
-import { GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB, SPONSOR_LABEL, SPONSOR_URL } from '../release'
+import { GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB } from '../release'
 import { t } from '../i18n'
 import { SC_ACTIONS, SC_GROUPS, scGroupLabel, scKey } from '../shared/shortcuts'
+import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import { pref, setPref } from '../shared/theme'
 
 export const ONBOARD_KEY = 'pl.onboarded.v1'
@@ -314,7 +314,7 @@ export function GuideModal({
             {t('gd.tab.shortcuts')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'install'} className={'guide-tab' + (tab === 'install' ? ' on' : '')} onClick={() => setTab('install')}>
-            {IS_WEB ? t('gd.tab.installWeb') : t(SPONSOR_URL ? 'gd.tab.install' : 'gd.tab.installNoSponsor')}
+            {IS_WEB ? t('gd.tab.installWeb') : t(sponsorUrl() ? 'gd.tab.install' : 'gd.tab.installNoSponsor')}
           </button>
         </div>
 
@@ -439,12 +439,7 @@ export function GuideModal({
                   <IconGitHub />
                   <span>{t('gd.install.repo')}</span>
                 </a>
-                {SPONSOR_URL && (
-                  <a className="btn ghost sponsor-link" href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-                    <IconHeart />
-                    <span>{SPONSOR_LABEL || t('c.sponsor')}</span>
-                  </a>
-                )}
+                <SponsorLink className="btn ghost" />
               </div>
             </div>
           )}

@@ -4,6 +4,7 @@ import { fmtBytes, get, send } from '../shared/api'
 import { t } from '../i18n'
 import { safeLink } from '../library/update'
 import { IS_WEB } from '../release'
+import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import type { UpdateInfo } from '../shared/types'
 import type { Ctx } from './ctx'
 import { B, Confirm, CopyBtn, More, Result, Row, spin, type Res } from './parts'
@@ -159,6 +160,12 @@ export function DataTab({ c }: { c: Ctx }) {
       <div className="st-ver">
         <b>PaperLens {view.version}</b>
         <br />
+        {IS_WEB || !sponsorUrl() ? null : (
+          <>
+            <SponsorLink>{t('c.sponsor')}</SponsorLink>
+            <br />
+          </>
+        )}
         {t('set.data.fonts')}{' '}
         <a href="/licenses/FONTS.txt" target="_blank" rel="noreferrer">
           {t('set.data.fontLicense')}

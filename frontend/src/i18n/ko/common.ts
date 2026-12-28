@@ -17,7 +17,7 @@ export const koCommon = {
   'c.send': '보내기',
   'c.search': '찾기',
   'c.none': '없음',
-  'c.sponsor': '개발자 커피 한 잔 후원하기',
+  'c.sponsor': '개발자 응원하기',
   'c.pages': (n: number) => `${n}쪽`,
   'c.papers': (n: number) => `${n}편`,
   'c.requestFailed': (status: number) => `요청 실패 (${status})`,

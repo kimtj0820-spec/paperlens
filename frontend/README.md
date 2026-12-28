@@ -14,6 +14,8 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 - `vite.config.ts`는 빌드 때 pdf.js 워커의 한 식을 고쳐 싣는다(`fixPdfjsGlyphNames`). pdf.js 판을 올려 그 식이
   없어지면 빌드가 멈춘다. 그때 pdf.js가 고쳤는지 보고 뺀다.
 - 배포판 화면은 `VITE_PL_REPORTS=0`(신고 단추 없음), 웹 체험판은 `VITE_PL_MODE=web`(`src/release.ts`만 읽는다).
+- 후원 주소는 `VITE_PL_SPONSOR_URL_KO`(한국어 화면, 리틀리)와 `VITE_PL_SPONSOR_URL_EN`(영어 화면, GitHub Sponsors), 기본값은 `release.ts`.
+  한쪽이 비면 다른 쪽을 쓰고, 둘 다 비면 후원 단추와 안내가 모두 사라진다. 링크는 늘 `shared/SponsorLink.tsx`로 그린다.
 - `index.html`의 애드센스 스크립트는 웹 빌드에만 남는다(`vite.config.ts`의 `dropAds`). 그중 피드백 페이지에서는 뺀다(`publicPages.ts`의 `NO_ADS`).
 - 첫 화면의 내려받기 단추는 윈도우 설치 파일·맥 zip을 바로 받고(`release.ts`의 `WINDOWS_SETUP_URL`·`MAC_ZIP_URL`), 앱 안의 '설치' 단추는
   릴리스 페이지(`GITHUB_RELEASES_URL`)로 간다(맥 방문자도 보고, 단추 글이 GitHub이다).
@@ -92,4 +94,4 @@ cd frontend && node --import ./tests/ts-resolve.mjs --test tests/xref.test.ts   
 
 `npm test`가 보는 것: 수식이 든 낱말 묶기(`words.ts`), 상호 참조(`xref.ts`), 여러 논문 대화의 근거 칩(`markdown.ts`),
 요약 근거 문장(`citeflash.ts`), 링크 미리보기(`linkpreview.ts`), 두 줄로 쌓인 식 묶기(`mathimg.ts`),
-형광펜·메모 자리(`marks.ts`), 그림·표·식 누르기(`figmenu.ts`), 공개 페이지의 짝과 `boot.js`(`publicPages.ts`) 등.
+후원 주소와 안내 조건(`release.ts`, `library/sponsor.ts`), 형광펜·메모 자리(`marks.ts`), 그림·표·식 누르기(`figmenu.ts`), 공개 페이지의 짝과 `boot.js`(`publicPages.ts`) 등.

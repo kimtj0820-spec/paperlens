@@ -9,6 +9,7 @@ import {
   IconDown,
   IconFeedback,
   IconFolder,
+  IconHeart,
   IconHelp,
   IconList,
   IconPlus,
@@ -18,6 +19,7 @@ import {
   Mark,
 } from '../shared/icons'
 import { IS_WEB } from '../release'
+import { SponsorLink } from '../shared/SponsorLink'
 import { isTouch } from '../shared/touch'
 import type { Folder, Paper } from '../shared/types'
 import { under, type At } from './menu'
@@ -85,6 +87,13 @@ export function SideBottom({ tab, openChats, onOpenFeedback, onOpenGuide, setDra
         <IconFeedback />
         <span className="nm">{t('lib.feedback')}</span>
       </button>
+      {/* 체험판은 아래 카드(DemoSidebarCard)에 있다 */}
+      {IS_WEB ? null : (
+        <SponsorLink className="nav-item">
+          <IconHeart />
+          <span className="nm">{t('c.sponsor')}</span>
+        </SponsorLink>
+      )}
       {onOpenGuide ? (
         <button
           type="button"

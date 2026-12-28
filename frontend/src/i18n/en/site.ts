@@ -16,5 +16,4 @@ export const enSite: typeof koSite = {
   'st.about': 'About & contact (Korean)',
   'st.privacy': 'Privacy policy (Korean)',
   'st.terms': 'Terms of use (Korean)',
-  'st.sponsor': 'Sponsor',
 }

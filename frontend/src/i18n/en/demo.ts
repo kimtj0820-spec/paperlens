@@ -65,7 +65,6 @@ export const enDemo: typeof koDemo = {
   'dm.lm.sample': 'Open the sample paper',
   // -- Post-aha card --
   'dm.aha.tag': 'Enjoying PaperLens?',
-  'dm.sponsorShort': 'Sponsor',
   // -- Library demo text --
   'dm.pickOne': 'Drag one PDF to try below, or click [Choose PDF].',
   'dm.trimmed': (limit) => `The web demo lets you try up to ${papers(limit)} of your own, so only the first file${s(limit)} will be uploaded.`,

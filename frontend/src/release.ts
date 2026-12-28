@@ -23,9 +23,12 @@ export const GITHUB_RELEASES_URL = env.VITE_PL_GITHUB_RELEASES_URL || `${GITHUB_
 /** 웹사이트의 내려받기 단추가 바로 받는 파일(.github의 release.yml이 늘 같은 이름으로 올린다) */
 export const WINDOWS_SETUP_URL = env.VITE_PL_WINDOWS_SETUP_URL || `${GITHUB_URL}/releases/latest/download/PaperLens-Setup.exe`
 export const MAC_ZIP_URL = env.VITE_PL_MAC_ZIP_URL || `${GITHUB_URL}/releases/latest/download/PaperLens-Mac.zip`
-/** 후원 주소. 비어 있으면 후원 단추·링크를 모두 숨긴다. GitHub Sponsors를 열면 여기에 주소를 넣거나 빌드할 때 VITE_PL_SPONSOR_URL로 켠다 */
-export const SPONSOR_URL = env.VITE_PL_SPONSOR_URL || ''
-export const SPONSOR_LABEL = env.VITE_PL_SPONSOR_LABEL || '' // 비면 화면 언어의 사전 글(c.sponsor)
+/** 후원 주소: 한국어 화면은 리틀리, 영어 화면은 GitHub Sponsors. 둘 다 비면 후원 단추·안내를 모두 숨긴다(shared/SponsorLink.tsx).
+ * EN은 GitHub Sponsors가 승인되면 'https://github.com/sponsors/kimtj0820-spec'을 넣는다(승인 전에는 프로필로 넘어가 후원할 수 없다). 그때까지 영어 화면도 리틀리로 간다 */
+export const SPONSOR_URL_KO = env.VITE_PL_SPONSOR_URL_KO || 'https://litt.ly/paperlens'
+export const SPONSOR_URL_EN = env.VITE_PL_SPONSOR_URL_EN || ''
+/** 그 언어의 후원 주소. 비었으면 다른 쪽, 둘 다 비면 빈 글 */
+export const sponsorUrlFor = (lang: string, ko = SPONSOR_URL_KO, en = SPONSOR_URL_EN) => (lang === 'ko' ? ko || en : en || ko)
 /** 웹 체험판 안내 페이지(InfoPage.tsx)의 문의 이메일. 빌드 시 VITE_PL_CONTACT_EMAIL로 바꿀 수 있고, 빈 값이면 GitHub Issues만 보여 준다 */
 export const CONTACT_EMAIL = env.VITE_PL_CONTACT_EMAIL ?? 'kimtj0820@gmail.com'
 

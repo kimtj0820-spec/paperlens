@@ -24,10 +24,11 @@ import {
   Mark,
 } from '../shared/icons'
 import { LanguageSelector } from '../shared/LanguageSelector'
+import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import { chatModel, LIB_TAB_KEY } from '../chats/common'
 import { MultiChat } from '../chats/MultiChat'
 import { PDF_CACHE } from '../reader/pdf/PdfPane'
-import { DEMO_PAPER_LIMIT, GITHUB_URL, IS_WEB, SPONSOR_URL } from '../release'
+import { DEMO_PAPER_LIMIT, GITHUB_URL, IS_WEB } from '../release'
 import { demoUploadDecision } from '../routes'
 import { matchPaper, searchWords } from './search'
 import { pref, setPref } from '../shared/theme'
@@ -40,7 +41,7 @@ import { LibraryWelcome } from './LibraryWelcome'
 import { LibraryMenu, under, type At, type Menu, type MenuItem } from './menu'
 import { PaperRow } from './PaperRow'
 import { FILTER_KEY, FOLD_KEY, savedFilter, savedSort, savedTab, SIDE_KEY, SORT_KEY, type Tab } from './prefs'
-import { DemoStrip, ResumeStrip, ShelfStatus, UpdateStrip } from './ShelfNotices'
+import { DemoStrip, ResumeStrip, ShelfStatus, SponsorStrip, UpdateStrip } from './ShelfNotices'
 import { SuggestBar, type Suggestion } from './SuggestBar'
 
 type Props = {
@@ -1348,7 +1349,7 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
           </header>
           <div className="lib-content">
             {IS_WEB && !demoTipHidden ? <DemoStrip demo={demo} upLimit={upLimit} onOpenSample={onOpenSample} setDemoTipHidden={setDemoTipHidden} /> : null}
-            <UpdateStrip />
+            <UpdateStrip>{papers && settings ? <SponsorStrip papers={papers} blocked={!!banner} /> : null}</UpdateStrip>
             {banner}
             {empty ? (
               welcome
@@ -1367,14 +1368,8 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
                   <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                     {t('lib.foot.install')}
                   </a>
-                  {SPONSOR_URL && (
-                    <>
-                      {' · '}
-                      <a href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-                        {t('lib.foot.sponsor')}
-                      </a>
-                    </>
-                  )}
+                  {sponsorUrl() && ' · '}
+                  <SponsorLink>{t('c.sponsor')}</SponsorLink>
                 </span>
               ) : (
                 <>

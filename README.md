@@ -73,6 +73,10 @@ start.bat              # 맥: ./start.command
 | `PAPERLENS_DEMO_DAY_USD`, `PAPERLENS_DEMO_MONTH_USD` | 전체 AI 금액 상한(기본 0.75, 22) |
 | `PAPERLENS_DEMO_LIMIT_UPLOAD` · `_TRANSLATE` · `_SUMMARY` · `_ASK` | 방문자 한 명의 한도(기본 1·1·1·5) |
 
+## 개발자 응원하기
+
+PaperLens는 개인 개발자가 만드는 무료 오픈소스입니다. 도움이 되셨다면 [리틀리](https://litt.ly/paperlens)에서 응원해 주세요. 후원하지 않아도 기능은 같습니다.
+
 ## 라이선스
 
 [GNU AGPL v3](LICENSE). PaperLens는 AGPL v3인 PyMuPDF 위에서 만들어졌습니다. 고친 판을 네트워크 서비스로 운영하면 그 서비스 사용자에게 소스를 제공해야 합니다. 글꼴(SIL OFL 1.1), pdf.js(Apache-2.0) 등 다른 구성 요소의 고지는 [NOTICE](NOTICE)에 있습니다.
@@ -112,5 +116,7 @@ translations and notes stay in the app's `data` folder on your computer.
   API allowlist, per-visitor and daily/monthly spending limits, Google Gemini API). See `Dockerfile` and `fly.toml`.
 - **Build from source:** `cd frontend && npm ci && npm run build`, then run `start.bat`. Tests: `python tests/test_guard_and_export.py`, `cd frontend && npm test`.
 - **Code map:** [ARCHITECTURE.md](ARCHITECTURE.md) and the `README.md` in each folder (in Korean).
+- **Support the developer:** PaperLens is free and made by one person. If it helps you, you can chip in at
+  [litt.ly/paperlens](https://litt.ly/paperlens) (Korean won). Every feature stays the same either way.
 - **License:** GNU AGPL v3 (PaperLens builds on PyMuPDF, which is AGPL v3). Third-party notices are in [NOTICE](NOTICE).
   The UI and the manual ([MANUAL.md](MANUAL.md), [docs/manual](docs/manual/README.md)) are in Korean; the UI also has an English mode.

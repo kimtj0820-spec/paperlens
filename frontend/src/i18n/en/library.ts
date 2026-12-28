@@ -60,7 +60,6 @@ export const enLibrary: typeof koLibrary = {
   'lib.foot.dataDir': 'the data folder',
   'lib.foot.web': 'This is the web demo. Papers you upload are visible only to you and are sent to Google Gemini for translation, summaries and questions. The installed app stores your papers on your computer.',
   'lib.foot.install': 'Install free from GitHub',
-  'lib.foot.sponsor': 'Support the developer',
 
   // -- Continue reading --
   'lib.resume': 'Continue reading',
@@ -362,4 +361,7 @@ export const enLibrary: typeof koLibrary = {
   'lib.up.getPage': 'Go to download',
   'lib.up.notes': "What's new",
   'lib.up.later': 'Later',
+
+  // -- sponsor strip (shown once) --
+  'lib.sponsor.ask': 'If PaperLens has been useful, you can support the developer. Once closed, this won’t show again.',
 }

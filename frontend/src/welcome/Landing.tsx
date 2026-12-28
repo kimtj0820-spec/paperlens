@@ -18,7 +18,8 @@ import {
   IconSide,
   IconSpark,
 } from '../shared/icons'
-import { DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, MAC_ZIP_URL, SPONSOR_LABEL, SPONSOR_URL, WINDOWS_SETUP_URL } from '../release'
+import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
+import { DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, MAC_ZIP_URL, WINDOWS_SETUP_URL } from '../release'
 import { PageLink, SiteChrome } from './SiteChrome'
 
 type Props = {
@@ -358,19 +359,17 @@ export function Landing({ onTryUpload, onTrySample }: Props) {
         <section className="lp-section">
           <div className="lp-sponsor-box">
             <div className="lp-sp-copy">
-              <span className="lp-sec-kicker">{SPONSOR_URL ? 'Open Source & Sponsor' : 'Open Source'}</span>
+              <span className="lp-sec-kicker">{sponsorUrl() ? 'Open Source & Sponsor' : 'Open Source'}</span>
               <h2>{t('lp.s.h2')}</h2>
-              <p>{t(SPONSOR_URL ? 'lp.s.body' : 'lp.s.bodyNoSponsor')}</p>
+              <p>{t(sponsorUrl() ? 'lp.s.body' : 'lp.s.bodyNoSponsor')}</p>
             </div>
             <div className="lp-sp-acts">
-              {SPONSOR_URL && (
-                <a className="btn primary" href={SPONSOR_URL} target="_blank" rel="noopener noreferrer">
-                  <IconHeart />
-                  <span>{SPONSOR_LABEL || t('c.sponsor')}</span>
-                  <IconExternal />
-                </a>
-              )}
-              <a className={SPONSOR_URL ? 'btn' : 'btn primary'} href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+              <SponsorLink className="btn primary">
+                <IconHeart />
+                <span>{t('c.sponsor')}</span>
+                <IconExternal />
+              </SponsorLink>
+              <a className={sponsorUrl() ? 'btn' : 'btn primary'} href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                 <IconGitHub />
                 <span>{t('lp.s.star')}</span>
               </a>

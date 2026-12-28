@@ -58,7 +58,6 @@ export const koLibrary = {
   'lib.foot.dataDir': 'data 폴더',
   'lib.foot.web': '웹 체험판입니다. 올린 논문은 나만 보이고, 번역·요약·질문을 위해 Google Gemini로 보냅니다. 설치판은 내 컴퓨터에만 저장합니다.',
   'lib.foot.install': 'GitHub 무료 설치',
-  'lib.foot.sponsor': '개발자 후원',
 
   // -- 이어 읽기 --
   'lib.resume': '읽던 논문',
@@ -362,4 +361,7 @@ export const koLibrary = {
   'lib.up.getPage': '받으러 가기',
   'lib.up.notes': '바뀐 점',
   'lib.up.later': '나중에',
+
+  // -- 후원 안내 띠(한 번만) --
+  'lib.sponsor.ask': 'PaperLens가 도움이 되었다면 개발자를 응원해 주세요. 닫으면 다시 뜨지 않습니다.',
 }

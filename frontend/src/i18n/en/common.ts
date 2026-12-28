@@ -17,7 +17,7 @@ export const enCommon: typeof koCommon = {
   'c.stop': 'Stop',
   'c.send': 'Send',
   'c.search': 'Search',
-  'c.sponsor': 'Buy the developer a coffee',
+  'c.sponsor': 'Support the developer',
   'c.none': 'None',
   'c.pages': (n) => `${n} page${n === 1 ? '' : 's'}`,
   'c.papers': (n) => `${n} paper${n === 1 ? '' : 's'}`,

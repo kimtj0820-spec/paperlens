@@ -14,5 +14,4 @@ export const koSite = {
   'st.about': '소개 및 문의',
   'st.privacy': '개인정보처리방침',
   'st.terms': '이용약관',
-  'st.sponsor': '후원하기',
 }

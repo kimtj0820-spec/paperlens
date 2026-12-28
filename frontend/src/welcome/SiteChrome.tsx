@@ -2,11 +2,12 @@
 // 페이지 사이는 진짜 <a href>다(검색 로봇과 새 탭). 설치판의 #/welcome에서는 웹사이트로 보낸다(publicPages.ts의 pageHref)
 import { useEffect, useState, type ReactNode } from 'react'
 import { getLang, pickLang, t } from '../i18n'
-import { GITHUB_URL, IS_WEB, SAMPLE_PAPER_ID, SPONSOR_URL } from '../release'
+import { GITHUB_URL, IS_WEB, SAMPLE_PAPER_ID } from '../release'
 import { libraryHash } from '../routes'
 import { get } from '../shared/api'
 import { IconBookOpen, IconGitHub, IconGlobe, IconSpark } from '../shared/icons'
 import { LanguageSelector } from '../shared/LanguageSelector'
+import { SponsorLink } from '../shared/SponsorLink'
 import { getThemePref, loadFonts, setThemePref, type ThemePref } from '../shared/theme'
 import type { Paper } from '../shared/types'
 import { pageHref, pageIn, type PageName } from './publicPages'
@@ -151,11 +152,7 @@ export function SiteChrome({ page, className, children }: { page: PageName; clas
             <a href={GITHUB_URL} {...NEW_TAB}>
               GitHub
             </a>
-            {SPONSOR_URL && (
-              <a href={SPONSOR_URL} {...NEW_TAB}>
-                {t('st.sponsor')}
-              </a>
-            )}
+            <SponsorLink>{t('c.sponsor')}</SponsorLink>
           </div>
         </div>
       </footer>
