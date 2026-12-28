@@ -82,6 +82,10 @@ const WORDS = {
 }
 const mid = (b) => [b.x + b.width / 2, b.y + b.height / 2]
 const dualBtn = (p, w) => p.locator('button:visible').filter({ hasText: w.dual }).first().boundingBox()
+/** n장 동안 마우스 휠로 부드럽게 d만큼 굴린다 */
+const glide = async (t, p, d, n) => {
+  for (let i = 0, y = 0; i < n; i++) { const to = Math.round(d * ease((i + 1) / n)); await p.mouse.wheel(0, to - y); y = to; await t.tick(); await t.shot() }
+}
 /** 원문에서 시작하는 겹쳐 보기만: 끝에 첫 장을 붙여 겹쳐 넘기고, 첫 사진(poster)은 그 직전의 '나란히' 모습 */
 const tail = (t) => { t.poster = t.frames.length - 1; t.cut = t.frames.length - 8; t.frames.push(...Array(12).fill(t.frames[0])) }
 /** 끝의 결과 모습을 앞에도 두어 첫 장(=첫 사진)으로 삼는다. 거기서 처음 장면으로 겹쳐 넘긴다 */
@@ -214,38 +218,53 @@ async function askPhone(p) {
   lead(t); return t
 }
 
+// 나란히 장면의 찍는 자리(창 900×610): 두 칸 전부, 휴대폰용은 한 칸(쪽 하나). LEFT·RIGHT는 원문·번역 칸의 x
+const FULL = { x: 7, y: 54, width: 886, height: 554 }
+const PAGE = { y: 54, width: 442, height: 554 }, LEFT = 4, RIGHT = 455
+// 번역 칸의 왼쪽 여백: 굴리는 동안에도 문단에 안 닿고(닿으면 테두리와 '원문' 표가 뜬다), 아래 막대 위도 아니다(거기서는 휠이 안 먹는다)
+const GAP = [462, 440]
+/** [ms, x] 점들 사이를 부드럽게 옮긴 x */
+const pan = (at, ms) => {
+  const i = at.findIndex((a) => a[0] > ms)
+  if (i < 1) return at.at(i).at(1)
+  const [a, b] = [at[i - 1], at[i]]
+  return Math.round(a[1] + (b[1] - a[1]) * ease((ms - a[0]) / (b[0] - a[0])))
+}
+
 // 이름: [화면 폭, 높이, {dsf, ai}, 할 일 → 찍은 Take(영상) 또는 자를 네모(사진)]
 const SCENES = {
-  // 2.1: 원문 → '겹쳐 보기' 누름 → 번역 → 뜬 막대에서 '원문 나란히' 누름 → 두 칸.
-  // 나란히를 켜면 앱이 폭에 맞춰 56%로 줄인다: 미리 배율을 직접 바꿔 두면(= 한 번 = 120%) 그대로라 칸마다 한 단이 크게 보인다(dual도 같음).
-  // '겹쳐 보기' 단추는 0.12초 머물면 막대가 뜬다
-  overlay: [900, 640, { dsf: 2 }, async (p, w) => {
-    await zoom(p, 1); await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 540, 63)
+  // 2.1: 원문 → '겹쳐 보기' 누름 → 번역 → 뜬 막대에서 '원문 나란히' 누름 → 두 칸에 한 쪽 전체씩.
+  // 배율은 건드리지 않는다: 나란히를 켜면 앱이 폭에 맞춰 줄이고, 창 900×610이면 칸마다 한 쪽(409×530)이 통째로 들어간다(dual도 같음).
+  // 한 번이라도 배율을 바꾸면 그 배율이 남아 한 단만 보인다(2026-12-28 사용자: 쪽 전체가 보여야 한다).
+  // 쪽 맨 위에서 시작해야 누르자마자 쪽 전체가 보인다. '겹쳐 보기' 단추는 0.12초 머물면 막대가 뜬다
+  overlay: [900, 610, { dsf: 2 }, async (p, w) => {
+    await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 0)
     const k = mid(await dockBtn(p, w.overlay))
-    const t = new Take(p, { x: 7, y: 86, width: 886, height: 554 })
-    await t.start(690, 480)
+    const t = new Take(p, FULL)
+    await t.start(690, 420)
     await t.still(900)
     await t.move(...k, 500); await t.click(); await t.run(500); await t.still(900)
     await t.move(...mid(await dualBtn(p, w)), 350); await t.click(); await t.run(700)
-    await t.move(690, 556, 450)
-    // 원문 칸의 가로 자리는 한 번 굴려야 번역 칸을 따라온다
-    for (let i = 0; i < 24; i++) { await p.mouse.wheel(0, Math.round(5 * Math.sin((Math.PI * (i + 0.5)) / 24))); await t.tick(); await t.shot() }
-    await t.run(200); await t.still(1500)
+    await t.move(...GAP, 450)
+    // 막대는 더 많이 굴려야 스스로 숨는다: 쪽 끝을 가리지 않게 여기서 숨긴다. 조금 굴리는 것은 원문 칸이 번역 칸과 높이를 맞추게
+    await p.addStyleTag({ content: '.r3-dock{opacity:0!important;transition:opacity .3s!important}' })
+    await glide(t, p, 5, 12)
+    await t.run(300); await t.still(1900)
     tail(t); return t
   }],
-  // 390 폭에 두 칸이 안 들어가 컴퓨터 화면을 찍으며 찍는 자리를 옮긴다: 한 단만 크게 보다가, 두 칸이 되면 가운데(원문 반, 번역 반)
-  'overlay-m': [900, 640, {}, async (p, w) => {
-    await zoom(p, 1); await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 540, 0)
+  // 390 폭에 두 칸이 안 들어가 컴퓨터 화면을 찍으며 찍는 자리를 옮긴다: 한 단을 크게 → 두 칸이 되면 다음 쪽으로 굴리며 원문 쪽 전체 → 번역 쪽 전체
+  'overlay-m': [900, 610, {}, async (p, w) => {
+    await p.keyboard.press('1'); await wait(p, 900); await scrollTo(p, 470)
     const k = mid(await dockBtn(p, w.overlay))
     let from = 0
-    const t = new Take(p, () => { const q = from ? Math.min(1, (t.frames.length - from) / 18) : 0; return { x: Math.round(95 + ease(q) * 160), y: 152, width: 390, height: 488 } }, true)
+    const t = new Take(p, () => ({ ...PAGE, x: from ? pan([[0, 22], [500, LEFT], [2900, LEFT], [3800, RIGHT]], ((t.frames.length - from) * 1000) / 30) : 22 }), true)
     await t.start(892, 300)
     await t.still(1000)
     await t.move(...k); await t.click(); await p.mouse.move(...k); await t.run(500); await t.still(1000)
     await t.move(...mid(await dualBtn(p, w))); await t.click(); from = t.frames.length
-    await p.mouse.move(470, 300); await t.run(700) // 번역 칸의 왼쪽 여백: 굴리는 동안에도 문단에 안 닿는다(닿으면 테두리와 '원문' 표가 뜬다)
-    for (let i = 0; i < 24; i++) { await p.mouse.wheel(i < 21 ? 3 : 0, Math.round(5 * Math.sin((Math.PI * (i + 0.5)) / 24))); await t.tick(); await t.shot() }
-    await t.run(200); await t.still(1700)
+    await p.mouse.move(...GAP); await t.run(600)
+    await glide(t, p, 544 - (await p.evaluate(() => [...document.querySelectorAll('.pdf-container')].at(-1).scrollTop)), 30)
+    await t.run(2300); await t.still(1500)
     tail(t); return t
   }],
   // 원문에서는 [3]이 Fig. 1보다 세 줄 위라 위쪽 기준을 [3]으로
@@ -261,29 +280,27 @@ const SCENES = {
     const t = new Take(p, { x: 5, y: top.y - (w === WORDS.en ? 10 : 42), width: 390, height: 488 })
     await preview(t, p, w, true); return t
   }],
-  // 1.2: '겹쳐 보기'에 올리면 뜨는 막대에서 '원문 나란히' → 두 칸 → 함께 스크롤.
+  // 1.2: '겹쳐 보기'에 올리면 뜨는 막대에서 '원문 나란히' → 두 칸에 한 쪽 전체씩 → 다음 쪽까지 함께 스크롤.
   // 찍는 폭이 886이라 2배(1772)로도 보이는 폭 840의 두 배를 넘는다
-  dual: [900, 640, { dsf: 2 }, async (p, w) => {
-    await zoom(p, 1); await scrollTo(p, 470, 63)
+  dual: [900, 610, { dsf: 2 }, async (p, w) => {
+    await scrollTo(p, 0)
     const k = await dockBtn(p, w.overlay)
-    const t = new Take(p, { x: 7, y: 86, width: 886, height: 554 })
-    await t.start(640, 480)
+    const t = new Take(p, FULL)
+    await t.start(640, 420)
     await t.still(700)
     await t.move(k.x + k.width / 2, k.y + k.height / 2, 500); await t.run(350)
     const o = await dualBtn(p, w)
     await t.move(o.x + o.width / 2, o.y + o.height / 2, 350); await t.click(); await t.run(700)
-    await t.move(690, 556, 450) // 번역 칸의 빈 곳: 문단에 올리면 테두리가 뜬다
-    for (let i = 0; i < 36; i++) { await p.mouse.wheel(0, Math.round(7 * Math.sin((Math.PI * (i + 0.5)) / 36))); await t.tick(); await t.shot() }
-    await t.run(300); await t.still(1400)
+    await t.move(...GAP, 450); await t.still(1000)
+    await glide(t, p, 537, 48)
+    await t.run(300); await t.still(1600)
     lead(t); return t
   }],
-  // 좁은 칸에는 두 칸이 함께 안 들어간다: 가운데(반씩) → 원문 → 번역으로 찍는 자리를 옮긴다
-  'dual-m': [900, 640, {}, async (p) => {
-    await zoom(p, 1); await scrollTo(p, 640, 63); await p.keyboard.press('d'); await wait(p, 1800); await hideDock(p)
-    await p.mouse.move(700, 600); await p.mouse.wheel(0, 2); await wait(p, 900) // 굴려야 원문 칸이 번역 칸의 가로 자리를 따라온다
-    const at = [[0, 255], [900, 255], [1600, 31], [2900, 31], [3800, 482], [5200, 482], [5900, 255]]
-    const x = (ms) => { const i = at.findIndex((a) => a[0] > ms); if (i < 1) return 255; const [a, b] = [at[i - 1], at[i]]; return Math.round(a[1] + (b[1] - a[1]) * ease((ms - a[0]) / (b[0] - a[0]))) }
-    const t = new Take(p, (ms) => ({ x: x(ms), y: 62, width: 390, height: 488 }), true)
+  // 좁은 칸에는 두 칸이 함께 안 들어간다: 번역 쪽 전체(첫 사진) → 원문 쪽 전체 → 번역으로 찍는 자리를 옮긴다
+  'dual-m': [900, 610, {}, async (p) => {
+    await scrollTo(p, 0); await p.keyboard.press('d'); await wait(p, 1800); await hideDock(p)
+    await p.mouse.move(...GAP); await p.mouse.wheel(0, 2); await wait(p, 900) // 굴려야 원문 칸이 번역 칸과 높이를 맞춘다
+    const t = new Take(p, (ms) => ({ ...PAGE, x: pan([[0, RIGHT], [1500, RIGHT], [2400, LEFT], [4200, LEFT], [5100, RIGHT]], ms) }), true)
     await t.start(890, 30); await t.run(5900); return t
   }],
   // 2.4

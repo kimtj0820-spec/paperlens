@@ -9,7 +9,7 @@ export const koSite = {
   'st.themeTitle': '밝은/어두운 화면 전환',
   'st.try': '체험하기',
   'st.openApp': '내 체험 서재 열기',
-  'st.tag': '— 고요한 열람실, 오픈소스 논문 읽기·번역·분석 도구',
+  'st.tag': '— 오픈소스 논문 읽기·번역·분석 도구',
   'st.about': '소개 및 문의',
   'st.privacy': '개인정보처리방침',
   'st.terms': '이용약관',

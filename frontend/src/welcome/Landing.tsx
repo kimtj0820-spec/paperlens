@@ -1,5 +1,5 @@
 // 공개 웹 체험판 첫 화면 랜딩 페이지:
-// PaperLens의 '고요한 열람실' 디자인 톤을 유지하면서 직관적 소개, 인터랙티브 원문↔겹쳐 보기 슬라이더,
+// 앱의 디자인 톤을 유지하면서 직관적 소개, 인터랙티브 원문↔겹쳐 보기 슬라이더,
 // 1클릭 샘플 체험 / 내 PDF 1편 체험 / 설치 안내 / 개발자 후원 동선을 자연스럽게 연결한다. 구역 차례는 docs/private/web-landing.md.
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { AdSlot } from './DemoCta'
