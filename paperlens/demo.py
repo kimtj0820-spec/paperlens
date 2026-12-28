@@ -96,13 +96,6 @@ def _salt() -> bytes:
     return p.read_bytes()
 
 
-def ip_key(request: Request) -> str:
-    """charge()의 IP. shortcut: Cloudflare를 거치면 여러 사람이 한 값을 나눠 쓴다, 바꾸려면 client_ip로(돈이 드는 한도라 사용자에게 묻는다)"""
-    ip = request.headers.get(config.DEMO_IP_HEADER, "") if config.DEMO_IP_HEADER else ""
-    ip = ip.split(",")[0].strip() or (request.client.host if request.client else "")
-    return hmac.new(_salt(), ip.encode(), "sha256").hexdigest()[:24]
-
-
 # https://www.cloudflare.com/ips-v4, ips-v6 (2026-12-28 확인, 마지막으로 바뀐 때는 2023-09-28)
 _CLOUDFLARE = [
     ipaddress.ip_network(n)
@@ -128,6 +121,11 @@ def client_ip(request: Request) -> str:
     except ValueError:
         return ip
     return str(ipaddress.ip_network((a, 56), strict=False)) if a.version == 6 else str(a)  # IPv6는 한 집이 /56까지 통째로 받는다
+
+
+def ip_key(request: Request) -> str:
+    """charge()와 분당 요청 수가 세는 값: 소금 친 해시"""
+    return hmac.new(_salt(), client_ip(request).encode(), "sha256").hexdigest()[:24]
 
 
 _rate: dict = {"min": 0, "n": {}}
@@ -166,7 +164,7 @@ def check(request: Request, storage, jobs) -> Optional[Response]:
     # 설정 하나를 방문자 모두가 쓰므로 언어는 요청마다 화면(i18n/index.ts의 langHeaders)이 보낸다. 없거나 모르는 값('auto' 포함)은 기본대로
     langs = {"uiLanguage": request.headers.get("x-pl-lang"), "outputLanguage": request.headers.get("x-pl-out")}
     config.REQ_LANG.set({k: v for k, v in langs.items() if v in config.LANGS})
-    if _too_fast(hmac.new(_salt(), client_ip(request).encode(), "sha256").hexdigest()[:24]):
+    if _too_fast(ip_key(request)):
         return limit_response("rate")
     method = "GET" if request.method == "HEAD" else request.method
     if not _ALLOW.fullmatch(f"{method} {path}"):

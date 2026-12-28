@@ -100,7 +100,7 @@
   게시판은 HMAC 값만 저장하고, 어떤 응답에도(설치판의 `config`·`/api/settings`에도) 넣지 않는다. 소금은 `demo_salt`라 이 파일을 잃으면 모두 자기 글을 잃는다.
 - 상한은 `config.py`의 `FEEDBACK_*`: 사람·IP·전체, `feedback/` 폴더와 `feedback.db`의 크기. 24시간으로 센다.
 - IP: `fly-client-ip`는 바로 앞의 주소라 Cloudflare를 거치면 Cloudflare의 것이다. 그 주소가 Cloudflare 대역일 때만 `cf-connecting-ip`를 믿는다(`demo.client_ip`). IPv6는 /56으로 묶는다.
-  체험판 공통의 분당 한도도 이것을 쓴다. 논문·AI 횟수(`demo.charge`)는 아직 `demo.ip_key`다.
+  체험판 공통의 분당 한도와 논문·AI 횟수(`demo.charge`)도 이것을 소금 친 해시(`demo.ip_key`)로 센다.
 - 본문 크기는 `demo.BodyLimit`이 받은 바이트로 센다(길이를 안 적은 chunked도). `local_only_guard`의 안쪽에 두고, 본문을 미리 읽는 미들웨어를 그 앞에 넣지 않는다.
 - 관리자 키는 게시판 서버의 환경 변수 `PAPERLENS_FEEDBACK_ADMIN`(16자 이상, 짧거나 없으면 꺼짐)으로만. `fly secrets set`으로 넣고 저장소·로그에 적지 않는다.
 - 중계는 `User-Agent: PaperLens/<버전>`과 게시판 주소의 `Origin`을 꼭 붙인다(없으면 Cloudflare와 `demo.check`가 막는다). 옮김(3xx)은 따라가지 않는다.

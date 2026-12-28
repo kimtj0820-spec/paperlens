@@ -308,6 +308,22 @@ def ip_limit(c):
         assert upload(c).status_code == 200
     who(c, "d" * 32, "3.3.3.3")
     limit(upload(c), "ip")
+    # Cloudflare 뒤: 같은 서버(172.70.1.2)를 거쳐도 방문자의 IP마다 따로 센다. 쿠키를 바꿔도 IP 하나는 3번까지
+    ids = (f"{i:032x}" for i in range(0x40, 0x60))
+
+    def via(ip, cf):
+        who(c, next(ids), ip)
+        return c.post("/api/papers", files={"file": ("p.pdf", pdf(), "application/pdf")}, headers={"cf-connecting-ip": cf})
+
+    got = [via("172.70.1.2", cf).status_code for cf in ["5.5.5.1"] * 3 + ["5.5.5.2"] * 3]
+    assert got == [200] * 6, got
+    limit(via("172.70.1.2", "5.5.5.1"), "ip")
+    limit(via("172.71.9.9", "5.5.5.1"), "ip")  # 다른 Cloudflare 서버를 거쳐도 같은 사람
+    # fly.dev로 곧장 오면 cf-connecting-ip를 꾸며도 접속한 주소로 센다
+    assert [via("5.5.6.1", f"5.5.7.{i}").status_code for i in range(3)] == [200] * 3
+    limit(via("5.5.6.1", "5.5.7.9"), "ip")
+    ips = {r["ip"] for r in server.state.storage.q("SELECT DISTINCT ip FROM demo_events")}
+    assert ips and all(re.fullmatch(r"[0-9a-f]{24}", x) for x in ips), ips  # IP는 해시로만 남는다
 
 
 def rate(c):
