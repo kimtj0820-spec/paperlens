@@ -81,6 +81,7 @@ AI에 보내는 글·AI 막기·화면 사진·기능 확인을 재어 기준과
 Inno Setup 6으로 묶는다(`paperlens.iss`). 파이썬 3.13, `frontend`의 `npm ci`, 모델 파일이 먼저 있어야 한다.
 
 - 패키지 버전은 `constraints.txt`에 모두 고정한다. `requirements.txt`를 바꾸면 여기도 고친다(빠지면 빌드가 멈춘다).
+- pywebview(창)는 `requirements-desktop.txt`에만 있다. 딸린 `proxy_tools`는 PyPI에 wheel이 없어 빌드 때 만들고, .NET·다른 CPU용 DLL은 import 표 검사에서 뺀다(`OTHER_ARCH`).
 - `msvcp140.dll` 등은 빌드 PC의 Visual Studio Redist, 없으면 SHA-256을 고정한 Microsoft 공식 `vc_redist.x64.exe`에서 꺼낸다(실행 안 함).
   모든 dll·pyd의 import 표를 읽어 빠진 DLL이 있으면 멈춘다.
 - `paperlens.iss`의 `AppId`는 바꾸지 않는다. 지우는 것은 `python\`·`site-packages\`·`app\`뿐이고 자료 폴더는 건드리지 않는다.

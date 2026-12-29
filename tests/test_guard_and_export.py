@@ -3658,6 +3658,68 @@ def installed_edition():
         srv.server_close()
 
 
+def own_window():
+    """설치판의 창(window.py): 여는 길, 주소 가리기, 자리 기억, 끌 때 함께 닫기(창을 진짜로 띄우지는 않는다)"""
+    if sys.platform != "win32":
+        return
+    import subprocess
+
+    from paperlens import desktop, window
+
+    # 설치판만 자기 창으로 연다. 실행하지 못하면 브라우저 길로 간다
+    ran, old = [], (app_window.INSTALLED, app_window.open_in_browser, subprocess.Popen)
+    app_window.open_in_browser = lambda u, browser_fallback=True: not ran.append(("browser", u, browser_fallback))
+    subprocess.Popen = lambda args, **k: ran.append(args)
+    try:
+        assert old[0] is False and app_window.open_url("u1", browser_fallback=False)
+        app_window.INSTALLED = True
+        assert app_window.open_url("u2", browser_fallback=False)
+
+        def broken(*a, **k):
+            raise OSError
+
+        subprocess.Popen = broken
+        assert app_window.open_url("u3")
+        assert ran[0] == ("browser", "u1", False) and ran[1][1:] == ["-m", "paperlens.window", "u2"] and ran[2] == ("browser", "u3", True)
+    finally:
+        app_window.INSTALLED, app_window.open_in_browser, subprocess.Popen = old
+
+    base = f"http://127.0.0.1:{config.PORT}"
+    assert window.is_mine(base) and window.is_mine(base + "/#/paper/1")
+    for other in (base + "0/", base + "@evil.com/", "https://evil.com/", "file:///C:/a.pdf"):
+        assert not window.is_mine(other), other
+
+    window.DIR.mkdir(parents=True, exist_ok=True)
+    assert window.load_state() == {}
+    window.STATE.write_text('{"rect": [-1900, 10, -500, 900], "max": true, "zoom": 1.25}', encoding="utf-8")
+    assert window.load_state() == {"rect": [-1900, 10, -500, 900], "max": True, "zoom": 1.25}
+    for bad in ("{", "[]", '{"rect": [0, 0, 5, 5], "max": false, "zoom": 1}', '{"rect": [0, 0, 900], "max": false, "zoom": 1}', '{"rect": null, "max": 0, "zoom": 1}'):
+        window.STATE.write_text(bad, encoding="utf-8")
+        assert window.load_state() == {}, bad
+
+    # 창이 있으면 '닫아라'를 알리고 끝나기를 기다린다. 안 닫히면 False
+    port = 1  # 진짜 앱의 창을 건드리지 않게
+    assert desktop.close_windows(port)
+    child = """if 1:
+        import sys
+        from paperlens import desktop
+        k, (alive, close) = desktop._kernel32(), desktop.window_names(1)
+        k.CreateMutexW(None, False, alive)
+        e = k.CreateEventW(None, True, False, close)
+        print("ok", flush=True)
+        sys.exit(k.WaitForSingleObject(e, 20000))"""
+    p = subprocess.Popen([sys.executable, "-c", child], stdout=subprocess.PIPE, cwd=Path(__file__).resolve().parents[1])
+    assert p.stdout.readline().strip() == b"ok"
+    assert desktop.close_windows(port) and p.wait(5) == 0
+    k, limit = desktop._kernel32(), desktop.CLOSE_LIMIT
+    held, desktop.CLOSE_LIMIT = k.CreateMutexW(None, False, desktop.window_names(port)[0]), 0.3
+    try:
+        assert not desktop.close_windows(port)
+    finally:
+        k.CloseHandle(held)
+        desktop.CLOSE_LIMIT = limit
+
+
 def update_rules():
     """새 버전 확인의 판단 규칙과 기억(진짜 인터넷은 부르지 않는다)"""
     import io
@@ -3749,6 +3811,7 @@ def update_rules():
 
 
 installed_edition()
+own_window()
 update_rules()
 picture_eqnum_without_math()
 textbook_fixes()

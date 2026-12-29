@@ -82,6 +82,11 @@ The full list and the license texts are installed in app\licenses
   are in site-packages\pystray and can be replaced.
   https://github.com/moses-palmer/pystray
 * Pillow 13.0.0 (used by pystray). MIT-CMU. https://github.com/python-pillow/Pillow
+* pywebview 6.2.1 (the app window). BSD-3-Clause. https://github.com/r0x0r/pywebview
+  It also contains the Microsoft WebView2 SDK DLLs, (c) Microsoft Corporation;
+  full text: licenses/WebView2-LICENSE.txt
+* Python.NET 3.2.1 and clr_loader 0.3.1 (used by pywebview). MIT.
+  https://github.com/pythonnet/pythonnet
 * six 1.17.0 (used by pystray). MIT. https://github.com/benjaminp/six
 * Microsoft Visual C++ runtime DLLs (msvcp140*.dll, vcruntime140*.dll).
   Redistributable files of Visual Studio, (c) Microsoft Corporation.

@@ -44,9 +44,12 @@ PYTHON_ZIP = ("https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-am
 VC_REDIST = ("https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe",
              "7aca0477c32519e54d888102ecf02495c8c05f83d61858a73bf75958ddc29835")
 VC_DLL = re.compile(r"(msvcp|vcruntime|concrt|vcomp|vccorlib|mfc)\d+.*\.dll$")  # 깨끗한 윈도우에는 없는 것들
+SDIST_ONLY = "proxy_tools"  # pywebview가 쓰는 순수 파이썬 패키지. PyPI에 wheel이 없어 따로 받아 만든다
+OTHER_ARCH = {"webview", "pythonnet", "clr_loader"}  # .NET DLL과 다른 CPU용 DLL이 섞여 있는 패키지(pywebview는 켤 때 그 폴더들이 다 있어야 한다)
 LICENSE_NAME = re.compile(r"licen[sc]e|copying|notice|authors|thirdparty", re.I)
 # wheel에 라이선스 글이 없는 패키지: 같은 글이 있는 곳(app\ 기준). 여기 없는 것이 새로 생기면 빌드가 멈춘다
 NO_LICENSE_FILE = {
+    "proxy_tools": "MIT, (c) Jonathan Tushman, https://github.com/jtushman/proxy_tools",
     "flatbuffers": "Apache-2.0 → licenses/D-FINE-Apache-2.0.txt",
     "pymupdf4llm": "AGPL-3.0 (Artifex) → LICENSE",
     "pymupdf_layout": "AGPL-3.0 (Artifex) → LICENSE",
@@ -90,7 +93,11 @@ def norm(name: str) -> str:
 
 
 def stage_packages() -> None:
-    subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "--no-compile", "--only-binary", ":all:",
+    pin = next(ln for ln in (HERE / "constraints.txt").read_text(encoding="utf-8").splitlines() if ln.startswith(SDIST_ONLY + "=="))
+    wheels = BASE / "wheels"
+    shutil.rmtree(wheels, ignore_errors=True)
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "--disable-pip-version-check", "-q", "--no-deps", "-w", str(wheels), pin], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "--no-compile", "--only-binary", ":all:", "--find-links", str(wheels),
                     "--platform", "win_amd64", "--python-version", "3.13", "--implementation", "cp", "--target", str(SP),
                     "-r", str(ROOT / "requirements.txt"), "-r", str(HERE / "requirements-desktop.txt"), "-c", str(HERE / "constraints.txt")], check=True)
     lines = (HERE / "constraints.txt").read_text(encoding="utf-8").splitlines()
@@ -103,6 +110,11 @@ def stage_packages() -> None:
 
 
 # ---- Visual C++ 런타임 DLL ----
+
+
+def is_x64(path: Path) -> bool:
+    d = path.read_bytes()
+    return struct.unpack_from("<H", d, struct.unpack_from("<I", d, 0x3C)[0] + 4)[0] == 0x8664
 
 
 def pe_info(path: Path) -> tuple[int, list[str]]:
@@ -133,6 +145,8 @@ def missing_dlls() -> dict[str, tuple[int, str]]:
     out: dict[str, tuple[int, str]] = {}
     libs = {p.name.lower() for p in SP.glob("*.libs/*.dll")}  # numpy.libs처럼 패키지가 스스로 찾는 폴더
     for f in [p for d in (PY, SP) for p in d.rglob("*") if p.suffix.lower() in (".exe", ".dll", ".pyd")]:
+        if f.is_relative_to(SP) and f.relative_to(SP).parts[0] in OTHER_ARCH and not is_x64(f):
+            continue
         minor, names = pe_info(f)
         for n in names:
             inside = (f.parent / n).is_file() or (PY / n).is_file() or n in libs
@@ -257,6 +271,7 @@ def stage_licenses() -> None:
     copy(PY / "LICENSE.txt", out / "Python-LICENSE.txt")
     index.append("Python 3.13 (python.org embeddable package): Python-LICENSE.txt")
     index.append("Microsoft Visual C++ runtime DLLs in python\\ (msvcp140*.dll): redistributable files of Visual Studio, (c) Microsoft Corporation")
+    index.append("Microsoft WebView2 SDK DLLs in site-packages\\webview\\lib: WebView2-LICENSE.txt")
     for p in (ROOT / "frontend" / "public" / "licenses").iterdir():
         copy(p, out / "fonts" / p.name)
     index += ["Fonts: fonts\\", "", "Python packages (python\\<name>-<version>\\)"]

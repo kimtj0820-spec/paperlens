@@ -16,7 +16,7 @@
 3. 그래도 없고 탭 자체가 PDF면 그 탭 안에서 `fetch(cache: 'force-cache')`로 브라우저 사본을 읽는다.
    주소를 바로 연 탭에서만 되고 다른 사이트에서 넘어온 탭은 안 된다.
 4. 기존 업로드 `POST /api/papers`(form: `file`, `source_url`, `open_in_app=1`)로 보낸다.
-5. 서버는 설치한 PaperLens 앱이 있으면(`app_window.find_app`) 그 앱 창에서 `#/paper/<id>`를 열고 `opened: true`를 돌려준다.
+5. 서버는 설치판이면 자기 창(`paperlens/window.py`), 아니면 크롬에 설치한 PaperLens 앱이 있을 때(`app_window.find_app`) 그 앱 창에서 `#/paper/<id>`를 열고 `opened: true`를 돌려준다.
    없으면 확장이 크롬 새 탭으로 연다.
 
 서버의 `local_only_guard`는 Origin이 `chrome-extension://`인 요청을 이 PC 주소의 `POST /api/papers`에만 받는다

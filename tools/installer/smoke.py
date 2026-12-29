@@ -19,6 +19,7 @@ from pathlib import Path
 PORT = os.environ.get("PAPERLENS_PORT") or "8812"
 URL = f"http://127.0.0.1:{PORT}"
 LOCAL = Path(os.environ["LOCALAPPDATA"])
+WINDOWS: list[subprocess.Popen] = []  # check_window가 띄운 창
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 # 설치된 python.exe 안에서 돈다: 큰 패키지를 모두 불러 보고, 바깥(사용자 site-packages·System32의 VC++ DLL)을 쓰지 않는지 본다
@@ -26,8 +27,8 @@ INSIDE = r"""
 import os, sys
 root = sys.argv[1].lower() + os.sep
 import warnings; warnings.simplefilter("ignore")
-import fitz, pymupdf, pymupdf4llm, pymupdf.layout, onnxruntime, numpy, fastapi, uvicorn, anthropic, openpyxl, PIL.Image, pystray, psutil, sqlite3, ssl
-import paperlens.server.main
+import fitz, pymupdf, pymupdf4llm, pymupdf.layout, onnxruntime, numpy, fastapi, uvicorn, anthropic, openpyxl, PIL.Image, pystray, webview, psutil, sqlite3, ssl
+import paperlens.server.main, paperlens.window
 outside = [p for p in sys.path if not os.path.abspath(p).lower().startswith(root)]
 assert not outside, f"sys.path outside: {outside}"
 foreign = [m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None) and not os.path.abspath(m.__file__).lower().startswith(root)]
@@ -35,6 +36,7 @@ assert not foreign, f"modules outside: {foreign[:5]}"
 dlls = [m.path for m in psutil.Process().memory_maps() if os.path.basename(m.path).lower().startswith(("msvcp140", "vcruntime140", "concrt140"))]  # msvcp_win.dll은 윈도우 것
 assert any(os.path.basename(d).lower() == "msvcp140.dll" for d in dlls), dlls
 assert all(d.lower().startswith(root) for d in dlls), f"VC++ DLL outside: {dlls}"
+import clr  # 창이 쓰는 .NET. 윈도우의 .NET 폴더를 sys.path에 더하므로 맨 나중에
 print("\n".join(dlls))
 """
 
@@ -98,7 +100,25 @@ def stop(root: Path, env: dict, p: subprocess.Popen) -> None:
     else:
         p.terminate()
     p.wait(30)
+    while WINDOWS:
+        assert WINDOWS.pop().wait(1) == 0, "창이 함께 닫히지 않음"
+        assert (Path(env.get("PAPERLENS_DATA_DIR") or LOCAL / "PaperLens" / "data") / "window" / "window.json").is_file(), "창이 자리를 적지 않고 끝남"
     wait("꺼짐", lambda: not health(), 10)
+
+
+def check_window(root: Path, env: dict, data: Path) -> None:
+    """창(WebView2)을 띄워 화면이 서버에 닿는지 본다. 창은 닫지 않고 둔다: 끌 때(--quit) 함께 닫혀야 한다"""
+    p = subprocess.Popen([str(root / "python" / "pythonw.exe"), "-m", "paperlens.window", URL + "/"], cwd=Path.home(), env=env)
+    leveldb = data / "window" / "EBWebView" / "Default" / "Local Storage" / "leveldb"
+    try:
+        wait("창의 저장소", lambda: leveldb.is_dir() or p.poll() is not None, 60)
+        time.sleep(3)
+        assert p.poll() is None and not (data / "window" / "error.log").exists(), "창이 떠 있지 않음(브라우저로 넘어감)"
+    except BaseException:
+        p.kill()
+        raise
+    WINDOWS.append(p)
+    say("창 띄움")
 
 
 def analyze_sample(root: Path) -> None:
@@ -128,6 +148,7 @@ def check(root: Path, env: dict) -> None:
     say("켜짐")
     try:
         analyze_sample(root)
+        check_window(root, env, Path(env.get("PAPERLENS_DATA_DIR") or LOCAL / "PaperLens" / "data"))
         stop(root, env, p)
     finally:
         if p.poll() is None:

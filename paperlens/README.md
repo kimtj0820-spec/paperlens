@@ -8,7 +8,7 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
 | 파일 | 맡은 일 |
 |---|---|
 | `__main__.py` | 서버를 켜고 앱 창을 연다. 먼저 끊긴 연결의 시끄러운 로그를 감춘다(`quiet_disconnects`) |
-| `desktop.py` | 설치판의 시작: 트레이 아이콘, 하나만 켜기(뮤텍스), 끄기(`--quit`), 기록(`paperlens.log`). pystray·Pillow는 설치판에만 있어 여기서만 불러온다 |
+| `desktop.py` | 설치판의 시작: 트레이 아이콘, 하나만 켜기(뮤텍스), 끄기(`--quit`), 기록(`paperlens.log`). pystray·Pillow(와 `window.py`의 pywebview)는 설치판에만 있어 여기서만 불러온다 |
 | `paths.py` | 앱 폴더, 설치판인지(`INSTALLED`: 앱 폴더의 빈 파일 `installed`), 자료 폴더. 표준 라이브러리만 |
 | `config.py` | 경로와 설정(`settings.json`). 모델 이름 기본값은 여기에만 있다 |
 | `jobs.py` | 오래 걸리는 작업(분석·번역·요약)의 진행과 취소 |
@@ -17,7 +17,8 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
 | `segmarks.py` | AI 글의 근거 표시 `[[s12:"…"]]` 읽기(정리·엑셀·대화·다시 분석이 함께 씀). 화면의 `shared/markdown.ts`와 같은 규칙이라 함께 고친다 |
 | `secret_store.py` | API 키 보관(윈도우 DPAPI) |
 | `claude_setup.py` | 켤 때 Claude Code 설치·로그인 도움. 설치판은 설정의 단추가 새 콘솔로 띄운다 |
-| `app_window.py` | 설치한 앱 창(크롬·엣지)으로 열기, 메시지 상자 |
+| `app_window.py` | 주소 열기(`open_url`): 설치판은 `window.py`, 그 밖은 크롬·엣지에 설치한 앱 창이나 브라우저. 메시지 상자 |
+| `window.py` | 설치판의 창(WebView2, pywebview). 창 하나가 프로세스 하나. 못 띄우면 브라우저로 넘긴다 |
 | `open_pdf.pyw`, `winassoc.py` | 파일 탐색기에서 'PaperLens로 열기'(윈도우만) |
 | `demo.py` | 웹 체험판(`PAPERLENS_MODE=demo`): 방문자, 요청마다의 언어(`config.REQ_LANG`), 한도, 청소 |
 | `updates.py` | 새 버전 확인: GitHub 최신 릴리스를 읽어 하루 기억한다. 주소만 알려 주고 받거나 실행하지 않는다 |
@@ -41,7 +42,9 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
   화면 쪽은 `frontend/src/shared/types.ts`의 `Settings`, `frontend/src/settings/ctx.ts`의 `Patch`.
 - 화면에 새로 보이는 말은 `i18n.py`의 ko와 en에 같은 키와 `{자리}`로 넣는다(시험이 확인한다).
 - 설치판은 `config.INSTALLED`로만 가린다. 표시 파일이 없으면 zip판·개발판은 예전과 똑같이 돌아야 한다.
+  예외: `app_window.py`는 `open_pdf.pyw`가 이름으로 불러와 자기 `INSTALLED`로 같은 표시 파일을 본다.
   설치판의 파이썬은 embeddable(`._pth`)이라 PYTHONPATH와 스크립트 폴더를 보지 않는다.
+- 창(`window.py`)은 설치 폴더의 파일을 쓰는 프로세스다. 끌 때 `desktop.close_windows`가 서버보다 먼저 닫는다(노트 저장을 서버가 받고, 업데이트·제거가 막히지 않게).
 - 설치판의 폴더는 업데이트·제거 때 통째로 바뀐다. 쓰는 파일은 모두 `DATA_DIR` 아래에 둔다(설치판은 `%LOCALAPPDATA%\PaperLens\data`).
 - `requirements.txt`는 한 글자만 바뀌어도 사용자의 앱이 패키지를 다시 설치한다. 꼭 필요할 때만 고친다.
   `start.bat`·`start.command`가 저장소 맨 위의 이 파일을 견주므로 자리도 옮기지 않는다.
@@ -51,6 +54,7 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
 - `open_pdf.pyw`, `paperlens.ico`: 윈도우 '연결 프로그램'에 이 경로가 그대로 등록된다(`winassoc.py`).
   옮기면 파일 탐색기의 'PaperLens로 열기'가 끊긴다.
 - `app_window.py`, `paths.py`: `open_pdf.pyw`가 같은 폴더에서 이름으로 불러온다.
+- `window.py`: `app_window.py`가 `-m paperlens.window`로 이름을 불러 띄운다.
 - `desktop.py`: 설치 파일의 바로 가기·업데이트·제거가 `-m paperlens.desktop`으로 이름을 불러 켠다.
 - `claude_setup.py`: `start.bat`·`start.command`가 `-m paperlens.claude_setup`으로 이름을 불러 켠다.
 - `models/`: git 밖의 모델 파일(`.onnx`)을 놓는 자리다. 옮기면 이미 놓아 둔 파일을 못 찾는다.

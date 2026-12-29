@@ -1,4 +1,6 @@
-"""설치한 PaperLens 앱 창(크롬·엣지의 '앱 설치')으로 주소를 연다. 앱이 없으면 예전처럼 기본 브라우저 탭으로 연다.
+"""PaperLens 주소를 연다(open_url). 윈도우 설치판은 자기 창(window.py, 새 프로세스)으로 연다.
+
+zip판과 맥, 또는 자기 창을 못 띄운 설치판은 크롬·엣지에 '앱 설치'한 창으로 열고, 그것도 없으면 기본 브라우저 탭으로 연다(open_in_browser).
 
 크롬은 앱을 설치하면 시작 메뉴에 'PaperLens' 바로 가기를 만든다:
     chrome_proxy.exe --profile-directory=Default --app-id=<앱 번호>
@@ -20,6 +22,7 @@ import webbrowser
 from pathlib import Path
 
 APP_NAME = "PaperLens"
+INSTALLED = (Path(__file__).resolve().parents[1] / "installed").exists()  # paths.INSTALLED와 같다(이 파일은 패키지로도 open_pdf.pyw에서 이름만으로도 불려 와, paths를 한 가지 방법으로 못 부른다)
 BROWSERS = {"chrome_proxy.exe", "chrome.exe", "msedge_proxy.exe", "msedge.exe"}
 
 
@@ -97,6 +100,18 @@ def find_app() -> tuple[str, str] | None:
 
 
 def open_url(url: str, browser_fallback: bool = True) -> bool:
+    """url을 PaperLens 창에서 연다. 설치판의 창은 WebView2가 없으면 스스로 open_in_browser로 넘긴다"""
+    if INSTALLED and sys.platform == "win32":
+        try:
+            # 작업 폴더를 사용자 폴더로: 창이 설치 폴더를 붙잡아 업데이트·제거를 막지 않게
+            subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), "-m", "paperlens.window", url], cwd=Path.home(), close_fds=True)
+            return True
+        except OSError:
+            pass
+    return open_in_browser(url, browser_fallback)
+
+
+def open_in_browser(url: str, browser_fallback: bool = True) -> bool:
     """설치한 PaperLens 앱 창에서 url을 연다. 앱이 없거나 실행하지 못하면 기본 브라우저 탭으로 연다(browser_fallback=False면 False).
     둘 다 실행하지 못했으면 False."""
     try:

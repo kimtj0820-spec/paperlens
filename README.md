@@ -23,7 +23,7 @@
 
 1. 받은 파일을 실행합니다. 관리자 권한과 Python 설치는 필요 없습니다.
 2. 코드 서명이 아직 없어 'Windows의 PC 보호' 창이 뜰 수 있습니다. **추가 정보 → 실행**을 누릅니다.
-3. 설치가 끝나면 브라우저에 http://127.0.0.1:8765 가 열리고, 알림 영역(시계 옆)에 PaperLens 아이콘이 남습니다(열기·데이터 폴더·종료).
+3. 설치가 끝나면 PaperLens 창이 열리고, 알림 영역(시계 옆)에 PaperLens 아이콘이 남습니다(열기·데이터 폴더·종료).
 
 **Apple 실리콘(M1 이후) 맥:** [Releases](https://github.com/kimtj0820-spec/paperlens/releases/latest)의 `PaperLens-Mac.zip`을 풀고 `start.command`를 두 번 클릭합니다.
 

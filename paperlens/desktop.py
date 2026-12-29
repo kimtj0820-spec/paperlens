@@ -30,6 +30,7 @@ from .__main__ import _is_paperlens, _port_in_use, setup_logging, wait_ready
 
 LOG_PATH = paths.DATA_DIR / "paperlens.log"
 QUIT_LIMIT = 10  # 끄기를 누른 뒤 이만큼(초) 지나도 정리가 안 끝나면 그냥 끝낸다(분석 스레드·열린 연결이 붙잡을 수 있다)
+CLOSE_LIMIT = 5  # 열린 창이 스스로 닫히기를 기다리는 시간(초)
 MINE = (0, 0x80)  # WaitForSingleObject의 답: 내 것이 됨, 앞 주인이 놓지 않고 끝남
 ALREADY_EXISTS = 183
 
@@ -41,6 +42,9 @@ def _kernel32():
     for name, result, args in (
         ("CreateMutexW", w.HANDLE, (w.LPVOID, w.BOOL, w.LPCWSTR)),
         ("OpenMutexW", w.HANDLE, (w.DWORD, w.BOOL, w.LPCWSTR)),
+        ("CreateEventW", w.HANDLE, (w.LPVOID, w.BOOL, w.BOOL, w.LPCWSTR)),
+        ("OpenEventW", w.HANDLE, (w.DWORD, w.BOOL, w.LPCWSTR)),
+        ("SetEvent", w.BOOL, (w.HANDLE,)),
         ("OpenProcess", w.HANDLE, (w.DWORD, w.BOOL, w.DWORD)),
         ("WaitForSingleObject", w.DWORD, (w.HANDLE, w.DWORD)),
         ("CloseHandle", w.BOOL, (w.HANDLE,)),
@@ -52,6 +56,28 @@ def _kernel32():
 
 def _mutex_name(port: int) -> str:
     return f"Local\\PaperLens.Desktop.{port}"
+
+
+def window_names(port: int) -> tuple[str, str]:
+    """창(window.py)이 있다는 표시(뮤텍스)와 '닫아라' 신호(이벤트)의 이름"""
+    return f"Local\\PaperLens.Window.{port}", f"Local\\PaperLens.Window.{port}.close"
+
+
+def close_windows(port: int) -> bool:
+    """열린 PaperLens 창을 모두 닫고 프로세스가 끝나기를 기다린다. 창은 설치 폴더의 파일을 쓰고 있어, 남으면 업데이트·제거가 막힌다"""
+    k = _kernel32()
+    SYNCHRONIZE, EVENT_MODIFY_STATE = 0x100000, 0x2
+    alive, close = window_names(port)
+    end = time.monotonic() + CLOSE_LIMIT
+    while held := k.OpenMutexW(SYNCHRONIZE, False, alive):
+        k.CloseHandle(held)
+        if event := k.OpenEventW(EVENT_MODIFY_STATE, False, close):
+            k.SetEvent(event)
+            k.CloseHandle(event)
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 class _ToLog(io.TextIOBase):
@@ -113,10 +139,19 @@ class Desktop:
         self.icon.stop()
         if not self.server:  # 아직 서버를 준비하는 중: 연 자료가 없다
             os._exit(0)
-        self.server.should_exit = True
+        # 창부터 닫는다: 닫히면서 보내는 저장(노트)을 서버가 받아야 한다. 그래서 서버 스레드를 붙잡지 않고 딴 스레드에서 기다린다
+        threading.Thread(target=self._finish, daemon=True).start()
         t = threading.Timer(QUIT_LIMIT, os._exit, (0,))
         t.daemon = True
         t.start()
+
+    def _finish(self) -> None:
+        from . import config
+
+        try:
+            close_windows(config.PORT)
+        finally:
+            self.server.should_exit = True
 
 
 def _open_window(url: str) -> None:
@@ -203,8 +238,8 @@ def quit_running() -> int:
     end = time.monotonic() + 60
     while time.monotonic() < end:
         held = k.OpenMutexW(SYNCHRONIZE, False, _mutex_name(config.PORT))
-        if not held:  # 켜진 설치판이 없다
-            return 0
+        if not held:  # 켜진 설치판이 없다. 창만 남아 있을 수 있다
+            return 0 if close_windows(config.PORT) else 1
         k.CloseHandle(held)
         if _is_paperlens(url):
             try:
@@ -218,7 +253,7 @@ def quit_running() -> int:
             else:
                 process = k.OpenProcess(SYNCHRONIZE, False, pid)
                 if process:
-                    return 0 if k.WaitForSingleObject(process, 30_000) == 0 else 1
+                    return 0 if k.WaitForSingleObject(process, 30_000) == 0 and close_windows(config.PORT) else 1
         time.sleep(0.5)  # 켜지는 중이거나 끝나는 중
     return 1
 

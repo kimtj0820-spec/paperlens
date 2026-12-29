@@ -1,7 +1,7 @@
 # PaperLens 구조 안내
 
 PaperLens는 내 컴퓨터에서 도는 논문 PDF 읽기·번역·분석 웹앱이다. 서버는 파이썬(FastAPI + SQLite + PyMuPDF),
-화면은 React + TypeScript + Vite + pdf.js다. `start.bat`이 `python -m paperlens`로 서버를 켜고(윈도우 설치판은 `paperlens/desktop.py`가 창 없이 트레이로),
+화면은 React + TypeScript + Vite + pdf.js다. `start.bat`이 `python -m paperlens`로 서버를 켜고(윈도우 설치판은 `paperlens/desktop.py`가 검은 창 없이 트레이로, 화면은 `paperlens/window.py`의 WebView2 창으로),
 브라우저에서 http://127.0.0.1:8765 를 연다. 이 문서는 어디에 무엇이 있는지만 알려 준다.
 고치는 규칙은 각 폴더의 `README.md`에 있다.
 

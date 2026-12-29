@@ -8,7 +8,7 @@
 ## 켜는 법
 
 **Windows는 설치 파일을 추천합니다:** [PaperLens-Setup.exe](https://github.com/kimtj0820-spec/paperlens/releases/latest/download/PaperLens-Setup.exe)를 실행해 설치하고
-시작 메뉴의 **PaperLens**를 켭니다. 관리자 권한과 Python이 필요 없고, 끌 때는 알림 영역 아이콘 → **종료**입니다.
+시작 메뉴의 **PaperLens**를 켜면 PaperLens 창이 열립니다. 관리자 권한과 Python이 필요 없고, 끌 때는 알림 영역 아이콘 → **종료**입니다.
 'Windows의 PC 보호' 창이 뜨면 **추가 정보 → 실행**. 자세한 것: [설치와 실행](docs/manual/install.md)
 
 설치 없이 zip·소스로 쓸 때(맥 포함):
@@ -19,7 +19,7 @@
 3. 준비가 끝나면 브라우저가 **http://127.0.0.1:8765** 를 엽니다.
 4. 끝낼 때는 검은 창을 닫습니다.
 
-자세한 것(필요한 것, 앱 창으로 쓰기, 맥): [설치와 실행](docs/manual/install.md)
+자세한 것(필요한 것, 크롬·엣지 앱 창으로 쓰기, 맥): [설치와 실행](docs/manual/install.md)
 
 ## AI 연결
 

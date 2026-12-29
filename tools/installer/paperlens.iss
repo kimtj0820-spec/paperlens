@@ -60,9 +60,10 @@ Type: filesandordirs; Name: "{app}\app"; Check: IsOurs
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+; AppUserModelID는 창(paperlens/window.py)과 같은 이름: 작업 표시줄에 고정하면 이 바로 가기로 켜진다
 ; 하위 폴더에 둔다: 엣지의 '앱 설치'도 시작 메뉴에 PaperLens.lnk를 만들어, 같은 자리면 서로 덮어쓴다(app_window.find_app이 그것을 읽는다)
-Name: "{userprograms}\PaperLens\PaperLens"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m paperlens.desktop"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\paperlens\paperlens.ico"
-Name: "{userdesktop}\PaperLens"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m paperlens.desktop"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\paperlens\paperlens.ico"; Tasks: desktopicon
+Name: "{userprograms}\PaperLens\PaperLens"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m paperlens.desktop"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\paperlens\paperlens.ico"; AppUserModelID: "PaperLens.App"
+Name: "{userdesktop}\PaperLens"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m paperlens.desktop"; WorkingDir: "{app}\app"; IconFilename: "{app}\app\paperlens\paperlens.ico"; AppUserModelID: "PaperLens.App"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m paperlens.desktop"; WorkingDir: "{app}\app"; Description: "{cm:LaunchApp}"; Flags: postinstall nowait skipifsilent

@@ -6,6 +6,9 @@
 
 - 'Windows의 PC 보호' 창 → **추가 정보 → 실행**([설치](install.md)).
 - 켰는데 창이 없으면 알림 영역(시계 옆 `^`)의 PaperLens 아이콘 → **PaperLens 열기**.
+- PaperLens 창 대신 브라우저가 열리면: Windows의 WebView2 런타임이 없거나 고장 난 것입니다. 브라우저로도 똑같이 쓸 수 있고,
+  Microsoft의 [WebView2 런타임](https://developer.microsoft.com/microsoft-edge/webview2/)을 설치하면 다음부터 창으로 열립니다.
+  까닭은 `%LOCALAPPDATA%\PaperLens\data\window\error.log`에 적힙니다.
 - 설치·제거가 '아직 작업 중입니다'로 멈추면: 번역 같은 작업이 끝난 뒤 다시 합니다.
 - zip에서 쓰던 논문이 안 보이면: 자동으로 옮겨지지 않습니다([자료 옮기기](install.md#zip으로-쓰던-자료-옮기기)).
 - '포트 8765를 다른 프로그램이 쓰고 있어서…' → 그 프로그램을 끄거나 Windows 사용자 환경 변수 `PAPERLENS_PORT`를 `8766`으로 만든 뒤 다시 켭니다
@@ -34,7 +37,7 @@
 
 ## 화면
 
-- 화면이 이상하면 브라우저에서 Ctrl+F5(강력 새로 고침).
+- 화면이 이상하면 Ctrl+F5(강력 새로 고침).
 - 'PDF를 열지 못했습니다: Setting up fake worker failed … pdf.worker…mjs' → 브라우저에 남은 예전 화면 파일 때문입니다.
   지웁니다: Ctrl+Shift+Delete → 기간 '전체 기간', '캐시된 이미지 및 파일'만 체크 → 삭제.
 

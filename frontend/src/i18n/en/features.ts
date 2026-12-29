@@ -53,7 +53,7 @@ export const enFeatures: typeof koFeatures = {
     '7.1': ['Translated PDF', 'Save the translated pages as a PDF, layout and all'],
     '7.2': ['Excel and Markdown', 'Export summaries of many papers as a table or a document'],
     '8.1': ['Open from Chrome', "Send the PDF you're viewing to PaperLens with one click"],
-    '8.2': ['Open from File Explorer', 'Right-click a PDF on Windows and open it'],
+    '8.2': ['Open from File Explorer', 'Right-click a PDF on Windows to open it in a PaperLens window'],
     '8.3': ['iPhone and iPad', "Read your PC's library on your phone or tablet"],
   },
 }
