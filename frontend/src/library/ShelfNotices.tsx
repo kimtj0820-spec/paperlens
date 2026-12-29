@@ -11,7 +11,8 @@ import { pref, setPref } from '../shared/theme'
 import type { Job, Paper, UpdateInfo } from '../shared/types'
 import { EXPORTS, rich, type ExportType } from './labels'
 import { answerSponsor, onSponsorQuiet, quietSponsor, showSponsor, SPONSOR_KEY, sponsorQuiet } from './sponsor'
-import { safeLink, showUpdate, UPDATE_SKIP_KEY } from './update'
+import { canInstallHere, isBusy, safeLink, showUpdate, UPDATE_SKIP_KEY } from './update'
+import { InstallControl, useInstall } from './UpdateInstall'
 
 export function ResumeStrip({ resume, onOpen }: { resume: Paper; onOpen: (id: string) => void }) {
   const page = resume?.position?.page || 0
@@ -160,6 +161,8 @@ export function UpdateStrip({ children }: { children: ReactNode }) {
     }
     get<UpdateInfo>('/api/update').then(done, () => done(null))
   }, [])
+  const here = canInstallHere(info ?? null, location.hostname)
+  const install = useInstall(here)
   if (info === undefined || later) return null
   if (!info || !showUpdate(info, pref(UPDATE_SKIP_KEY, ''), location.hostname)) return slow ? null : children
   return (
@@ -168,29 +171,35 @@ export function UpdateStrip({ children }: { children: ReactNode }) {
         <IconSpark />
         <span>
           <strong>{t('lib.up.new')(info.latest!)}</strong> {t('lib.up.current')(info.current)}
-          {info.kind === 'setup' ? ' ' + t('lib.up.how') : ''}
+          {here ? ' ' + t('lib.up.closes') : info.kind === 'setup' ? ' ' + t('lib.up.how') : ''}
         </span>
       </span>
       <span className="demo-strip-acts">
-        <a className="btn small primary" href={safeLink(info.url)!} target="_blank" rel="noopener noreferrer">
-          {info.kind === 'setup' ? t('lib.up.getSetup') : t('lib.up.getPage')}
-        </a>
+        {here ? (
+          <InstallControl install={install} url={safeLink(info.url)!} />
+        ) : (
+          <a className="btn small primary" href={safeLink(info.url)!} target="_blank" rel="noopener noreferrer">
+            {info.kind === 'setup' ? t('lib.up.getSetup') : t('lib.up.getPage')}
+          </a>
+        )}
         {info.kind === 'setup' && safeLink(info.notes) ? (
           <a className="btn small" href={safeLink(info.notes)!} target="_blank" rel="noopener noreferrer">
             {t('lib.up.notes')}
           </a>
         ) : null}
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => {
-            setPref(UPDATE_SKIP_KEY, info.latest!)
-            setLater(true)
-            quietSponsor() // 띠를 막 치웠는데 후원 띠가 잇달아 뜨지 않게
-          }}
-        >
-          {t('lib.up.later')}
-        </button>
+        {here && isBusy(install.status) ? null : (
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              setPref(UPDATE_SKIP_KEY, info.latest!)
+              setLater(true)
+              quietSponsor() // 띠를 막 치웠는데 후원 띠가 잇달아 뜨지 않게
+            }}
+          >
+            {t('lib.up.later')}
+          </button>
+        )}
       </span>
     </div>
   )

@@ -361,6 +361,11 @@ export const enLibrary: typeof koLibrary = {
   'lib.up.getPage': 'Go to download',
   'lib.up.notes': "What's new",
   'lib.up.later': 'Later',
+  'lib.up.install': 'Update',
+  'lib.up.closes': 'The window closes during installation. Your papers and records stay as they are.',
+  'lib.up.downloading': 'Downloading',
+  'lib.up.installing': 'Installing. PaperLens will reopen shortly.',
+  'lib.up.self': 'Download it yourself',
 
   // -- sponsor strip (shown once) --
   'lib.sponsor.ask': 'If PaperLens has been useful, you can support the developer. Once closed, this won’t show again.',

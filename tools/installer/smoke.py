@@ -1,14 +1,17 @@
 """설치된 PaperLens가 도는지 짧게 확인한다(파이썬 기본 기능만, AI 안 부름).
 
 python tools/installer/smoke.py <설치 폴더>          설치된(또는 build_installer.py --stage-only가 만든) 폴더를 임시 자료 폴더로 켜 본다
-python tools/installer/smoke.py --setup <Setup.exe>  설치 → 점검 → 켜 둔 채 덮어 설치 → 켜 둔 채 제거 → 자료가 남았는지.
-                                                     이 컴퓨터에 진짜로 설치하고 지우므로 GitHub Actions 밖에서는 --really-install이 있어야 돈다
+python tools/installer/smoke.py --setup <Setup.exe>  설치 → 점검 → 켜 둔 채 덮어 설치 → '업데이트' 버튼(성공·작업 중·실패 두 가지)
+                                                     → 켜 둔 채 제거 → 자료가 남았는지.
+                                                     이 컴퓨터에 진짜로 설치하고 지우므로 GitHub Actions 밖에서는 --really-install이 있어야 돈다.
+                                                     --real-download를 붙이면 공개된 최신 판을 GitHub에서 진짜로 받아 설치하는 것까지 본다
 포트는 8812(PAPERLENS_PORT로 바꿈). 끝에 ok.
 """
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,6 +41,34 @@ assert any(os.path.basename(d).lower() == "msvcp140.dll" for d in dlls), dlls
 assert all(d.lower().startswith(root) for d in dlls), f"VC++ DLL outside: {dlls}"
 import clr  # 창이 쓰는 .NET. 윈도우의 .NET 폴더를 sys.path에 더하므로 맨 나중에
 print("\n".join(dlls))
+"""
+
+# 설치된 pythonw.exe 안에서 돈다: 버전을 낮춰 속이고 릴리스 조회와 받기만 바꿔 끼운 채 설치판을 켠다(setup이 비었으면 진짜 GitHub)
+DRIVER = r"""
+import hashlib, sys, threading, time
+setup, tag, current, busy = sys.argv[1:]
+import paperlens
+paperlens.__version__ = current
+from paperlens import desktop, updates
+if setup:
+    with open(setup, "rb") as f:
+        sha, size = hashlib.file_digest(f, "sha256").hexdigest(), f.tell()
+    asset = {"name": updates.SETUP_NAME, "browser_download_url": f"{updates.RELEASES}download/{tag}/{updates.SETUP_NAME}", "digest": "sha256:" + sha, "size": size}
+    updates.fetch_latest = lambda context=None: {"tag_name": tag, "assets": [asset]}
+    updates.open_download = lambda url, context=None: open(setup, "rb")
+def work():  # 설치 파일이 실행된 뒤에 시작된 작업
+    while updates._install["state"] != "installing":
+        time.sleep(0.01)
+    from paperlens.jobs import Job
+    from paperlens.server import state
+    state.jobs.jobs["smoke"] = job = Job("translate", "smoke", "smoke")
+    while updates._install["state"] == "installing":
+        time.sleep(0.01)
+    job.status = "done"
+if busy:
+    threading.Thread(target=work, daemon=True).start()
+sys.argv = ["paperlens.desktop", "--no-browser"]
+sys.exit(desktop.main())
 """
 
 
@@ -78,12 +109,13 @@ def has_desktop(root: Path) -> bool:
     return (root / "app" / "paperlens" / "desktop.py").is_file()
 
 
-def start(root: Path, env: dict) -> subprocess.Popen:
-    """바로 가기와 같은 방법(pythonw)으로 켠다. desktop.py가 없는 판은 python -m paperlens로."""
+def start(root: Path, env: dict, driver: list[str] | None = None) -> subprocess.Popen:
+    """바로 가기와 같은 방법(pythonw)으로 켠다. desktop.py가 없는 판은 python -m paperlens로. driver: DRIVER에 줄 값"""
     if health():
         sys.exit(f"포트 {PORT}에 이미 PaperLens가 켜져 있습니다.")
     exe, module = ("pythonw.exe", "paperlens.desktop") if has_desktop(root) else ("python.exe", "paperlens")
-    p = subprocess.Popen([str(root / "python" / exe), "-m", module, "--no-browser"], cwd=root / "app", env=env, stdout=subprocess.DEVNULL)
+    args = ["-c", DRIVER, *driver] if driver else ["-m", module, "--no-browser"]
+    p = subprocess.Popen([str(root / "python" / exe), *args], cwd=root / "app", env=env, stdout=subprocess.DEVNULL)
     try:
         wait("켜짐(/api/health)", health, 120)
     except SystemExit:
@@ -92,11 +124,15 @@ def start(root: Path, env: dict) -> subprocess.Popen:
     return p
 
 
+def quit_app(root: Path, env: dict) -> None:
+    code = subprocess.run([str(root / "python" / "pythonw.exe"), "-m", "paperlens.desktop", "--quit"], cwd=root / "app", env=env, timeout=120).returncode
+    if code:
+        sys.exit(f"--quit의 종료 코드가 {code}")
+
+
 def stop(root: Path, env: dict, p: subprocess.Popen) -> None:
     if has_desktop(root):
-        code = subprocess.run([str(root / "python" / "pythonw.exe"), "-m", "paperlens.desktop", "--quit"], cwd=root / "app", env=env, timeout=120).returncode
-        if code:
-            sys.exit(f"--quit의 종료 코드가 {code}")
+        quit_app(root, env)
     else:
         p.terminate()
     p.wait(30)
@@ -156,7 +192,112 @@ def check(root: Path, env: dict) -> None:
     say("꺼짐")
 
 
-def check_setup(setup: Path) -> None:
+def check_update(root: Path, env: dict, data: Path, setup: Path) -> None:
+    """'업데이트' 버튼. 진짜 설치 파일이 앱을 끄고, 덮어 설치하고, 다시 켜는지. 실패하면 옛 앱이 그대로인지"""
+    version = re.search(r'__version__ = "([^"]+)"', (root / "app" / "paperlens" / "__init__.py").read_text(encoding="utf-8"))[1]
+    log = data / "update" / "setup.log"
+    olds = [root / f"{n}.old" for n in ("python", "site-packages", "app")]
+
+    def files() -> dict:
+        return {f.relative_to(root): f.stat().st_size for n in ("python", "site-packages", "app") for f in (root / n).rglob("*") if f.is_file() and "__pycache__" not in f.parts}
+
+    def press(tag: str, busy: str = "") -> subprocess.Popen:
+        log.unlink(missing_ok=True)
+        p = start(root, env, [str(setup), tag, "0.0.1", busy])
+        assert call("/api/update")["canInstall"] is True
+        assert call("/api/update/install", b"", {"X-PaperLens": "1"})["state"] in ("downloading", "installing")
+        return p
+
+    def finished() -> None:
+        wait("설치 파일이 끝남", lambda: log.is_file() and "Log closed." in log.read_text(encoding="utf-8-sig", errors="replace"), 60)
+        wait("받은 설치 파일이 지워짐", lambda: not list((data / "update").glob("PaperLens-*")), 90)
+        assert (root / "app" / "installed").is_file() and not any(o.exists() for o in olds), "설치 폴더가 온전하지 않음"
+        assert call("/api/papers")["papers"], "논문이 안 보임"
+
+    def reopened(p: subprocess.Popen) -> dict:
+        """속인 버전(0.0.1)의 앱이 끝나고 진짜 버전의 앱이 새로 켜질 때까지"""
+        p.wait(600)
+        wait("다시 켜짐", lambda: (h := health()) and h["version"] == version, 600)
+        finished()
+        return call("/api/update/install")
+
+    try:
+        old = root / "app" / "old-file.txt"
+        old.write_text("옛 판에만 있던 파일", encoding="utf-8")
+        got = reopened(press("v" + version))
+        assert got["state"] == "idle" and not old.exists(), got
+        quit_app(root, env)
+        say("버튼으로 업데이트함(앱이 꺼지고 새 판이 다시 켜짐)")
+
+        old.write_text("옛 판에만 있던 파일", encoding="utf-8")  # 같은 판을 다시 깔므로, 설치가 되어 버리면 이것만 달라진다
+        before = files()
+        p = press("v99.0.0", "busy")
+        got = wait("작업 중이라 멈춤", lambda: (s := call("/api/update/install"))["state"] == "error" and s, 300)
+        finished()
+        assert p.poll() is None and health()["version"] == "0.0.1" and files() == before, got
+        stop(root, env, p)
+        say(f"작업 중에는 앱이 그대로임: {got['error']}")
+
+        held = next((root / "site-packages").rglob("*.py"))
+        with open(held, "rb"):  # 옛 폴더를 옮기지 못한다
+            got = reopened(press("v99.0.0"))
+        assert got["state"] == "error" and files() == before, got
+        quit_app(root, env)
+        say(f"파일이 잡혀 실패하면 옛 앱이 다시 켜짐: {got['error']}")
+
+        p = press("v99.0.0")
+        wait("옛 폴더를 옮김", lambda: olds[2].exists(), 300)
+        held.parent.mkdir(parents=True, exist_ok=True)
+        with open(held, "wb"):  # 새 파일을 깔다가 이 자리에서 막힌다. 되돌리기가 시작되면(python이 먼저 돌아온다) 놓아준다
+            wait("새 파일을 깔다가 실패해 되돌림", lambda: not olds[0].exists(), 600)
+        got = reopened(p)
+        assert got["state"] == "error" and files() == before, got
+        quit_app(root, env)
+        say("새 파일을 깔다가 실패해도 옛 앱이 다시 켜짐")
+    except BaseException:
+        if log.is_file():
+            print(log.read_text(encoding="utf-8-sig", errors="replace")[-5000:])
+        raise
+
+
+def check_real_download(root: Path, env: dict, data: Path) -> None:
+    """공개된 최신 판을 GitHub에서 진짜로 받아 확인하고 설치한다. 설치된 판이 그 판으로 바뀐다"""
+    log = data / "update" / "setup.log"
+    log.unlink(missing_ok=True)
+    p = start(root, env, ["", "", "0.2.3", ""])
+    found = call("/api/update?refresh=true")
+    assert found["canInstall"] is True, found
+    call("/api/update/install", b"", {"X-PaperLens": "1"})
+
+    def ended() -> bool:
+        if p.poll() is None and (s := call("/api/update/install"))["state"] == "error":
+            sys.exit(f"업데이트 실패: {s['error']}")
+        return p.poll() is not None
+
+    try:
+        wait("받아서 확인하고 앱을 끔", lambda: _quiet(ended), 900)
+        wait("설치 파일이 끝남", lambda: log.is_file() and "Log closed." in log.read_text(encoding="utf-8-sig", errors="replace"), 300)
+    except BaseException:
+        p.kill()
+        raise
+    if "/RELAUNCH=1" in (root / "app" / "paperlens" / "updates.py").read_text(encoding="utf-8"):
+        wait("다시 켜짐", health, 120)
+    else:  # 0.2.4의 설치 파일은 다시 켜기를 모른다
+        p = start(root, env)
+    assert health()["version"] == found["latest"] and call("/api/papers")["papers"], (health(), found)
+    quit_app(root, env)
+    say(f"GitHub에서 {found['latest']}을 진짜로 받아 설치함")
+
+
+def _quiet(check):
+    """앱이 꺼지는 순간에 물어 연결이 끊긴 것은 아직 모르는 것으로 본다"""
+    try:
+        return check()
+    except OSError:
+        return None
+
+
+def check_setup(setup: Path, real_download: bool) -> None:
     root, data = LOCAL / "Programs" / "PaperLens", LOCAL / "PaperLens" / "data"
     shortcut = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "PaperLens" / "PaperLens.lnk"
     if root.exists() or data.exists():
@@ -183,7 +324,12 @@ def check_setup(setup: Path) -> None:
     install()
     p.wait(10)
     assert not old.exists(), "옛 파일이 남음"
+    assert not list(root.glob("*.old")), "옮겨 둔 옛 폴더가 남음"
     say("켜 둔 채 덮어 설치함(앱이 꺼지고 옛 파일이 지워짐)")
+
+    check_update(root, env, data, setup)
+    if real_download:
+        check_real_download(root, env, data)
 
     p = start(root, env)
     assert call("/api/papers")["papers"], "덮어 설치한 뒤 논문이 안 보임"
@@ -201,13 +347,14 @@ def main() -> None:
     ap.add_argument("folder", type=Path, nargs="?")
     ap.add_argument("--setup", type=Path)
     ap.add_argument("--really-install", action="store_true", help="GitHub Actions 밖에서 --setup을 돌린다(버려도 되는 샌드박스에서만)")
+    ap.add_argument("--real-download", action="store_true", help="--setup에 더해, 공개된 최신 판을 진짜로 받아 설치해 본다")
     args = ap.parse_args()
     if bool(args.folder) == bool(args.setup):
         ap.error("설치 폴더나 --setup 가운데 하나만 주세요")
     if args.setup:
         if os.environ.get("GITHUB_ACTIONS") != "true" and not args.really_install:
             sys.exit("--setup은 이 컴퓨터에 진짜로 설치합니다. GitHub Actions나 샌드박스에서만 돌리세요(--really-install).")
-        check_setup(args.setup.resolve())
+        check_setup(args.setup.resolve(), args.real_download)
     else:
         with tempfile.TemporaryDirectory(prefix="paperlens-smoke-", ignore_cleanup_errors=True) as tmp:
             check(args.folder.resolve(), app_env(Path(tmp) / "data"))

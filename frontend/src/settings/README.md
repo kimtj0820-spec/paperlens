@@ -9,7 +9,7 @@
 | `UsageTab.tsx` | 구독 한도, 작업별 사용량 |
 | `ScreenTab.tsx` | 언어, 밝게·어둡게, 읽기 화면 |
 | `KeysTab.tsx` | 단축키 바꾸기 |
-| `DataTab.tsx`, `PdfOpenSection.tsx` | 자료 폴더, 보내는 자료 안내, 모두 지우기, PDF 기본 앱(윈도우), 새 버전 확인과 후원 링크(웹 체험판에는 없음) |
+| `DataTab.tsx`, `PdfOpenSection.tsx` | 자료 폴더, 보내는 자료 안내, 모두 지우기, PDF 기본 앱(윈도우), 새 버전 확인(설치판은 '업데이트' 버튼, `library/UpdateInstall.tsx`)과 후원 링크(웹 체험판에는 없음) |
 | `ctx.ts`, `parts.tsx`, `tasks.ts` | 탭들이 함께 받는 것과 쓰는 작은 부품, 작업 이름 |
 
 탭 이름 해석은 `routes.ts`의 `parseSettingsTab`. 단축키 정의는 `shared/shortcuts.ts`.

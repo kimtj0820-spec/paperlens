@@ -30,7 +30,7 @@
 **설치 없이(Windows):** 같은 곳의 `PaperLens-Windows.zip`을 풀고 `start.bat`을 두 번 클릭합니다. zip은 Python 3.11~3.13이 필요하고(없으면 설치를 도움), 처음 한 번은 패키지를 준비하느라 몇 분 걸립니다.
 
 - 받은 파일은 `SHA256SUMS.txt`로 확인할 수 있습니다.
-- 업데이트: 새 버전이 나오면 앱이 알려 줍니다. 새 설치 파일을 받아 실행하면 덮어 설치되고 자료는 남습니다.
+- 업데이트: 새 버전이 나오면 앱이 알려 줍니다. 윈도우 설치판은 **업데이트** 버튼으로 받아 설치하고 다시 켭니다(0.2.4까지는 버튼이 없어 새 설치 파일을 받아 실행). 자료는 남습니다.
 - zip에서 설치판으로 바꿀 때 자료는 자동으로 옮겨지지 않습니다. [옮기는 법](docs/manual/install.md#zip으로-쓰던-자료-옮기기)
 
 **AI 기능(번역·요약·질문)은 각자의 Claude 구독(Pro/Max)으로 동작합니다.** 앱이 내 컴퓨터의 공식 Claude Code를 불러 쓰므로 API 요금이 따로 들지 않고, 사용량은 요금제 한도에서 차감됩니다. 원하면 설정에서 Claude API 키 방식으로 바꿀 수 있습니다. PDF 열기·검색·목차는 AI 없이 쓸 수 있습니다.
@@ -102,8 +102,9 @@ translations and notes stay in the app's `data` folder on your computer.
   and double-click `start.command`. **Without installing on Windows:** unzip `PaperLens-Windows.zip` and double-click
   `start.bat` (needs Python 3.11–3.13; it helps you install it).
 - **Updates:** the app asks GitHub about once a day whether there is a newer version (only your IP and the name
-  "PaperLens" are sent; you can turn it off in Settings). You download and run the new installer yourself; your data stays.
-  `SHA256SUMS.txt` lets you verify downloads.
+  "PaperLens" are sent; you can turn it off in Settings). In the Windows installed version, the **Update** button downloads
+  the installer, checks it, installs it and reopens the app (up to 0.2.4 there is no button: download and run the installer
+  yourself). The zip and Mac versions only notify you. Your data stays. `SHA256SUMS.txt` lets you verify downloads.
 - **Moving from the zip version:** data is not moved automatically. Close the old app and the new one. In
   `%LOCALAPPDATA%\PaperLens`, rename the `data` folder if there is one (don't copy over it), then *copy* the whole old
   `data` folder there. Keep the old folder until you have checked the new app.

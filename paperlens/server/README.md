@@ -32,6 +32,10 @@
 - 다른 기기에서 열 수 있게 하려면 **반드시 따로 접근 제한**이 있어야 한다. 공개 터널이나 포트 열기는 쓰지 않는다.
 - 설치판의 `POST /api/system/quit`(끄기)·`claude-setup`(고정된 명령만 새 콘솔로)은 이 PC에서 온 요청만 받는다(`_this_pc_only`: 원격 주소와 `X-Forwarded-For`가 붙은 요청은 403).
   끄기는 `desktop.py`로 켰을 때만 되고(`state.desktop`, 아니면 404) 작업 중이면 409. `demo.ALLOW`에 넣지 않는다.
+- 업데이트(`routes/update.py`): `GET /api/update/install`은 진행 상태 `{state, done, total, error}`, `POST`는 받아 설치하기.
+  `POST`는 **요청에서 받는 값이 없다**(주소·버전은 서버가 GitHub에서 다시 읽는다). 끄기와 같이 설치판이 아니면 404, 이 PC가 아니면 403,
+  작업 중이면 409. 하는 중이면 지금 상태, 정보를 못 읽었거나 새 판이 없으면 409. 둘 다 `demo.ALLOW`에 넣지 않는다.
+  받는 주소·넘어가는 곳·크기·SHA-256 확인(`updates.py`)을 느슨하게 하지 않는다.
 - 웹 체험판은 별도 모드다: 방문자 쿠키, 열어 둔 주소만, 한도(`paperlens/demo.py`).
   언어는 요청의 `X-PL-Lang`·`X-PL-Out`을 `config.LANGS`와 견주어 `config.load_settings()`에 얹는다. 스레드로 넘길 때는
   `asyncio.to_thread`를 쓴다(`run_in_executor`는 이 값을 넘기지 않아 한국어가 나온다).
@@ -123,7 +127,7 @@
 ## 시험이 바꿔 끼우는 값
 
 `state.storage`, `analyze_jobs.start_analysis`, `routes.summaries.BATCH_PARALLEL`,
-`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `crops.SAMPLE_PDF`, `main._remote`, `updates.fetch_latest`.
+`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `crops.SAMPLE_PDF`, `main._remote`, `updates.fetch_latest`·`open_download`·`subprocess`·`shutil`.
 
 ## 고친 뒤
 

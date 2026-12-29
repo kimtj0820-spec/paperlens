@@ -174,6 +174,16 @@ export type UpdateInfo = {
   url: string | null
   notes: string | null
   kind: 'setup' | 'page'
+  /** 윈도우 설치판이 앱 안에서 받아 설치할 수 있다 */
+  canInstall: boolean
+}
+
+/** GET·POST /api/update/install: 앱 안에서 업데이트하는 진행. done·total은 바이트 */
+export type InstallStatus = {
+  state: 'idle' | 'downloading' | 'installing' | 'error'
+  done: number
+  total: number
+  error: string | null
 }
 
 export type ClaudeCodeStatus = {

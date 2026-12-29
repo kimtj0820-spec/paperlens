@@ -361,6 +361,11 @@ export const koLibrary = {
   'lib.up.getPage': '받으러 가기',
   'lib.up.notes': '바뀐 점',
   'lib.up.later': '나중에',
+  'lib.up.install': '업데이트',
+  'lib.up.closes': '설치할 때 창이 닫히고 논문과 기록은 그대로입니다.',
+  'lib.up.downloading': '받는 중',
+  'lib.up.installing': '설치 중입니다. 곧 다시 켜집니다.',
+  'lib.up.self': '직접 받기',
 
   // -- 후원 안내 띠(한 번만) --
   'lib.sponsor.ask': 'PaperLens가 도움이 되었다면 개발자를 응원해 주세요. 닫으면 다시 뜨지 않습니다.',

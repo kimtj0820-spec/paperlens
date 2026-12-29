@@ -84,6 +84,10 @@ Inno Setup 6으로 묶는다(`paperlens.iss`). 파이썬 3.13, `frontend`의 `np
 - pywebview(창)는 `requirements-desktop.txt`에만 있다. 딸린 `proxy_tools`는 PyPI에 wheel이 없어 빌드 때 만들고, .NET·다른 CPU용 DLL은 import 표 검사에서 뺀다(`OTHER_ARCH`).
 - `msvcp140.dll` 등은 빌드 PC의 Visual Studio Redist, 없으면 SHA-256을 고정한 Microsoft 공식 `vc_redist.x64.exe`에서 꺼낸다(실행 안 함).
   모든 dll·pyd의 import 표를 읽어 빠진 DLL이 있으면 멈춘다.
-- `paperlens.iss`의 `AppId`는 바꾸지 않는다. 지우는 것은 `python\`·`site-packages\`·`app\`뿐이고 자료 폴더는 건드리지 않는다.
-- 조용히 설치할 때는 `/VERYSILENT /SUPPRESSMSGBOXES`. 앱이 작업 중이거나 못 끄면 종료 코드 7로 멈춘다.
+- `paperlens.iss`의 `AppId`는 바꾸지 않는다. 손대는 것은 `python\`·`site-packages\`·`app\`(과 그 `.old`)뿐이고 자료 폴더는 건드리지 않는다.
+- 덮어 설치할 때는 세 폴더를 `.old`로 옮겨 두고, 성공하면 지우고 실패·취소하면 되돌린다. 파일이 잡혀 못 옮기면 아무것도 안 바꾸고 멈춘다.
+  `app\installed`는 `[Files]`에서 **맨 나중에** 깐다(이것이 있으면 세 폴더가 온전하다는 뜻이라, 차례를 바꾸지 않는다).
+- 묻지 않고 설치할 때는 `/VERYSILENT /SUPPRESSMSGBOXES`(업데이트 버튼은 진행 창이 보이는 `/SILENT`). 설치 파일은 한 번에 하나만 돈다(`SetupMutex`). 앱이 작업 중이거나 못 끄면 종료 코드 7로 멈춘다.
+  `/RELAUNCH=1`(업데이트 버튼)이면 끝에 앱을 켠다. 앱을 끈 뒤 실패해도 켜고, 작업 중이라 멈춘 때는 켜지 않는다.
 - 만든 Setup.exe는 내가 쓰는 PC에서 시험하지 않는다. `smoke.py --setup`은 GitHub Actions나 샌드박스에서만.
+  설치·덮어 설치·업데이트 버튼(성공, 작업 중, 실패 두 가지)·제거를 본다. `--real-download`를 붙이면 공개된 최신 판을 GitHub에서 진짜로 받아 설치한다(인터넷 필요).

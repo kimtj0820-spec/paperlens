@@ -96,5 +96,5 @@ flowchart TD
 | 앱 켜기·창·파일 연결 | `__main__.py`, `app_window.py`, `open_pdf.pyw`, `winassoc.py` |
 | 윈도우 설치 파일 | `tools/installer/`, `paperlens/desktop.py`, `paths.py` |
 | 피드백 게시판 | [feedback](frontend/src/feedback/README.md), `server/routes/feedback.py`, `feedback.py`(중계), `feedback_hub.py`(저장) |
-| 새 버전 알림 | `paperlens/updates.py`, `server/routes/update.py`, `library/ShelfNotices.tsx`, `settings/DataTab.tsx` |
+| 새 버전 알림·업데이트 | `paperlens/updates.py`, `server/routes/update.py`, `library/ShelfNotices.tsx`, `library/UpdateInstall.tsx`, `settings/DataTab.tsx`, `tools/installer/paperlens.iss` |
 | 배포 zip, 공개 저장소 | `tools/make_release.py`, `tools/publish.py` |

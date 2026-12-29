@@ -3734,9 +3734,9 @@ def update_rules():
     rel = lambda tag="v0.3.0", **kw: {"tag_name": tag, "html_url": base + "tag/" + tag, "assets": [exe], **kw}  # noqa: E731
     view = lambda release, current="0.2.0", installed=True: updates.view(updates._parse(release), True, current, installed)  # noqa: E731
     page = base + "tag/v0.3.0"
-    assert view(rel()) == {"enabled": True, "current": "0.2.0", "latest": "0.3.0", "newer": True, "url": exe["browser_download_url"], "notes": page, "kind": "setup"}
+    assert view(rel()) == {"enabled": True, "current": "0.2.0", "latest": "0.3.0", "newer": True, "url": exe["browser_download_url"], "notes": page, "kind": "setup", "canInstall": False}
     for current in ("0.3.0", "0.4.0"):  # 같은 판, 옛 판
-        assert view(rel(), current) == {"enabled": True, "current": current, "latest": "0.3.0", "newer": False, "url": None, "notes": None, "kind": "page"}
+        assert view(rel(), current) == {"enabled": True, "current": current, "latest": "0.3.0", "newer": False, "url": None, "notes": None, "kind": "page", "canInstall": False}
     assert view(rel("v0.10.0"), "0.9.1")["newer"] and not view(rel("0.9.1"), "0.10.0")["newer"]
     for got in (view(rel(assets=[])), view(rel(assets=None)), view(rel(assets=[{**exe, "name": "PaperLens-Setup.exe.txt"}])), view(rel(), installed=False)):
         assert (got["kind"], got["url"], got["newer"]) == ("page", page, True), got
@@ -3767,7 +3767,7 @@ def update_rules():
     get = lambda q="": c.get("/api/update" + q, headers={"host": LOCAL}).json()  # noqa: E731
     try:
         config.save_settings({"updateCheck": False})
-        assert get() == {"enabled": False, "current": "0.2.0", "latest": None, "newer": False, "url": None, "notes": None, "kind": "page"} and not asked
+        assert get() == {"enabled": False, "current": "0.2.0", "latest": None, "newer": False, "url": None, "notes": None, "kind": "page", "canInstall": False} and not asked
         config.save_settings({"updateCheck": True})
         with ThreadPoolExecutor(5) as pool:  # 동시에 와도 조회는 한 번
             assert [x["latest"] for x in pool.map(lambda _: updates.latest_release(), range(5))] == ["0.3.0"] * 5 and len(asked) == 1
@@ -3810,9 +3810,238 @@ def update_rules():
         urllib.request.urlopen = real_open
 
 
+def update_install():
+    """업데이트 버튼: 확인이 하나라도 틀리면 실행하지 않는다. 인터넷도 설치 파일도 진짜는 부르지 않는다"""
+    import hashlib
+    import io
+    import threading
+    import urllib.error
+    import urllib.request
+    import urllib.response
+    from email.message import Message
+
+    from paperlens import updates
+    from paperlens.i18n import MESSAGES
+    from paperlens.jobs import Job
+    from paperlens.server import state
+    from paperlens.server.routes import update as route
+
+    exe_bytes = b"MZ" + b"x" * 600_000
+    url = updates.RELEASES + "download/v0.3.0/PaperLens-Setup.exe"
+    good = {"name": "PaperLens-Setup.exe", "browser_download_url": url, "digest": "sha256:" + hashlib.sha256(exe_bytes).hexdigest(), "size": len(exe_bytes)}
+    rel = lambda tag="v0.3.0", **kw: {"tag_name": tag, "html_url": updates.RELEASES + "tag/" + tag, "assets": [{**good, **kw}]}  # noqa: E731
+
+    # 버튼을 보일지: 설치판의 데스크톱, 더 새 버전, 주소·sha256·크기가 모두 맞을 때만
+    can = lambda release, current="0.2.0", desktop=True: updates.view(updates._parse(release), True, current, True, desktop)["canInstall"]  # noqa: E731
+    assert can(rel()) is True and can(rel(digest=good["digest"].replace("sha256:", "SHA256:"))) is False
+    assert not can(rel(), desktop=False) and not can(rel(), "0.3.0") and not can(rel(), "0.4.0")
+    for bad in (
+        *({"browser_download_url": u} for u in (None, url + "?x", url.replace("https", "http"), url.replace("v0.3.0", "v0.2.9"), url.replace("kimtj0820-spec", "other"), url.replace("github.com", "github.com.evil.example"))),
+        *({"digest": d} for d in (None, "", "sha256:" + "0" * 63, "sha512:" + "0" * 64, "sha256:" + "g" * 64, 3)),
+        *({"size": n} for n in (None, 0, -1, True, "600002", 1.5, updates.MAX_SETUP + 1)),
+    ):
+        assert not can(rel(**bad)), bad
+
+    # 넘어가는 곳: https의 두 호스트만(똑같이). 실제 연결 자리만 가짜
+    went, hop = [], [""]
+
+    class FakeHttps(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            went.append(req.full_url)
+            headers = Message()
+            if len(went) == 1:
+                headers["Location"] = hop[0]
+            return self.reply(req, headers, 302 if len(went) == 1 else 200)
+
+        def reply(self, req, headers, code):
+            r = urllib.response.addinfourl(io.BytesIO(exe_bytes), headers, req.full_url, code)
+            r.msg = "x"
+            return r
+
+    real_https, urllib.request.HTTPSHandler = urllib.request.HTTPSHandler, FakeHttps
+    try:
+        hop[0] = "https://release-assets.githubusercontent.com/a?sig=1"
+        assert updates.open_download(url).read() == exe_bytes and went == [url, hop[0]]
+        for hop[0] in ("http://github.com/x", "https://evil.example/x", "https://github.com.evil.example/x", "https://github.com@evil.example/x", "https://github.com:444/x", "https://x.github.com/x", "ftp://github.com/x", "file:///C:/x"):
+            went.clear()
+            try:
+                updates.open_download(url)
+                raise AssertionError(hop[0])
+            except (ValueError, urllib.error.HTTPError):  # file:은 파이썬이 먼저 막는다
+                assert went == [url], went
+    finally:
+        urllib.request.HTTPSHandler = real_https
+
+    ran, body, answer, code, hold = [], [exe_bytes], [rel()], [5], threading.Event()
+    hold.set()
+    on_open = [lambda: None]
+
+    class Body(io.BytesIO):
+        def read(self, n=-1):
+            hold.wait(10)
+            return super().read(n)
+
+    def open_download(u, context=None):
+        assert u == url
+        on_open[0]()
+        if isinstance(body[0], Exception):
+            raise body[0]
+        return Body(body[0])
+
+    def popen(args, **kw):
+        ran.append((args, kw, Path(args[0]).read_bytes() == exe_bytes))
+        if isinstance(code[0], Exception):
+            raise code[0]
+        return types.SimpleNamespace(wait=lambda: code[0])
+
+    real = updates.fetch_latest, updates.open_download, updates.subprocess, updates.shutil, updates.__version__, route.__version__
+    updates.fetch_latest = lambda context=None: answer[0]
+    updates.open_download = open_download
+    updates.subprocess = types.SimpleNamespace(Popen=popen)
+    free = [10**12]
+    updates.shutil = types.SimpleNamespace(disk_usage=lambda p: types.SimpleNamespace(free=free[0]))
+    updates.__version__ = route.__version__ = "0.2.0"
+    server.main._remote.update(host=TS, users={"me@example.com"})
+    c, path = TestClient(server.app), "/api/update/install"
+    me = {"host": LOCAL, "x-paperlens": "1"}
+    ko = MESSAGES["ko"]
+    config.save_settings({"uiLanguage": "ko"})
+
+    def press(status=200, headers=me):
+        updates._last = None
+        r = c.post(path, headers=headers)
+        assert r.status_code == status, (r.status_code, r.text)
+        return r.json() if "json" in r.headers["content-type"] else r.text
+
+    def finish():
+        """딴 스레드가 끝난 뒤의 상태. update 폴더에는 기록 말고 아무것도 남지 않아야 한다"""
+        for t in threading.enumerate():
+            if t.name.endswith("(_run)"):  # start_install이 만든 것 모두(하나보다 많으면 ran에 드러난다)
+                t.join(10)
+        assert not updates.installing() and not updates._leftovers(), updates._leftovers()
+        return c.get(path, headers={"host": LOCAL}).json()
+
+    try:
+        assert c.get(path, headers={"host": LOCAL}).json() == {"state": "idle", "done": 0, "total": 0, "error": None}
+        assert press(404) == {"error": ko["system.installed_only"]}  # 설치판(desktop.py)으로 켜지 않았다
+        state.desktop = object()
+        assert c.get("/api/update?refresh=true", headers={"host": LOCAL}).json()["canInstall"] is True
+        # 다른 웹페이지, 크롬 확장, 휴대폰
+        for h in (
+            {"host": LOCAL},
+            {**me, "origin": "https://evil.example"},
+            {**me, "origin": "null"},
+            {**me, "origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop"},
+            {**me, "host": "evil.example"},
+            {**me, "x-forwarded-for": "100.64.0.9"},
+            {**me, "host": TS, "tailscale-user-login": "me@example.com"},
+            {**me, "host": TS, "tailscale-user-login": "me@example.com", "x-forwarded-for": "100.64.0.9", "origin": f"https://{TS}"},
+        ):
+            press(403, h)
+        state.jobs.jobs["busy"] = job = Job("translate", "p", "시험")
+        assert press(409) == {"error": ko["update.busy"]}
+        job.status = "done"
+        for release, why in ((rel(tag="v0.2.0"), "none"), (rel(tag="v0.1.9"), "none"), (rel(digest=None), "none"), ([], "check_failed")):
+            answer[0] = release
+            assert press(409) == {"error": ko["update." + why]}, release
+        answer[0] = rel()
+        assert not ran and not updates.installing()
+
+        # 받은 것이 틀리면 실행 0번
+        for body[0], why in (
+            (exe_bytes[:-1], "mismatch"),
+            (exe_bytes + b"x", "mismatch"),
+            (b"MZ" + b"y" * 600_000, "mismatch"),
+            (b"", "mismatch"),
+            (TimeoutError(), "download"),
+            (ValueError("redirect refused"), "download"),
+        ):
+            assert press()["state"] in ("downloading", "error")
+            assert (got := finish())["state"] == "error" and got["error"] == ko["update." + why], (why, got)
+        body[0], free[0] = exe_bytes, len(exe_bytes) + updates.ROOM - 1
+        press()
+        assert finish()["error"] == ko["update.space"]
+        free[0] += 1
+        on_open[0] = lambda: setattr(job, "status", "running")  # 받는 사이에 작업이 시작됨
+        press()
+        assert finish()["error"] == ko["update.busy"] and not ran
+        on_open[0], job.status = lambda: None, "done"
+
+        # 정말 동시에 불러도 한 번(경로가 먼저 보는 것을 거치지 않고, '하는 중인가'와 시작 사이를 벌려서). 받는 중에는 진행을 보인다
+        hold.clear()
+        gate, installing = threading.Barrier(5), updates.installing
+
+        def together(_):
+            gate.wait(10)
+            return updates.start_install(updates._parse(rel()), state.jobs.busy)
+
+        updates.installing = lambda: (installing(), time.sleep(0.05))[0]
+        try:
+            with ThreadPoolExecutor(5) as pool:
+                first = list(pool.map(together, range(5)))
+        finally:
+            updates.installing = installing
+        assert all(x == {"state": "downloading", "done": 0, "total": len(exe_bytes), "error": None} for x in first), first
+        job.status = "running"
+        assert press()["state"] == "downloading"  # 하는 중이면 작업 중이어도 지금 상태를 준다
+        job.status = "done"
+        hold.set()
+        got = finish()
+        assert got == {"state": "error", "done": len(exe_bytes), "total": len(exe_bytes), "error": ko["update.failed"]}, got  # 설치 파일이 앱을 끄지 않고 끝남
+        folder = config.DATA_DIR / "update"
+        args = [str(folder / "PaperLens-0.3.0.exe"), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1", f"/LOG={folder / 'setup.log'}"]
+        assert ran == [(args, {"cwd": folder}, True)], ran
+        config.save_settings({"uiLanguage": "en"})
+        assert c.get(path, headers={"host": LOCAL}).json()["error"] == MESSAGES["en"]["update.failed"]
+        config.save_settings({"uiLanguage": "ko"})
+        code[0] = PermissionError("blocked")
+        press()
+        assert finish()["error"] == ko["update.launch"] and len(ran) == 2
+
+        # 켤 때 정리: 우리 이름의 파일만 지운다. 더 새 판의 설치 파일이 남아 있을 때만 '지난번 실패'
+        keep = [folder / n for n in ("setup.log", "PaperLens-note.txt", "other.exe")]
+        for f in keep:
+            f.write_text("x")
+        for names, failed in ((["PaperLens-0.2.0.exe"], False), (["PaperLens-0.3.0.exe.part"], False), (["PaperLens-0.10.0.exe", "PaperLens-0.1.0.exe"], True), ([], False)):
+            updates._install.update(state="idle", done=0, total=0, error=None)
+            for n in names:
+                (folder / n).write_text("x")
+            updates.clean_up()
+            got = c.get(path, headers={"host": LOCAL}).json()
+            assert (got["state"], got["error"]) == (("error", ko["update.unfinished"]) if failed else ("idle", None)), (names, got)
+            end = time.time() + 10
+            while updates._leftovers() and time.time() < end:
+                time.sleep(0.01)
+            assert not updates._leftovers() and all(f.exists() for f in keep)
+
+        # 켤 때의 정리가 끝나기 전에 눌러도, 받기는 그 뒤에 시작한다(새로 받은 파일을 정리가 지우지 않게)
+        sweeping, swept, opened, sweep = threading.Event(), threading.Event(), threading.Event(), updates._sweep
+        updates._sweep = lambda: (sweeping.set(), swept.wait(10), sweep())
+        on_open[0] = opened.set
+        try:
+            (folder / "PaperLens-0.2.0.exe").write_text("x")
+            updates.clean_up()
+            assert sweeping.wait(10)
+            press()
+            assert not opened.wait(0.5), "정리하는 중에 받기 시작함"
+            swept.set()
+            assert finish()["error"] == ko["update.launch"] and len(ran) == 3 and ran[-1][2]
+        finally:
+            swept.set()
+            updates._sweep = sweep
+    finally:
+        hold.set()
+        updates.fetch_latest, updates.open_download, updates.subprocess, updates.shutil, updates.__version__, route.__version__ = real
+        updates._last, state.desktop = None, None
+        updates._install.update(state="idle", done=0, total=0, error=None)
+        state.jobs.jobs.pop("busy", None)
+        server.main._remote.update(host="", users=set())
+
+
 installed_edition()
 own_window()
 update_rules()
+update_install()
 picture_eqnum_without_math()
 textbook_fixes()
 feedback_board()

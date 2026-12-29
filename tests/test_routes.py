@@ -729,7 +729,7 @@ def update_check():
     real, updates.fetch_latest, updates._last = updates.fetch_latest, lambda context=None: asked.append(1) or release, None
     try:
         assert call("PUT", "/api/settings", {"updateCheck": 0})["settings"]["updateCheck"] is False
-        off = {"enabled": False, "current": __version__, "latest": None, "newer": False, "url": None, "notes": None, "kind": "page"}
+        off = {"enabled": False, "current": __version__, "latest": None, "newer": False, "url": None, "notes": None, "kind": "page", "canInstall": False}
         assert call("GET", "/api/update") == off and not asked
         page = release["html_url"]
         found = {**off, "latest": "99.0.0", "newer": True, "url": page, "notes": page}
@@ -737,8 +737,18 @@ def update_check():
         assert call("PUT", "/api/settings", {"updateCheck": True})["settings"]["updateCheck"] is True
         assert call("GET", "/api/update") == {**found, "enabled": True} and asked == [1]
         call("GET", "/api/update?refresh=xx", status=422)
+        # 설치: 설치판이 아니면 404, 휴대폰에서는 403, 설치할 것이 없으면 409. 하는 중이면 새로 시작하지 않고 상태만
+        idle, path = {"state": "idle", "done": 0, "total": 0, "error": None}, "/api/update/install"
+        assert call("GET", path) == idle
+        assert call("POST", path, status=404) == {"error": i18n.msg("system.installed_only")}
+        server.state.desktop = object()
+        assert call("POST", path, status=403, headers={"host": TS, "tailscale-user-login": ME}) == {"error": i18n.msg("system.this_pc_only")}
+        assert call("POST", path, {"url": "https://evil.example/x.exe"}, status=409) == {"error": i18n.msg("update.none")}
+        updates._install["state"] = "downloading"
+        assert call("POST", path) == call("GET", path) == {**idle, "state": "downloading"}
     finally:
         updates.fetch_latest, updates._last = real, None
+        updates._install["state"], server.state.desktop = "idle", None
 
 
 # ---- 돌리기 ----

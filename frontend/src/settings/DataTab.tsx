@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmtBytes, get, send } from '../shared/api'
 import { t } from '../i18n'
-import { safeLink } from '../library/update'
+import { canInstallHere, isBusy, safeLink } from '../library/update'
+import { InstallControl, useInstall } from '../library/UpdateInstall'
 import { IS_WEB } from '../release'
 import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import type { UpdateInfo } from '../shared/types'
@@ -179,11 +180,15 @@ export function DataTab({ c }: { c: Ctx }) {
 function UpdateSection({ c }: { c: Ctx }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<Res | null>(null)
+  const [found, setFound] = useState<UpdateInfo | null>(null)
+  const here = canInstallHere(found, location.hostname)
+  const install = useInstall(here)
   const check = async () => {
     setBusy(true)
     setRes(null)
     const info = await get<UpdateInfo>('/api/update?refresh=true').catch(() => null)
     setBusy(false)
+    setFound(info)
     if (!info?.latest) return setRes({ kind: 'err', text: t('set.up.fail') })
     if (!info.newer) return setRes({ kind: 'ok', text: t('set.up.latest') })
     const url = safeLink(info.url)
@@ -192,7 +197,9 @@ function UpdateSection({ c }: { c: Ctx }) {
       text: (
         <>
           {t('set.up.found')(info.latest)}{' '}
-          {url ? (
+          {canInstallHere(info, location.hostname) ? (
+            t('lib.up.closes')
+          ) : url ? (
             <a href={url} target="_blank" rel="noopener noreferrer">
               {info.kind === 'setup' ? t('lib.up.getSetup') : t('lib.up.getPage')}
             </a>
@@ -222,11 +229,20 @@ function UpdateSection({ c }: { c: Ctx }) {
           cls="inline"
           label={t('set.up.now')}
           ctl={
-            <button type="button" className="btn small" disabled={busy} onClick={check}>
+            <button type="button" className="btn small" disabled={busy || isBusy(install.status)} onClick={check}>
               {busy ? spin(t('set.up.checking')) : t('set.up.check')}
             </button>
           }
-          after={<Result r={res} />}
+          after={
+            <>
+              <Result r={res} />
+              {here && safeLink(found!.url) ? (
+                <div className="demo-strip-acts">
+                  <InstallControl install={install} url={safeLink(found!.url)!} />
+                </div>
+              ) : null}
+            </>
+          }
         />
       </div>
     </section>

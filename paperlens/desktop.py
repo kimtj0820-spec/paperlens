@@ -209,7 +209,10 @@ def run(browser: bool) -> int:
     try:
         import uvicorn
 
+        from . import updates
         from .server import app, state
+
+        updates.clean_up()
 
         # log_config=None: uvicorn의 기본 설정은 stdout이 화면(tty)이라고 본다. 기록은 위의 로그 파일로 간다
         desktop.server = uvicorn.Server(uvicorn.Config(app, host=config.HOST, port=config.PORT, log_level="warning", access_log=False, log_config=None, timeout_graceful_shutdown=3))
