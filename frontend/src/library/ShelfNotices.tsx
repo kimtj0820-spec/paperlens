@@ -47,6 +47,9 @@ export function ResumeStrip({ resume, onOpen }: { resume: Paper; onOpen: (id: st
 type StatusProps = {
   busy: string | null
   error: string | null
+  /** 목록을 읽지 못한 까닭과 다시 읽기 */
+  readErr: string | null
+  reread: () => void
   batchRunning: boolean
   batch: Job | null
   stopSummaries: () => void
@@ -59,9 +62,19 @@ type StatusProps = {
   fileReady: File | null
   shareFile: () => void
   exportAs: ExportType
+  /** 있으면 오류·알림 줄에 닫는 단추(여러 논문 대화: 보기를 바꿔 지울 길이 없다) */
+  onCloseError?: () => void
+  onCloseNotice?: () => void
 }
 
-export function ShelfStatus({ busy, error, batchRunning, batch, stopSummaries, autoAsk, autoProcess, setAutoAsk, notice, fileReady, shareFile, exportAs }: StatusProps) {
+const closeBtn = (onClose?: () => void) =>
+  onClose ? (
+    <button type="button" className="icon-btn tiny" aria-label={t('c.close')} title={t('c.close')} onClick={onClose}>
+      <IconClose />
+    </button>
+  ) : null
+
+export function ShelfStatus({ busy, error, readErr, reread, batchRunning, batch, stopSummaries, autoAsk, autoProcess, setAutoAsk, notice, fileReady, shareFile, exportAs, onCloseError, onCloseNotice }: StatusProps) {
   return (
     <>
       {busy ? (
@@ -72,12 +85,21 @@ export function ShelfStatus({ busy, error, batchRunning, batch, stopSummaries, a
       {error ? (
         <div className="shelf-status error-text" role="alert">
           {error}
+          {closeBtn(onCloseError)}
         </div>
       ) : null}
-      {batchRunning ? (
+      {readErr ? (
+        <div className="shelf-status error-text" role="alert">
+          {t('lib.readFailed')(readErr)}
+          <button className="btn small" onClick={reread}>
+            {t('set.reread')}
+          </button>
+        </div>
+      ) : null}
+      {batchRunning && batch ? (
         <div className="shelf-status" role="status">
           <span className="spinner" />
-          <span className="batch-title">{batchText(batch!)}</span>
+          <span className="batch-title">{batchText(batch)}</span>
           <button className="btn small" onClick={stopSummaries}>
             {t('lib.stop')}
           </button>
@@ -102,6 +124,7 @@ export function ShelfStatus({ busy, error, batchRunning, batch, stopSummaries, a
               {t('lib.exp.get')(t(EXPORTS[exportAs].name))}
             </button>
           ) : null}
+          {closeBtn(onCloseNotice)}
         </div>
       ) : null}
     </>

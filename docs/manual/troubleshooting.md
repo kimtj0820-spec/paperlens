@@ -46,6 +46,7 @@
 ## 화면
 
 - 화면이 이상하면 Ctrl+F5(강력 새로 고침).
+- 'PaperLens에 연결하지 못했습니다' → PaperLens가 꺼졌으면 다시 켭니다. 휴대폰·태블릿에서 쓰는 중이면 PC가 켜져 있는지와 인터넷 연결도 봅니다.
 - 'PDF를 열지 못했습니다: Setting up fake worker failed … pdf.worker…mjs' → 브라우저에 남은 예전 화면 파일 때문입니다.
   지웁니다: Ctrl+Shift+Delete → 기간 '전체 기간', '캐시된 이미지 및 파일'만 체크 → 삭제.
 

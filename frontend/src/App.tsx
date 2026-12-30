@@ -5,6 +5,7 @@ import { ErrorBoundary } from './shared/ErrorBoundary'
 import { FeedbackDock } from './feedback/FeedbackDock'
 import { getLang, syncLang, syncOutput, t, useLang, useOutLang } from './i18n'
 import { Landing } from './welcome/Landing'
+import { clearKept } from './library/kept'
 import { Library } from './library/Library'
 import { GuideModal, resetTourFlag, type GuideTab } from './welcome/Onboarding'
 import { Reader } from './reader/Reader'
@@ -12,6 +13,7 @@ import { IS_WEB, SAMPLE_PAPER_ID } from './release'
 import { libraryHash, parseRoute, parseSettingsTab, type Route } from './routes'
 import { Settings } from './settings/Settings'
 import { loadFonts } from './shared/theme'
+import { setTitle } from './shared/title'
 import type { FeedbackPrefill, SettingsView } from './shared/types'
 import { pageHref, pageOf } from './welcome/publicPages'
 
@@ -35,17 +37,6 @@ export default function App() {
   const fbPushed = useRef(false) // 앱 안에서 연 피드백 창
   const wiped = useRef(false) // 설정 창에서 모든 데이터를 지웠음
 
-  const reloadSettings = useCallback(() => {
-    get<SettingsView>('/api/settings')
-      .then((v) => {
-        setSettings(v)
-        // 웹 체험판: 서버 설정은 방문자 모두의 것이라 따르지 않는다(화면 언어는 이 브라우저에만)
-        if (IS_WEB) return
-        syncLang(v.settings.uiLanguage)
-        syncOutput(v.settings.outputLanguage)
-      })
-      .catch(() => {})
-  }, [])
   const lang = useLang() // 화면 언어가 바뀌면 전체를 다시 그린다
   const out = useOutLang() // AI 출력 언어가 바뀌면 서재·읽기 화면을 새로 읽는다(번역·요약은 언어별로 따로 있다)
   const onSettings = useCallback((v: SettingsView) => {
@@ -57,8 +48,31 @@ export default function App() {
     if (IS_WEB) void loadFonts().then(() => setFontsReady(true))
   }, [])
 
+  // 설정을 읽을 때까지 3초마다 다시 읽는다(못 읽은 채로 두면 AI가 연결되지 않은 것처럼 보인다). 설정 창이 먼저 읽으면 그것을 쓴다
+  const unread = !settings
   useEffect(() => {
-    reloadSettings()
+    if (settings) {
+      // 웹 체험판: 서버 설정은 방문자 모두의 것이라 따르지 않는다(화면 언어는 이 브라우저에만)
+      if (IS_WEB) return
+      syncLang(settings.settings.uiLanguage)
+      syncOutput(settings.settings.outputLanguage)
+      return
+    }
+    let off = false
+    let timer = 0
+    const read = () =>
+      get<SettingsView>('/api/settings').then(
+        (v) => off || setSettings(v),
+        () => off || (timer = window.setTimeout(read, 3000)),
+      )
+    read()
+    return () => {
+      off = true
+      window.clearTimeout(timer)
+    }
+  }, [unread])
+
+  useEffect(() => {
     const on = () => {
       setGuideOpen(false)
       const t = parseSettingsTab(window.location.hash)
@@ -81,14 +95,14 @@ export default function App() {
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
-  }, [reloadSettings])
+  }, [])
 
   useEffect(() => {
     if (stab !== null || fbOpen) return // 설정·피드백 창이 열려 있으면 그 제목을 둔다
     // 웹 체험판: 앱에서 언어를 바꾸고 첫 화면으로 돌아오면 그 언어의 주소로(/ ↔ /en)
     if (IS_WEB && route.name === 'landing' && lang !== pageOf(window.location.pathname).lang) return window.location.replace(pageHref('home', lang))
-    if (route.name === 'landing') document.title = t('lp.docTitle')
-    else if (route.name === 'library') document.title = 'PaperLens'
+    if (route.name === 'landing') setTitle(t('lp.docTitle'))
+    else if (route.name === 'library') setTitle('PaperLens')
   }, [route, stab, fbOpen, lang])
 
   const go = (hash: string) => {
@@ -171,6 +185,7 @@ export default function App() {
               // 지운 논문을 읽던 중이었으면 서재로. 닫을 때 돌아간 주소가 지운 논문이면 위(hashchange)에서 서재로 바꾼다
               // shortcut: 바로 앞 칸만 바꾼다. 그보다 앞의 논문 칸은 뒤로 가기로 열 수 있다(읽기 화면이 불러오지 못함)
               wiped.current = true
+              clearKept()
               setRoute({ name: 'library' })
               setEpoch((n) => n + 1)
             }}

@@ -9,6 +9,8 @@ import mimetypes
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
 from .. import __version__, config, demo, feedback, i18n
@@ -150,6 +152,7 @@ app.add_exception_handler(demo.DemoLimit, errors.demo_limit_exc)
 async def startup():
     config.ensure_dirs()
     state.storage = Storage()
+    state.storage.sweep_leftovers()
     cc_engine.cleanup_prompts()
     load_remote()
     if _remote["host"]:
@@ -164,7 +167,7 @@ async def startup():
         elif config.DEMO:
             continue  # 체험판: 분석기가 바뀌어도 방문자 논문은 다시 분석하지 않는다(며칠 뒤 지워진다)
         elif p["status"] == "ready" and (p.get("analysisVersion") or 0) < common.ANALYSIS_VERSION:
-            if not p.get("translatedSegments"):
+            if not state.storage.translation_langs(p["id"]):  # translatedSegments는 한국어 번역만 센다
                 analyze_jobs.start_analysis(p["id"])
             else:
                 try:
@@ -203,7 +206,7 @@ for part in (settings, papers, folders, reading, suggestions, chats, export, pdf
 # ---------------------------------------------------------------------------
 
 # 웹 체험판의 공개 페이지: 주소 → 빌드가 찍어 둔 HTML(frontend/src/welcome/publicPages.ts의 목록과 같아야 한다. tests/test_demo.py가 견준다).
-# "/"(index.html)와 여기 없는 주소(404)는 아래 StaticFiles가 맡는다
+# "/"(index.html)와 여기 없는 주소(404)는 아래 _WebScreen이 맡는다
 PAGES = {
     "/features": "features.html",
     "/feedback": "feedback.html",
@@ -214,6 +217,20 @@ PAGES = {
     "/privacy": "privacy.html",
     "/terms": "terms.html",
 }
+
+
+class _WebScreen(StaticFiles):
+    """웹 체험판: 브라우저로 연 없는 화면 주소에는 404 상태로 첫 화면을 보인다. API와 파일(이름에 점이 있음)은 그대로 404"""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as e:
+            url = scope["path"]
+            asked = "text/html" in Headers(scope=scope).get("accept", "")
+            if e.status_code != 404 or not asked or url.startswith("/api/") or "." in url.rsplit("/", 1)[-1]:
+                raise
+            return FileResponse(config.STATIC_DIR / "index.html", status_code=404)
 
 
 async def public_page(request: Request):
@@ -231,7 +248,7 @@ if config.STATIC_DIR.exists():
                 app.add_api_route(path, public_page, methods=["GET", "HEAD"], include_in_schema=False)
                 app.add_api_route(path + "/", public_page, methods=["GET", "HEAD"], include_in_schema=False)
 
-    app.mount("/", StaticFiles(directory=str(config.STATIC_DIR), html=True), name="static")
+    app.mount("/", (_WebScreen if config.DEMO else StaticFiles)(directory=str(config.STATIC_DIR), html=True), name="static")
 else:  # pragma: no cover
 
     @app.get("/")

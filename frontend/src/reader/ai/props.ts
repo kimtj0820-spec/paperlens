@@ -6,7 +6,11 @@ import type { Job, Message, Region, Report, Selection, SettingsView, Structure, 
 /** note: AI를 쓰지 않는 노트(글과 이 논문의 그림·표). multi: 여러 논문 대화(서재 대화의 근거를 눌러 열었을 때만 보인다) */
 export type AiTab = 'summary' | 'chat' | 'note' | 'info' | 'multi'
 
+/** 논문마다 질문 탭에서 쓰던 질문을 기억하는 이름(library/kept.ts) */
+export const askDraft = (pid: string) => `ask-draft-${pid}`
+
 export type Props = {
+  pid: string
   tab: AiTab
   setTab: (t: AiTab) => void
   structure: Structure | null
@@ -24,7 +28,8 @@ export type Props = {
   pending: { sel: Selection | null; region: Region | null; quote?: AnswerQuote | null }
   clearPending: () => void
   clearQuote: () => void
-  onSend: (question: string) => void
+  /** 보냈으면 true(지금 물을 수 없으면 false, 쓰던 질문은 남긴다) */
+  onSend: (question: string) => boolean
   onStop: () => void
   onClearChat: () => void
   /** 원문 위의 질문 표시를 눌렀을 때 보여 줄 질문(대화 번호) */

@@ -296,6 +296,41 @@ def user_reports():
     assert not any(s["kind"] == "meta" for s in res["segments"]), [s["plain"] for s in res["segments"] if s["kind"] == "meta"]
 
 
+def abstract_as_authors():
+    """'Abstract' 머리글 없이 제목 바로 아래 오는 초록(ASME 학술지)을 모델이 저자로 답해도 초록으로 번역한다.
+    초록 뒤에 오는 저자 이름과 소속, 초록이 따로 있는 논문의 저자 기여 안내는 저자 그대로다. 모델 검출은 정해 준다."""
+    def kinds(top, head="1 Introduction", last="text"):
+        d = pymupdf.open()
+        pg = d.new_page()
+        pg.insert_text((230, 80), "A Review of Scaling Methods", fontsize=20)
+        pg.insert_textbox(pymupdf.Rect(230, 100, 540, 220), top, fontsize=10)
+        pg.insert_text((72, 240), "Sergio Rossi", fontsize=11)
+        pg.insert_textbox(pymupdf.Rect(72, 250, 540, 320), affil, fontsize=9)
+        pg.insert_text((72, 350), head, fontsize=11)
+        pg.insert_textbox(pymupdf.Rect(72, 360, 540, 460), SENT * 5, fontsize=10)
+        path = TMP / "noabstract.pdf"
+        d.save(path)
+        det = [[229, 60, 541, 90, "title", 0.9], [229, 99, 541, 221, "authors", 0.9], [71, 228, 200, 245, "heading", 0.6],
+               [71, 249, 541, 321, "authors", 0.7], [71, 338, 200, 355, "heading", 0.9], [71, 359, 541, 461, last, 0.9]]
+        real = lm.detect
+        lm.detect = lambda page: det
+        try:
+            res = pa.analyze_pdf(str(path), engine="own")
+        finally:
+            lm.detect = real
+        return [(s["kind"], s["translatable"], s["plain"][:12]) for s in res["segments"]]
+
+    affil = "Professor, Department of Industrial Engineering, University of Naples, Via Claudio 21, Napoli 80125, Italy. " + \
+        "He received the degree from the same university. He works on scaled models of plates. He teaches the course on noise. " * 2
+    got = kinds(SENT * 5)
+    assert got == [("title", True, "A Review of "), ("abstract", True, "Layout model"), ("authors", False, "Sergio Rossi"),
+                   ("authors", False, "Professor, D"), ("heading", True, "1 Introducti"), ("text", True, "Layout model")], got
+    note = "The first author conceived the study and wrote the draft. The second author ran the experiments. The third author supervised the work. All authors approved the final version."
+    for kw in ({"head": "Abstract"}, {"last": "abstract"}):  # 'Abstract' 머리글이나 초록 상자가 이미 있음
+        got = kinds(note, **kw)
+        assert ("authors", False, "The first au") in got, (kw, got)
+
+
 def layout_reports():
     """'이상해요' 신고: 저장(그때의 엔진·모델·그 쪽 블록), 목록, 잘못된 값, 지우기, 논문을 지우면 함께, 내보내기 도구(data는 읽기만)."""
     import json
@@ -345,6 +380,7 @@ def layout_reports():
 pages()
 layout_reports()
 user_reports()
+abstract_as_authors()
 layout_record()
 page_checks()
 missing_model()

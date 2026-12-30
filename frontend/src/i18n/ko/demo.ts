@@ -68,7 +68,6 @@ export const koDemo = {
   // -- 서재(Library.tsx)의 체험판 글 --
   'dm.pickOne': '체험할 논문 PDF 1편을 아래로 끌어다 놓거나 [PDF 고르기]를 눌러 주세요.',
   'dm.trimmed': (limit: number) => `웹 체험판에서는 내 논문 ${limit}편까지 체험할 수 있어 첫 번째 파일만 올립니다.`,
-  'dm.replacing': '기존 체험 논문 정리 중…',
   'dm.toLanding': 'PaperLens 소개 페이지로 이동',
   'dm.strip.aria': '웹 체험판 안내',
   'dm.strip.tag': '웹 체험판',

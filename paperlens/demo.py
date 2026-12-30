@@ -241,6 +241,11 @@ def owned(storage, vid: str) -> int:
     return storage.q("SELECT COUNT(*) n FROM papers WHERE owner=?", (vid,))[0]["n"]
 
 
+def owns(storage, pid: str) -> bool:
+    """지금 방문자가 올린 논문인가"""
+    return bool(storage.q("SELECT 1 FROM papers WHERE id=? AND owner=?", (pid, VISITOR.get())))
+
+
 def _count(storage, by_ip: bool, who: str, kind: str, since: float) -> int:
     col = "ip" if by_ip else "visitor"
     return storage.q(f"SELECT COUNT(*) n FROM demo_events WHERE {col}=? AND kind=? AND at>=?", (who, kind, since))[0]["n"]
@@ -257,8 +262,9 @@ def over_budget(storage) -> bool:
     return spent(storage, now - DAY) >= config.DEMO_DAY_USD or spent(storage, now - 30 * DAY) >= config.DEMO_MONTH_USD
 
 
-def charge(storage, request: Request, kind: str) -> Optional[int]:
-    """한도를 확인하고 한 번 쓴 것으로 적는다(돌려줄 때 쓰는 기록 번호를 돌려준다). 넘으면 DemoLimit(server가 429로 바꾼다)."""
+def charge(storage, request: Request, kind: str, replacing: bool = False) -> Optional[int]:
+    """한도를 확인하고 한 번 쓴 것으로 적는다(돌려줄 때 쓰는 기록 번호를 돌려준다). 넘으면 DemoLimit(server가 429로 바꾼다).
+    replacing: 곧 지울 논문과 바꾸는 올리기라 그 한 편은 세지 않는다(IP 하루 횟수에는 센다)"""
     if not config.DEMO:
         return None
     # shortcut: 시작할 때만 금액을 보므로 이미 도는 번역은 상한을 조금 넘길 수 있다, Google AI Studio의 지출 한도가 뒤를 받친다
@@ -266,7 +272,7 @@ def charge(storage, request: Request, kind: str) -> Optional[int]:
         raise DemoLimit("budget")
     now, vid, ip = time.time(), VISITOR.get(), ip_key(request)
     lim = config.DEMO_LIMITS[kind]
-    used = owned(storage, vid) if kind == "upload" else _count(storage, False, vid, kind, now - 30 * DAY)
+    used = owned(storage, vid) - replacing if kind == "upload" else _count(storage, False, vid, kind, now - 30 * DAY)
     if used >= lim:
         raise DemoLimit(kind)
     if _count(storage, True, ip, kind, now - DAY) >= lim * config.DEMO_IP_FACTOR:

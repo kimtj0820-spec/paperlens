@@ -1,5 +1,6 @@
 // 고른 글 막대: 형광펜·메모·번역·쉽게 설명·질문하기·복사
 import { trLang, t } from '../../i18n'
+import { copyText } from '../../shared/clipboard'
 import { scHint } from '../../shared/shortcuts'
 import type { MarkColor, Paper, Selection } from '../../shared/types'
 import type { PaintKind } from '../marks/marks'
@@ -47,7 +48,7 @@ export function SelBar({ selTool, hlColor, paper, highlight, memoFromSel, onTran
         className="sub"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          navigator.clipboard?.writeText(selTool.sel.text).then(() => flash(t('rd.copied')), () => {})
+          copyText(selTool.sel.text).then((ok) => flash(t(ok ? 'rd.copied' : 'rd.copyFailed')))
           setSelTool(null)
         }}
       >

@@ -5,13 +5,14 @@ import { get, send } from '../shared/api'
 import { t } from '../i18n'
 import { IconAlert, IconBack, IconCheck, IconChevR, IconClose, IconContrast, IconGauge, IconKeyboard, IconPlug, IconShield, IconSliders } from '../shared/icons'
 import { IS_WEB } from '../release'
+import { coverTitle } from '../shared/title'
 import type { SettingsView } from '../shared/types'
 import { AiTab } from './AiTab'
 import { merge, type Ctx, type Note, type Patch } from './ctx'
 import { DataTab } from './DataTab'
 import { KeysTab } from './KeysTab'
 import { ModelTab } from './ModelTab'
-import { spin } from './parts'
+import { ReadFailed, spin } from './parts'
 import { ScreenTab } from './ScreenTab'
 import { UsageTab } from './UsageTab'
 
@@ -68,6 +69,7 @@ export function Settings({ tab, view, onChange, onTab, onClose, onWiped }: Props
   const info = TABS.find((x) => x.id === cur)
   const [draft, setDraft] = useState(view?.settings || null)
   const [note, setNote] = useState<Note | null>(null)
+  const [readErr, setReadErr] = useState('') // 설정을 읽지 못한 까닭(아직 보일 설정이 없을 때만 보인다)
   const noteTimer = useRef(0)
   const pending = useRef<Patch | null>(null)
   const saving = useRef(false)
@@ -99,6 +101,10 @@ export function Settings({ tab, view, onChange, onTab, onClose, onWiped }: Props
     }
     onChange(v)
     return v
+  }
+  const read = () => {
+    setReadErr('')
+    reload().catch((e) => setReadErr(e.message))
   }
   const notify = (n: Note | null) => {
     window.clearTimeout(noteTimer.current)
@@ -148,9 +154,8 @@ export function Settings({ tab, view, onChange, onTab, onClose, onWiped }: Props
     const opener = document.activeElement as HTMLElement | null
     const root = document.getElementById('root')
     if (root) root.inert = true
-    const title0 = document.title
-    document.title = t('set.docTitle')
-    reload().catch(() => {})
+    coverTitle(t('set.docTitle'))
+    read()
     const outside = (e: KeyboardEvent) => {
       if (dlg.current?.contains(e.target as Node)) return
       e.stopPropagation() // 뒤 화면의 단축키·Esc가 돌지 않게(단축키 바꾸기는 window에서 먼저 가로챈다)
@@ -165,7 +170,7 @@ export function Settings({ tab, view, onChange, onTab, onClose, onWiped }: Props
       document.removeEventListener('keydown', outside, true)
       window.clearTimeout(noteTimer.current)
       if (root) root.inert = false
-      document.title = title0
+      coverTitle('')
       if (opener?.isConnected) opener.focus({ preventScroll: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -281,7 +286,11 @@ export function Settings({ tab, view, onChange, onTab, onClose, onWiped }: Props
           </header>
           <div className="dlg-body" ref={body}>
             <div className="st-body">
-              {!Tab || !info ? null : !ctx ? (
+              {!Tab || !info ? null : !ctx && readErr ? (
+                <section className="st-sec">
+                  <ReadFailed text={t('set.readFailed')(readErr)} onRetry={read} />
+                </section>
+              ) : !ctx ? (
                 <p className="st-lede">{t('c.loading')}</p>
               ) : (
                 <>

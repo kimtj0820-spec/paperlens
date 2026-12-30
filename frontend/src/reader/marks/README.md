@@ -7,7 +7,8 @@
 | `marks.ts` | 고른 글 → 칠할 자리, 다시 그릴 때마다 찾아 칠하기, 질문 표시 자리 |
 | `Notes.tsx` | AI 패널 '노트' 탭(`NoteTab`), 번역 칸의 메모 카드(`MemoCard`) |
 | `note.ts` | 노트 글과 저장(화면 요소를 다루지 않아 node 시험) |
-| `notesavers.ts` | 논문마다 하나뿐인 노트 저장. 읽기 화면보다 오래 산다 |
+| `marksave.ts` | 형광펜·메모·질문 표시의 고침과 지우기 저장: 차례, 다시 보내기, 브라우저 보관(node 시험) |
+| `notesavers.ts` | 논문마다 하나뿐인 노트 저장·표시 저장. 읽기 화면보다 오래 산다 |
 
 서버 쪽은 `server/routes/marks.py`와 `library/storage.py`.
 
@@ -35,7 +36,12 @@
 
 - 번역 글은 `<mark>`로 감싸지 않는다. 겹쳐 보기 상자는 새로 그려지고 번역 칸은 React가 그려, 감싼 요소가
   지워지거나 React와 부딪친다. CSS Custom Highlight로 칠한다.
-- `notesavers.ts`의 `PAGE`·`noteSavers`는 하나만 있어야 한다. 사본을 만들면 저장이 둘로 갈려 글이 덮인다.
+- `notesavers.ts`의 `PAGE`·`noteSavers`·`markSavers`는 하나만 있어야 한다. 사본을 만들면 저장이 둘로 갈려 글이 덮인다.
+- 표시를 고치거나 지울 때는 `Reader.updateMark`·`deleteMark`(→ `marksave.ts`)를 거친다. 직접 `PUT`·`DELETE`하면 실패한 것이 저장된 것처럼 남는다.
+  한 번 못 보낸 고침은 `resend`에서 서버의 것과 견준 뒤에만 보낸다(그냥 보내면 그새 다른 창이 고친 것을 알림 없이 덮는다).
+  원문 위 메모의 열린 쓰는 칸은 그릴 때 글을 건드리지 않는다(커서·한글 조합). 다른 창의 글을 남길 때만 `PdfPane.setMemoText`로 바꾼다.
+  서버에서 읽은 표시 목록은 `load()`로 읽고 `overlay()`를 거쳐 화면에 넣는다(저장 안 된 고침이 옛 값으로 돌아가지 않게).
+  새로 만든 표시도 `overlay()`를 거친다(고치기 전 값을 알아야 다른 창이 고친 것을 가린다).
 - 원문 형광펜 층은 `z-index: 0` + 곱하기 + `pointer-events: none`. 글 고르기를 막지 않기 위해서다.
 - 겹쳐 보기 번역 상자의 `mousedown`은 `preventDefault`를 하므로, 쓰는 중인 메모는 밖에서 `pointerdown`이 오면
   직접 닫는다(`onMemoDown`). 메모 안 단추도 `pointerdown`에서 `preventDefault`(사파리).
@@ -45,4 +51,4 @@
 
 ## 고친 뒤
 
-`tests\test_guard_and_export.py`의 `marks_and_notes`, `frontend/tests/marks.test.ts`·`note.test.ts`.
+`tests\test_guard_and_export.py`의 `marks_and_notes`, `frontend/tests/marks.test.ts`·`marksave.test.ts`·`note.test.ts`.

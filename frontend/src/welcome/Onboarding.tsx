@@ -18,6 +18,7 @@ import {
 } from '../shared/icons'
 import { GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB } from '../release'
 import { t } from '../i18n'
+import { ModalDialog } from '../shared/ModalDialog'
 import { SC_ACTIONS, SC_GROUPS, scGroupLabel, scKey } from '../shared/shortcuts'
 import { SponsorLink, sponsorUrl } from '../shared/SponsorLink'
 import { pref, setPref } from '../shared/theme'
@@ -277,23 +278,11 @@ export function GuideModal({
     if (open) setTab(initialTab)
   }, [open, initialTab])
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [open, onClose])
-
   if (!open) return null
 
   return (
-    <div className="pl-modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="pl-modal guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title" onClick={(e) => e.stopPropagation()}>
+    <ModalDialog className="pl-modal-backdrop" labelledBy="guide-modal-title" onClose={onClose}>
+      <div className="pl-modal guide-modal">
         <div className="pl-modal-head">
           <div className="pl-modal-title-wrap">
             <h2 id="guide-modal-title">
@@ -404,7 +393,7 @@ export function GuideModal({
                     className="btn small"
                     onClick={() => {
                       onClose()
-                      onOpenSettings('shortcuts')
+                      onOpenSettings('keys')
                     }}
                   >
                     {t('gd.sc.edit')}
@@ -445,6 +434,6 @@ export function GuideModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   )
 }

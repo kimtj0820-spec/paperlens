@@ -1,6 +1,7 @@
 // AI 패널 '노트' 탭(논문마다 한 장: 글과 그 논문의 그림·표, AI를 쓰지 않는다)과 번역 칸의 포스트잇 메모 카드
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cropUrl, fmtDate } from '../../shared/api'
+import { copyText } from '../../shared/clipboard'
 import { paperFigures } from '../pdf/figmenu'
 import { t } from '../../i18n'
 import { IconClose, IconDown, IconPlus, IconRegion, IconUp } from '../../shared/icons'
@@ -87,6 +88,7 @@ type NoteProps = {
   onReveal: (r: NoteReveal | null) => void
   /** 논문의 그 자리로 */
   onJump: (fig: NoteFig) => void
+  onCopyFail: () => void
 }
 
 const figUrl = (pid: string, f: NoteFig, dpi: number) => cropUrl(pid, f.page, f.bbox, dpi) + (f.exact ? '' : '&fit=1') // 그린 영역은 넓히지 않는다
@@ -145,13 +147,11 @@ export function NoteTab(p: NoteProps) {
     )
 
   const copyAll = () => {
-    navigator.clipboard?.writeText(`# ${p.title}\n\n${noteAsText(content)}`).then(
-      () => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      },
-      () => {},
-    )
+    copyText(`# ${p.title}\n\n${noteAsText(content)}`).then((ok) => {
+      setCopied(ok)
+      if (ok) setTimeout(() => setCopied(false), 2000)
+      else p.onCopyFail()
+    })
   }
   const move = (k: number, by: -1 | 1) => {
     p.onNote(moveFig(content, k, by))

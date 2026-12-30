@@ -12,9 +12,10 @@
 | `UpdateInstall.tsx` | '업데이트' 버튼과 진행·오류. 새 버전 띠와 설정 창이 같은 상태를 본다. 받는 동안 1초마다 묻고, 새 앱이 답하면 새로 고침 |
 | `sponsor.ts` | 후원 안내 띠를 보일지(논문 5편, 첫 논문 뒤 7일, 아직 답하지 않음, 설치판만), 답함·미룸 기억 |
 | `BulkBar.tsx` | 여러 편 고르기의 아래 막대 |
-| `menu.tsx`, `NameInput.tsx`, `labels.tsx` | 메뉴, 이름 고치는 칸, 이름과 그림 |
+| `menu.tsx`, `labels.tsx` | 메뉴, 이름과 그림(이름 고치는 칸은 `shared/NameInput.tsx`) |
 | `folders.ts` | 폴더·보기·정렬(화면 없는 함수, 여러 논문 대화도 쓴다) |
 | `search.ts` | 검색과 맞은 칸 |
+| `kept.ts` | 서재를 떠나도 이 창에 남는 상태(올리는 중·알림·폴더 제안, 여러 논문 대화의 초안). 새로 고치면 지워진다 |
 | `prefs.ts` | 이 브라우저에 기억하는 것(보던 범위, 정렬, 접은 폴더, 탭) |
 
 ## 폴더의 규칙
@@ -31,7 +32,13 @@
 - 화면에서 먼저 바꾼 것은 더 일찍 시작한 폴링 결과가 덮지 않게 한다(`edits` ref).
 - 손가락 기기에는 오른쪽 클릭이 없다. `longPress`로 같은 메뉴를 열고, 길게 누르기를 끌기가 가로채지 않게
   줄의 `draggable`을 끈다.
+- 논문을 열거나 대화로 갔다 오면 검색어(`lastQuery`), 목록 자리(`lastTop`), 진행·알림·폴더 제안(`useKept`)이 그대로다. 보기·검색·정렬을 바꾸면 맨 위.
+  올리기나 제안을 기다리는 중이 아니고 답할 물음도 없으면 떠날 때(여러 논문 대화로 옮길 때도) 알림을 지운다(`clearSeen`). 그사이 지운 논문·폴더의 물음과 제안은 그릴 때 뺀다.
+- 목록을 읽지 못한 오류(`readErr`)는 다른 오류(`error`: 올리기 실패 등)와 따로 두고, 다음에 읽으면 그것만 지운다.
+- 진행·오류·알림 줄(`ShelfStatus`)은 여러 논문 대화 화면에도 같은 상태로 보인다(PDF를 거기에 놓아도 올라간다). 대화방은 요약 묶음 진행을 질문 칸 위에 따로 보이므로 그 줄만 뺀다.
+- 한 편을 올린 뒤 바로 여는 것은 논문 목록을 보고 있을 때만(`onShelf`). 다른 화면이면 알림만 남긴다. 탭은 이 창의 것(`tabNow`)으로 본다: 저장된 탭(`savedTab`)은 창끼리 함께 쓴다.
 - 여러 편 고르기 막대는 지금 보이는 논문에만 일하고, 보기를 바꾸면 고른 것을 지운다.
+- Shift로 이어 고르기는 앞에 누른 줄이 보이고 고른 것이 있을 때만(`folders.ts`의 `pickRows`). 아니면 누른 줄 하나를 고르고 거기서 새로 시작한다.
 - 여러 편 고르기의 Esc는 글 칸 안에서는 무시한다.
 - 논문 줄 끌기는 자료 종류 `application/x-paperlens-paper`를 쓴다(PDF 파일 놓기와 섞이지 않게).
 - 목록 위의 띠는 한 번에 하나: 후원 안내는 새 버전 확인의 답이 온 뒤에, 새 버전 띠도 AI 연결 경고도 없을 때만 뜬다.
@@ -42,4 +49,4 @@
 
 ## 고친 뒤
 
-`npm test`(`folders.test.ts`, `search.test.ts`, `update.test.ts`, `sponsor.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.
+`npm test`(`folders.test.ts`, `search.test.ts`, `update.test.ts`, `sponsor.test.ts`, `kept.test.ts`), 서버 쪽 `tests\test_guard_and_export.py`의 `folders`.

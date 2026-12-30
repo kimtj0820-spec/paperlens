@@ -1,5 +1,6 @@
 // 칠한 형광펜·밑줄을 누르면 뜨는 막대: 색 바꾸기·메모·복사·삭제
 import { t } from '../../i18n'
+import { copyText } from '../../shared/clipboard'
 import { scHint } from '../../shared/shortcuts'
 import type { Mark, MarkColor } from '../../shared/types'
 import { MARK_COLORS } from '../marks/marks'
@@ -46,7 +47,7 @@ export function MarkBar({ markTool, marks, updateMark, setHlColor, memoForMark, 
         data-sc="mark-copy"
         title={t('c.copy') + scHint('mark-copy')}
         onClick={() => {
-          navigator.clipboard?.writeText(m.quote).then(() => flash(t('rd.copied')), () => {})
+          copyText(m.quote).then((ok) => flash(t(ok ? 'rd.copied' : 'rd.copyFailed')))
           setMarkTool(null)
         }}
       >

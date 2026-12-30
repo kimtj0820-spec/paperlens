@@ -61,6 +61,11 @@
   gap: 8px;
   align-items: center;
 }
+/* 회색(.shelf-status, .side-hint)이 .error-text(base.css)를 덮으므로 오류 줄만 다시 칠한다 */
+.shelf-status.error-text,
+.side-hint.error-text {
+  color: var(--err);
+}
 .shelf-status .btn {
   flex: none;
 }

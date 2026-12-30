@@ -19,6 +19,15 @@ ITEMS = _ITEM + r"(?:\s*[,，、;]\s*" + _ITEM + ")*"  # 표시 안의 근거 �
 MARK_RE = re.compile(r"\[\[\s*(" + ITEMS + r")\s*\]\]")
 
 
+_PARTIAL_RE = re.compile(r"\[\[(?:[^\]\n]{0,200}|\s*s\d+[^\]\n]{0,200}" + _START + r"(?:(?!\]\]|\[\[)[^\n]){0,400})\]?$")  # 끝에 덜 온 표시
+
+
+def cut_answer(got: str, why: str) -> str:
+    """도중에 오류로 끝난 답: 받은 글을 남기고 뒤에 까닭을 붙인다(화면의 cutAnswer와 같은 모양). 받은 글이 없거나 근거 표시뿐이면 까닭만"""
+    got = _PARTIAL_RE.sub("", got).rstrip()
+    return f"{got}\n\n⚠️ {why}" if re.sub(r"\[\[.*?\]\]", "", got).strip() else f"⚠️ {why}"
+
+
 def items(body: str) -> list[tuple[str, str]]:
     """표시 안의 [(문단 번호, 옮긴 글)]. 옮긴 글이 없으면 빈 글"""
     return _ITEM_RE.findall(body)

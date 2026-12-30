@@ -19,6 +19,7 @@ from . import gemini
 
 # AI 연결 설정이 필요한 오류(API 키 없음, Claude Code 설치·로그인·구독 아님): 화면이 설정으로 안내한다
 SETUP = cc.SETUP
+TOO_LONG, REFUSED = cc.TOO_LONG, cc.REFUSED
 
 
 def no_key_message() -> str:

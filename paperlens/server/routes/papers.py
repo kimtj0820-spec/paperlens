@@ -6,7 +6,6 @@ import asyncio
 import re
 import time
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Optional
 
@@ -17,8 +16,8 @@ from ... import app_window, config, demo, i18n
 from ...ai import cc_engine
 from ...analysis import analyze
 from ...library import journal
-from .. import analyze_jobs, crops, state
-from ..common import _https_context, out_lang
+from .. import analyze_jobs, crops, fetch, state
+from ..common import out_lang
 from ..errors import err
 from ..router import new_router
 from ..state import get_paper_or_404
@@ -87,13 +86,18 @@ def _register(data: bytes, filename: str, source_url: str = "", owner: str = "")
 
 
 @router.post("/api/papers")
-async def upload_paper(request: Request, file: UploadFile = File(...), source_url: str = Form(""), open_in_app: str = Form("")):
+async def upload_paper(request: Request, file: UploadFile = File(...), source_url: str = Form(""), open_in_app: str = Form(""), replace: str = Form("")):
     data = await file.read(MAX_PDF_BYTES + 1)
     name = Path(file.filename or "paper.pdf").name
     if config.DEMO:
         _check_pdf_bytes(data)  # 잘못된 파일은 한도에 세지 않는다
-        demo.charge(state.storage, request, "upload")
+        # replace: '논문 교체'로 바꿀 내 논문. 새 파일을 받아들인 뒤에만 지운다. 남의 것이거나 없으면 보통 올리기로 본다(있는지도 알리지 않는다)
+        if not demo.owns(state.storage, replace):
+            replace = ""
+        demo.charge(state.storage, request, "upload", replacing=bool(replace))
     out = _register(data, name, source_url=source_url, owner=demo.VISITOR.get())
+    if config.DEMO and replace and replace != out["paper"]["id"]:  # 같은 파일로 바꾸면 번호가 같다: 지우지 않는다
+        await delete_paper(replace)
     # 크롬 확장이 보낸 open_in_app=1: 크롬·엣지에 설치한 PaperLens 앱 창에서 연다. 앱이 없으면 opened=False라 확장이 탭으로 연다
     # 체험판에서는 서버 컴퓨터에 창을 띄우게 되므로 열지 않는다
     out["opened"] = open_in_app == "1" and not config.DEMO and app_window.open_url(f"http://{config.HOST}:{config.PORT}/#/paper/{out['paper']['id']}", browser_fallback=False)
@@ -104,32 +108,26 @@ def _normalize_url(url: str) -> str:
     url = url.strip()
     m = re.match(r"^https?://(www\.)?arxiv\.org/(abs|pdf)/([^?#]+?)(\.pdf)?/?$", url)
     if m:
-        return f"https://arxiv.org/pdf/{m.group(3)}"
-    return url
+        url = f"https://arxiv.org/pdf/{m.group(3)}"
+    return fetch.ascii_url(url)
 
 
 @router.post("/api/papers/import-url")
 async def import_url(body: dict):
-    url = _normalize_url(str(body.get("url") or ""))
-    pu = urllib.parse.urlparse(url)
-    if pu.scheme not in ("http", "https") or not pu.netloc:
-        err(400, i18n.msg("import.need_url"))
-    host = (pu.hostname or "").lower()
-    if host in ("localhost",) or host.startswith("127.") or host.startswith("0.") or host == "::1":
-        err(400, i18n.msg("import.blocked_url"))
-
-    def fetch():
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (PaperLens local paper reader)"})
-        with urllib.request.urlopen(req, timeout=60, context=_https_context()) as r:
-            data = r.read(MAX_PDF_BYTES + 1)
-            final = r.geturl()
-        return data, final
-
     try:
-        data, final = await asyncio.to_thread(fetch)
+        url = _normalize_url(str(body.get("url") or ""))
+        pu = urllib.parse.urlsplit(url)
+    except ValueError:  # 도메인이나 포트가 잘못됨
+        pu = None
+    if not pu or pu.scheme not in ("http", "https") or not pu.hostname:
+        err(400, i18n.msg("import.need_url"))
+    try:
+        data, final = await asyncio.to_thread(fetch.get, url, MAX_PDF_BYTES)
+    except fetch.Blocked:
+        err(400, i18n.msg("import.blocked_url"))
     except Exception as e:
         err(400, i18n.msg("import.download_failed", error=e))
-    name = Path(urllib.parse.urlparse(final).path).name or "paper"
+    name = Path(urllib.parse.unquote(urllib.parse.urlsplit(final).path)).name or "paper"
     if not name.lower().endswith(".pdf"):
         name += ".pdf"
     return _register(data, name, source_url=url)
@@ -137,8 +135,10 @@ async def import_url(body: dict):
 
 @router.get("/api/papers/{pid}")
 async def get_paper(pid: str, lang: Optional[str] = None):
-    p = with_lang(get_paper_or_404(pid), out_lang(lang))
-    return {"paper": p, "jobs": [j.to_dict() for j in state.jobs.for_paper(pid)]}
+    lg = out_lang(lang)
+    p = with_lang(get_paper_or_404(pid), lg)
+    # 다른 출력 언어의 번역·요약은 뺀다: 읽기 화면은 도는 것이 있으면 시작 단추를 감춘다. 서재 목록에는 모두 보인다
+    return {"paper": p, "jobs": [j.to_dict() for j in state.jobs.for_paper(pid) if j.lang in ("", lg)]}
 
 
 @router.post("/api/papers/{pid}/opened")
@@ -167,8 +167,7 @@ async def save_position(pid: str, body: dict):
 @router.delete("/api/papers/{pid}")
 async def delete_paper(pid: str):
     get_paper_or_404(pid)
-    state.jobs.cancel_paper(pid)
-    await asyncio.sleep(0.05)
+    await state.jobs.stop(pid)
     crops._docs.drop(pid)
     # 이 논문이 든 여러 논문 대화는 남긴다(논문은 '지운 논문'으로 보인다). 논문 내용이 든 그 대화의 프롬프트 파일만 지운다
     for cid in state.storage.chats_with_paper(pid):
@@ -181,6 +180,8 @@ async def delete_paper(pid: str):
 @router.post("/api/papers/{pid}/reanalyze")
 async def reanalyze(pid: str, force: bool = False, latest: bool = False):
     get_paper_or_404(pid)
+    if state.ai_busy(pid):  # 도는 번역이 옛 문단 번호로 저장해 엉뚱한 문단에 붙지 않게
+        err(409, i18n.msg("analyze.ai_busy"))
     # 모델 파일이 없으면 analyze_for가 예전 모델로 분석해 버리므로 옮기기 전에 막는다
     # shortcut: 파일이 있는데 깨진 경우(sha256 다름)는 여기서 못 막아 예전 모델 결과가 나올 수 있음, 그런 일이 보이면 analyze_for에 latest를 넘겨 막기
     if latest and analyze.layout_status().get("ready") is False:

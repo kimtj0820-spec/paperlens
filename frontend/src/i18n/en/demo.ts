@@ -68,7 +68,6 @@ export const enDemo: typeof koDemo = {
   // -- Library demo text --
   'dm.pickOne': 'Drag one PDF to try below, or click [Choose PDF].',
   'dm.trimmed': (limit) => `The web demo lets you try up to ${papers(limit)} of your own, so only the first file${s(limit)} will be uploaded.`,
-  'dm.replacing': 'Removing your current demo paper…',
   'dm.toLanding': 'Go to the PaperLens intro page',
   'dm.strip.aria': 'Web demo notice',
   'dm.strip.tag': 'Web demo',

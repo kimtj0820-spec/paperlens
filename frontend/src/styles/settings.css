@@ -951,6 +951,9 @@
 }
 
 /* 사용량 표(작업마다 묶고 맨 아래 합계) */
+.st-usage-wrap {
+  overflow-x: auto; /* 좁은 화면에서 열이 많으면 표만 옆으로 민다 */
+}
 .st-usage {
   width: 100%;
   border-collapse: collapse;
@@ -1136,6 +1139,19 @@
   }
   .st-danger {
     padding: 2px 14px;
+  }
+}
+@media (max-width: 420px) {
+  .st-usage {
+    font-size: 11.5px;
+  }
+  .st-usage th {
+    font-size: 11px;
+  }
+  .st-usage th,
+  .st-usage td {
+    padding-left: 3px;
+    padding-right: 3px;
   }
 }
 @media (pointer: coarse) {

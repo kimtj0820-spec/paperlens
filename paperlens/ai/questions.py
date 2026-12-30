@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -36,11 +37,12 @@ def selection_context(structure: dict, seg_ids: list[str], radius: int = 1, tex:
     return "\n\n".join(parts), ctx_ids, heading
 
 
-_OCR_LINE_RE = re.compile(r"^\s*(\d+)\s*[\t:.)]\s*(.+?)\s*$")
+_OCR_LINE_RE = re.compile(r"^\s*(\d+)\s*[\t:.)]\s*(.*?)\s*$")
 
 
-def _parse_ocr_lines(text: str, n: int) -> list[str]:
-    out = [""] * n
+def _parse_ocr_lines(text: str, n: int) -> list[Optional[str]]:
+    """그림마다 LaTeX. 못 읽는다고 답한 것('?', 너무 긺)은 "", 답에 없거나 번호 뒤가 빈 그림은 None"""
+    out: list[Optional[str]] = [None] * n
     for line in (text or "").splitlines():
         m = _OCR_LINE_RE.match(line)
         if not m:
@@ -49,13 +51,13 @@ def _parse_ocr_lines(text: str, n: int) -> list[str]:
         tex = m.group(2).strip().strip("`").strip()
         if tex.startswith("$") and tex.endswith("$"):
             tex = tex.strip("$").strip()
-        if 0 <= k < n and tex and tex != "?" and len(tex) <= 400:
-            out[k] = tex
+        if tex and 0 <= k < n:
+            out[k] = tex if tex != "?" and len(tex) <= 400 else ""
     return out
 
 
-async def recognize_math_latex(images_png: list[bytes], hints: list[str], settings: dict, pid: str = "") -> tuple[list[str], Optional[dict], str]:
-    """원문에서 잘라 낸 수식 그림들을 LaTeX로 읽는다. (그림마다 LaTeX(못 읽으면 ''), 사용량, 모델)"""
+async def recognize_math_latex(images_png: list[bytes], hints: list[str], settings: dict, pid: str = "") -> tuple[list[Optional[str]], Optional[dict], str]:
+    """원문에서 잘라 낸 수식 그림들을 LaTeX로 읽는다. (_parse_ocr_lines의 목록, 사용량, 모델)"""
     n = len(images_png)
     if not n:
         return [], None, ""
@@ -65,7 +67,7 @@ async def recognize_math_latex(images_png: list[bytes], hints: list[str], settin
         "PDF에서 뽑은 글자(참고용, □는 글자 정보가 없는 기호):\n" + "\n".join(f"{i + 1}. {h}" for i, h in enumerate(hints))
     )
     if client.engine_of(settings) != "api":
-        exe = client.ensure_ready(settings)
+        exe = await asyncio.to_thread(client.ensure_ready, settings)
         model, _effort = client._cc_model(settings, "qa")
         try:
             text, usage, used = await client._llm().run(exe, model, "low", prompts.MATH_OCR_SYSTEM, user, b64s, timeout=240, tag=pid)
@@ -93,6 +95,13 @@ def cache_key(*parts: Any) -> str:
 def _lang_key(lang: str) -> tuple:
     """캐시 열쇠에 더할 언어: 한국어는 아무것도 더하지 않는다(예전 캐시를 그대로 쓰게)"""
     return () if lang == "ko" else ("lang", lang)
+
+
+def _reusable(action: str, req: dict) -> bool:
+    """저장해 둔 답을 쓰고 새 답을 저장해도 되나: '쉽게 설명'(고른 글, 질문 없는 영역)만. 질문의 답은 앞 대화와 인용한 답에 따라 달라진다"""
+    asked = action == "region" and (req.get("question") or "").strip()
+    follows = _history_ids(req) or (req.get("answerQuote") or {}).get("text")
+    return action in ("explain", "region") and not (asked or follows or req.get("noCache"))
 
 
 def answer_quote_block(req: dict, lang: str = "ko") -> str:
@@ -164,7 +173,7 @@ async def stream_ask(
     model = settings["models"]["qa"]
 
     ck = None
-    if action in ("explain", "region") and not req.get("noCache"):
+    if _reusable(action, req):
         region = req.get("region") or {}
         ck = cache_key(
             "qa", action, model, settings["effort"].get("qa"), prompts.PROMPT_VERSION, pid,
@@ -216,6 +225,7 @@ async def stream_ask(
 
     params = client._params(settings, "qa", max_tokens=12000, system=prompts.get("QA_SYSTEM", lang), messages=messages)
     builder = api_stream.AnswerBuilder(docsegs)
+    yield {"type": "_builder", "builder": builder}  # 도중에 끊겨도 ask.py가 받은 글과 근거를 남길 수 있게
     final = None
     async for ev in api_stream.stream_message(params, builder, settings):
         if ev["type"] == "_final":
@@ -226,7 +236,7 @@ async def stream_ask(
     if usage:
         storage.log_usage(pid, "qa", model, usage, usage["costUsd"])
     md = builder.markdown()
-    if final and final.get("stop") == "max_tokens":
+    if texts.strip_cite_markers(md).strip() and final and final.get("stop") == "max_tokens":  # 글이 하나도 없으면 빈 답(ask.py가 오류로 알린다)
         md += "\n\n> " + _msg("ask.truncated")
     if ck and md.strip():
         storage.cache_put(ck, pid, {"markdown": md, "citations": builder.citations})
@@ -329,7 +339,7 @@ def _cc_history_text(storage, pid: str, max_pairs: int = 4, only: Optional[set] 
 async def _cc_stream_ask(storage, paper: dict, structure: dict, settings: dict, req: dict, image_png: Optional[bytes]) -> AsyncIterator[dict]:
     action = req.get("action") or "ask"
     pid = paper["id"]
-    exe = client.ensure_ready(settings)
+    exe = await asyncio.to_thread(client.ensure_ready, settings)
     seg_ids = list((req.get("selection") or {}).get("segIds") or [])
     ctx_text, ctx_ids, heading = selection_context(structure, seg_ids, tex=texts.tex_by_segment(req))
     image_b64 = base64.b64encode(image_png).decode("ascii") if image_png else None
@@ -338,7 +348,7 @@ async def _cc_stream_ask(storage, paper: dict, structure: dict, settings: dict, 
     model, effort = client._cc_model(settings, "qa")
 
     ck = None
-    if action in ("explain", "region") and not req.get("noCache"):
+    if _reusable(action, req):
         region = req.get("region") or {}
         ck = cache_key(
             "cc-qa", action, model, effort, prompts.PROMPT_VERSION, pid,
@@ -382,7 +392,7 @@ async def _cc_stream_selection_translate(storage, paper: dict, structure: dict, 
     sel = (req.get("selection") or {}).get("text", "").strip()
     if not sel:
         raise client.AIError(_msg("ask.select_to_translate"))
-    exe = client.ensure_ready(settings)
+    exe = await asyncio.to_thread(client.ensure_ready, settings)
     seg_ids = list((req.get("selection") or {}).get("segIds") or [])
     ctx_text, ctx_ids, heading = selection_context(structure, seg_ids, tex=texts.tex_by_segment(req))
     model, effort = client._cc_model(settings, "translate")

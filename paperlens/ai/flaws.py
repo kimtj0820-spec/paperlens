@@ -29,12 +29,25 @@ def left_english(seg: dict, ko: str) -> bool:
 
 
 # 번역 대신 들어간 AI 메모·정정('(번역 생략)', 'Hmm, let me restate …', '아래가 올바른 s190 번역입니다', '(이 줄은 무시하십시오 …)'):
-# 원문에 없는 문단 번호('s123')나 묶음 번역을 두고 하는 말
+# 원문에 없는 문단 번호('s123'), 문장 첫머리의 혼잣말, 맨 앞의 '다음은 … 번역입니다'(번역문은 '~다'로 끝나므로 '입니다'는 번역을 두고 하는 말이다)
 _MEMO_RE = re.compile(
-    r"\bs\d{1,4}\b|\b(?:wait|hmm|let me|i need to)\b|번역(?:은|을|이)?\s*(?:생략|누락)|(?:위|아래|다음)(?:의)?\s*번역"
-    r"|이하 수정|정정합니다|검토 필요|무시하십시오|이어서 번역|별도로 번역|번역되어야",
+    r"\bs\d{1,4}\b|(?:^|(?<=[.!?…:(\[])|(?<=[.!?…:] ))(?:wait\s*[,.!…—–]|(?:hmm|let me|i need to)\b)"
+    r"|^\W*(?:다음|아래|위|이상|이하|여기)[은는이가의 ][^.:]{0,40}번역(?:문|본)?(?:\s*결과)?입니다",
     re.I,
 )
+# (메모에 나오는 말, 원문에 이런 말이 있으면 바른 번역일 수 있음): 기계 번역·단백질 번역 논문의 '다음 번역 단계'
+_MEMO_WORDS = (
+    (
+        re.compile(r"번역(?:은|을|이)?\s*(?:생략|누락)|(?:위|아래|다음)(?:의)?\s*번역|이어서 번역|별도로 번역|번역되어야"),
+        re.compile(r"translat|\bN?MT\b|übersetz|tradu|번역|翻", re.I),
+    ),
+    (re.compile(r"이하 수정|정정합니다|검토 필요|무시하십시오"), re.compile(r"correct|errat|revis|modif|review|ignor|disregard|neglect", re.I)),
+)
+
+
+def _memo(src: str, ko: str) -> bool:
+    """번역 대신(또는 번역에 붙여) AI가 적은 머리말·메모가 있는가"""
+    return any(m.group(0).lower() not in src.lower() for m in _MEMO_RE.finditer(ko)) or any(p.search(ko) and not ok.search(src) for p, ok in _MEMO_WORDS)
 
 
 def rejected(seg: dict, ko: str, lang: str = "ko") -> bool:
@@ -45,8 +58,7 @@ def rejected(seg: dict, ko: str, lang: str = "ko") -> bool:
     ko_plain = " ".join(re.sub(r"<[^>]+>", "", ko or "").split())
     if not ko_plain:
         return False
-    m = _MEMO_RE.search(ko_plain)
-    if m and m.group(0).lower() not in src.lower():
+    if _memo(src, ko_plain):
         return True
     # (괄호 하나로 통째 감싼 번역: '(3) 품질 … (예: …)'처럼 앞 괄호가 중간에 닫히는 목록 항목은 아니다)
     wrapped = lambda t: bool(re.fullmatch(r"\((?:[^()]|\([^()]*\))*\)|\[(?:[^\[\]]|\[[^\[\]]*\])*\]", t))  # noqa: E731

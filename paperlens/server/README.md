@@ -9,10 +9,11 @@
 | `main.py` | FastAPI 앱. 접속 허용 규칙, 압축, 오류 처리, 시작할 때 할 일, 주소 붙이기, 화면 파일 |
 | `state.py` | 함께 쓰는 값(`storage`, `jobs`, 잠금)과 서재에서 자료를 찾는 도우미 |
 | `common.py` | 출력 언어, 번호 목록 다듬기, 답 스트림 조각, 맥의 https 인증서 |
+| `fetch.py` | 주소로 가져오기(`import-url`)의 내려받기: 주소를 보낼 수 있는 꼴로 바꾸고, 이 PC·내부망으로는 잇지 않는다 |
 | `errors.py` | 화면에 보낼 오류(`err`)와 오류를 응답으로 바꾸는 함수 |
 | `router.py` | `new_router()`: 받은 JSON의 깨진 글자를 버리는 라우터 |
 | `analyze_jobs.py` | 새 분석, 다시 분석, 번역 옮기기 |
-| `crops.py` | 원문 PDF에서 그림·표·영역·수식 조각 만들기 |
+| `crops.py` | 원문 PDF에서 그림·표·영역·수식 조각 만들기. 체험판은 논문마다 디스크에 두는 양에 상한이 있다(`_save_if_room`) |
 | `routes/` | 주제마다 파일 하나: `papers`, `folders`, `reading`, `pdf`, `translations`, `summaries`, `ask`, `chats`, `marks`, `suggestions`, `export`, `settings`, `jobs`, `feedback`, `update` |
 
 시작할 때 하는 일: 중단된 분석을 다시 시작하고, 분석 판(`ANALYSIS_VERSION`)이 낮은 논문을 다시 분석한다.
@@ -29,6 +30,9 @@
 - CSP: `script-src 'self'`(인라인 스크립트 불가), `font-src 'self' data:` 등.
 - 아이폰·아이패드: `settings.json`의 `remote`(`host`는 `….ts.net`, `users`는 Tailscale 로그인 이름)가 둘 다 있을 때만,
   `tailscale serve`가 붙이는 `Tailscale-User-Login`이 목록에 있는 요청을 받는다. 설정 API로는 바꿀 수 없다(`load_remote`).
+- 사용자가 준 주소에서 받는 것은 `fetch.get`으로만 한다: 이름을 풀어 나온 주소가 모두 공개 주소일 때만 **그 주소로** 잇고(다시 풀지 않음), 넘겨질 때마다 다시 본다. http·https만.
+  `198.18.0.0/15`는 받는다(일부 VPN이 모든 이름을 이 대역의 가짜 주소로 푼다). 그 대역을 내부망에 진짜로 쓰는 곳에서는 그리로도 이어지고,
+  이런 VPN에서는 이름이 정말 어디인지 알 수 없다(VPN이 잇는 내부망이면 못 막는다). 프록시를 쓰면 이름을 이 PC에서 풀 수 있을 때만 미리 보고, 퍼센트로 적은 호스트와 네 숫자로 적지 않은 IP는 받지 않는다.
 - 다른 기기에서 열 수 있게 하려면 **반드시 따로 접근 제한**이 있어야 한다. 공개 터널이나 포트 열기는 쓰지 않는다.
 - 설치판의 `POST /api/system/quit`(끄기)·`claude-setup`(고정된 명령만 새 콘솔로)은 이 PC에서 온 요청만 받는다(`_this_pc_only`: 원격 주소와 `X-Forwarded-For`가 붙은 요청은 403).
   끄기는 `desktop.py`로 켰을 때만 되고(`state.desktop`, 아니면 404) 작업 중이면 409. `demo.ALLOW`에 넣지 않는다.
@@ -117,9 +121,19 @@
 - 먼저 붙인 주소가 먼저 맞는다. `main.py`의 붙이는 차례를 바꾸지 않는다(`/api/folders/order`는 `/{fid}`보다 앞).
 - `state.storage`처럼 늘 모듈을 거쳐 읽는다. 시작할 때 채워지고 시험이 바꿔 끼우기 때문이다.
 - AI는 `client.ensure_ready(…)`처럼 모듈을 거쳐 부른다. 이름을 복사해 오면 시험의 가짜가 안 먹는다.
+- 문단 번호에 붙는 글(번역·요약·질문의 답)과 문단 번호를 바꾸는 분석은 함께 돌리지 않는다. AI 작업을 시작하는 길은 `state.structure_for_ai_or_409`로
+  분석 결과를 받고 **작업을 시작할 때까지 `await`를 두지 않는다**(횟수 세기 `demo.charge`도 그 뒤에). 작업(`jobs`)이 아닌 스트림은 `state.AnswerStream`으로 돌려준다.
+  스트림을 만드는 함수는 연결이 끊기면 `yield` 자리에서 `GeneratorExit`를, `await` 자리에서 `CancelledError`를 받는다. 둘 다 잡아 받은 글을 저장하고 다시 올린다(그 뒤 `yield`·`await` 금지).
+  분석은 저장하기 직전에 `state.ai_busy`가 풀리기를 기다리고, 그 뒤로 번호 옮기기까지 `await`가 없다. 켤 때의 자동 갱신(`layout`)은 막지 않고, 그때 AI가 돌면 번호를 안 바꾼다.
+- 분석이 어디에서 멈추거나 틀려도 `analyze_jobs._give_up`을 거친다: 전의 분석 결과가 있으면 `ready`, 처음 분석이면 `error`. 앱을 끄는 중이면 `analyzing`으로 남겨 다음에 켤 때 이어 한다.
+  취소되어도 분석 스레드가 PDF를 놓을 때까지 잠금을 쥔다(`_in_thread`). 새 분석 결과와 번호 옮기기는 `_save`로 함께 저장한다(하나가 안 되면 둘 다 그대로).
+- 번역·요약 작업은 출력 언어(`Job.lang`)마다 따로다. 새 언어로 시작하면 옛 언어의 것은 그만둔다(`state.cancel_other_langs`, 한 것은 남음). 논문 한 편의 `jobs`와 번역·요약의 `job`에는
+  지금 출력 언어의 것만 넣는다: 화면은 도는 것이 있으면 시작 단추를 감춘다. 서재 목록(`GET /api/papers`)의 `jobs`에는 모두 넣는다(앱을 다시 켤 때 이것을 본다).
+- 작업을 그만두게 하고 자료를 지울 때는 `await state.jobs.stop(pid, kind)`로 끝나기를 기다린다(지운 뒤에 다시 저장하지 않게).
 - 논문 번호는 `get_paper_or_404`, 폴더 번호는 `_get_folder_or_404`로 확인한다.
 - 웹 체험판의 공개 페이지(`/features`, `/en` 등)는 `main.py`의 `PAGES`가 주소와 빌드가 찍은 HTML을 짝짓는다. 끝에 `/`가 붙으면 뗀 주소로 옮긴다.
   목록의 기준은 `frontend/src/welcome/publicPages.ts`다([frontend](../../frontend/README.md)). 설치판에는 이 주소가 없다.
+  목록에 없는 화면 주소를 브라우저로 열면 상태 404로 첫 화면(`index.html`)을 보인다(`_WebScreen`). `/api/`와 이름에 점이 있는 파일의 404는 JSON 그대로다.
 - 화면 파일의 `Content-Type`은 `STATIC_TYPES`가 직접 정한다. 윈도우 레지스트리를 따르면 pdf.js가 거부되는 PC가 있다.
 - 휴대폰이 느린 연결로 열므로 글(JS·CSS·JSON)은 gzip, `assets/`는 immutable 캐시다. PDF는 압축하지 않는다.
 - `index.html`은 `Cache-Control: no-cache`다. 그래도 화면이 안 바뀌면 Ctrl+F5.

@@ -6,6 +6,7 @@ import { get } from '../shared/api'
 import { t } from '../i18n'
 import { IconClose, IconDownload, IconExternal, IconGitHub, IconSpark } from '../shared/icons'
 import { ADS_ENABLED, DEMO_PAPER_LIMIT, GITHUB_RELEASES_URL, GITHUB_URL, IS_WEB } from '../release'
+import { ModalDialog } from '../shared/ModalDialog'
 import { SponsorLink } from '../shared/SponsorLink'
 import { pref, setPref } from '../shared/theme'
 
@@ -171,14 +172,6 @@ export function LimitModal({
   onOpenSample?: () => void
   onClose: () => void
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const heading =
     reason === 'multichat'
       ? t('dm.lm.multichat')
@@ -189,8 +182,8 @@ export function LimitModal({
           : t('dm.lm.info')
 
   return (
-    <div className="pl-modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="pl-modal limit-modal" role="dialog" aria-modal="true" aria-labelledby="limit-modal-title" onClick={(e) => e.stopPropagation()}>
+    <ModalDialog className="pl-modal-backdrop" labelledBy="limit-modal-title" onClose={onClose}>
+      <div className="pl-modal limit-modal">
         <div className="pl-modal-head">
           <div className="pl-modal-title-wrap">
             <span className="demo-badge-inline">{t('dm.lm.badge')}</span>
@@ -245,7 +238,7 @@ export function LimitModal({
           </div>
         ) : null}
       </div>
-    </div>
+    </ModalDialog>
   )
 }
 

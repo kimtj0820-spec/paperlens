@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "test": "node --import ./tests/ts-resolve.mjs --test tests/words.test.ts tests/xref.test.ts tests/backspot.test.ts tests/markdown.test.ts tests/marks.test.ts tests/pinch.test.ts tests/linkpreview.test.ts tests/citeflash.test.ts tests/mathimg.test.ts tests/tokenize.test.ts tests/geometry.test.ts tests/sentalign.test.ts tests/answerquote.test.ts tests/figmenu.test.ts tests/note.test.ts tests/search.test.ts tests/shortcuts.test.ts tests/folders.test.ts tests/toc.test.ts tests/feedback.test.ts tests/routes.test.ts tests/warnings.test.ts tests/tourtarget.test.ts tests/publicpages.test.ts tests/samplepaper.test.ts tests/pagedom.test.ts tests/update.test.ts tests/sponsor.test.ts"
+    "test": "node --import ./tests/ts-resolve.mjs --test tests/words.test.ts tests/xref.test.ts tests/backspot.test.ts tests/markdown.test.ts tests/marks.test.ts tests/pinch.test.ts tests/linkpreview.test.ts tests/citeflash.test.ts tests/mathimg.test.ts tests/tokenize.test.ts tests/geometry.test.ts tests/sentalign.test.ts tests/answerquote.test.ts tests/figmenu.test.ts tests/note.test.ts tests/search.test.ts tests/shortcuts.test.ts tests/folders.test.ts tests/toc.test.ts tests/feedback.test.ts tests/routes.test.ts tests/warnings.test.ts tests/tourtarget.test.ts tests/publicpages.test.ts tests/samplepaper.test.ts tests/pagedom.test.ts tests/update.test.ts tests/sponsor.test.ts tests/kept.test.ts tests/api.test.ts tests/marksave.test.ts"
   },
   "dependencies": {
     "katex": "0.19.0",

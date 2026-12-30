@@ -31,11 +31,12 @@ export function SummaryTab(p: Props) {
       </div>
     )
   }
+  const failed = p.summaryJob?.status === 'error' ? <p className="error-text">{p.summaryJob.error}</p> : null
   if (!p.summary)
     return (
       <div className="empty">
         <p>{t('ai.sum.intro')}</p>
-        {p.summaryJob?.status === 'error' ? <p className="error-text">{p.summaryJob.error}</p> : null}
+        {failed}
         <button className="btn primary" onClick={() => p.onMakeSummary(false)}>
           {t('ai.sum.make')}
         </button>
@@ -61,6 +62,7 @@ export function SummaryTab(p: Props) {
           {t('ai.sum.remake')}
         </button>
       </div>
+      {failed}
       <p className="muted small">
         {t('ai.sum.note')}
       </p>

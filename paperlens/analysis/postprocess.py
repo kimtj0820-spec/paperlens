@@ -305,6 +305,18 @@ def _pp_front(pages: list[PageRaw], dh: Dehyphenator, title_hint: str, all_boxes
                 if b.kind in ("text", "heading", "list"):
                     b.kind = "authors"
 
+    # 저자로 잡힌 긴 산문은 초록이다('Abstract' 머리글 없이 제목 바로 아래 초록이 오는 ASME 학술지에서 모델이 초록을 저자로 답한다).
+    # 위의 저자 묶기가 끝난 뒤에 고친다: 먼저 고치면 초록에서 멈춰 그 뒤에 오는 저자 이름이 소제목으로 남는다.
+    # 초록 상자나 'Abstract' 머리글이 따로 있으면 그런 논문이 아니다(저자 기여 안내 'The first author conceived …'가 초록이 되지 않게)
+    known = any(b.page <= 2 and (b.kind == "abstract" or (b.kind != "authors" and ABSTRACT_RE.match(b._plain))) for b in all_boxes)
+    for b in all_boxes:
+        words = b._plain.split()
+        if (
+            not known and b.page <= 2 and b.kind == "authors" and not AFFIL_RE.search(b._plain)
+            and len(re.findall(r"[a-z]{2}\.\s+[A-Z]", b._plain)) >= 3 and sum(w[0].islower() for w in words) > 0.75 * len(words)
+        ):
+            b.kind = "abstract"
+
 def _pp_fixes(pages: list[PageRaw], dh: Dehyphenator, title_hint: str, all_boxes: list, body: float, page_dims: dict, page_drawings: dict):
     # 본문(text)으로 분류된 각주 / 소제목 / 캡션 보정
     for bx in all_boxes:

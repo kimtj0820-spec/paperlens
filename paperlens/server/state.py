@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Optional
+from collections import Counter
+from typing import AsyncGenerator, Optional
+
+from fastapi.responses import StreamingResponse
 
 from .. import i18n
 from ..jobs import JobManager
@@ -16,6 +19,39 @@ storage: Storage = None  # type: ignore[assignment]
 jobs = JobManager()
 desktop = None  # 설치판(paperlens/desktop.py)으로 켰을 때만 채워진다: quit(), refresh()
 _analysis_lock = asyncio.Lock()
+asking: Counter = Counter()  # 답을 받는 중인 질문 수(논문 번호마다). 작업(jobs)이 아니라서 따로 센다
+
+
+def ai_busy(pid: str) -> bool:
+    """문단 번호에 붙는 글(번역·요약·질문의 답)을 만드는 중인가. 그동안 분석은 문단 번호를 바꾸지 않는다"""
+    return asking[pid] > 0 or any(j.kind not in ("analyze", "layout") for j in jobs.active(pid))
+
+
+def cancel_other_langs(pid: str, kind: str, lang: str) -> None:
+    """새 언어로 번역·요약을 시작할 때 옛 언어의 것을 그만두게 한다(한 것은 남는다). 저장이 언어마다 따로라 끝나기를 기다리지 않는다"""
+    for j in jobs.active(pid, kind):
+        if j.lang != lang:
+            jobs.cancel(j.id)
+
+
+class AnswerStream(StreamingResponse):
+    """질문의 답. 답을 받아 저장할 때까지 이 논문들을 ai_busy로 둔다.
+    조각을 보내는 중에 연결이 끊기면 Starlette는 stream을 닫지 않아(쓰레기 수집 때까지 남는다) 여기서 닫는다: stream은 yield에서
+    GeneratorExit를 받으므로 받은 글을 거기서 저장한다. 그 뒤로 yield나 await를 하면 안 된다"""
+
+    def __init__(self, pids: list[str], stream: AsyncGenerator[bytes, None]):
+        super().__init__(stream, media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        self.pids = pids
+
+    async def __call__(self, scope, receive, send) -> None:
+        asking.update(self.pids)
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            try:
+                await self.body_iterator.aclose()
+            finally:
+                asking.subtract(self.pids)
 
 
 def summary_any(pid: str, lang: str) -> Optional[dict]:
@@ -37,6 +73,14 @@ def get_structure_or_409(pid: str) -> dict:
     if not s:
         err(409, i18n.msg("paper.not_analyzed"))
     return s
+
+
+def structure_for_ai_or_409(pid: str) -> dict:
+    """문단 번호에 붙는 글을 만들기 시작할 때의 분석 결과. 분석이 도는 중이면 번호가 곧 바뀔 수 있어 409.
+    여기서부터 작업을 시작할 때까지 await를 두지 않는다(그 사이 분석이 시작되거나 결과를 바꾸지 않게)"""
+    if jobs.active(pid, "analyze"):
+        err(409, i18n.msg("paper.analyzing"))
+    return get_structure_or_409(pid)
 
 
 def _get_folder_or_404(fid: int) -> dict:

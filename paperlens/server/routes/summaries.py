@@ -13,7 +13,7 @@ from .. import state
 from ..common import _id_list, lang_settings, out_lang
 from ..errors import err
 from ..router import new_router
-from ..state import get_paper_or_404, get_structure_or_409, _papers_in
+from ..state import get_paper_or_404, structure_for_ai_or_409, _papers_in
 from . import translations
 
 router = new_router()
@@ -25,21 +25,22 @@ BATCH_PARALLEL = 10  # 묶음 작업이 동시에 돌리는 논문 수(번역 �
 async def get_summary(pid: str, lang: Optional[str] = None):
     get_paper_or_404(pid)
     lg = out_lang(lang)
-    running = [j.to_dict() for j in state.jobs.active(pid, "summary")]
+    running = [j.to_dict() for j in state.jobs.active(pid, "summary", lg)]
     return {"summary": state.storage.get_summary(pid, lg), "job": running[0] if running else None, "lang": lg, "langs": state.storage.summary_langs(pid)}
 
 
 @router.post("/api/papers/{pid}/summary")
 async def make_summary(pid: str, body: dict, request: Request):
     paper = get_paper_or_404(pid)
-    s = get_structure_or_409(pid)
     settings = lang_settings(body.get("lang"))
     await asyncio.to_thread(client.ensure_ready, settings)
     if not body.get("force"):
         existing = state.storage.get_summary(pid, settings["_lang"])
         if existing and existing.get("model") == settings["models"]["summary"]:
             return {"summary": existing, "job": None, "cached": True}
-    event = None if state.jobs.active(pid, "summary") else demo.charge(state.storage, request, "summary")
+    s = structure_for_ai_or_409(pid)
+    event = None if state.jobs.active(pid, "summary", settings["_lang"]) else demo.charge(state.storage, request, "summary")
+    state.cancel_other_langs(pid, "summary", settings["_lang"])
     job = _start_summary(paper, s, settings)
     demo.refund_if_failed(state.storage, job, event)
     return {"job": job.to_dict()}
@@ -49,13 +50,13 @@ def _start_summary(paper: dict, structure: dict, settings: dict):
     async def work(job):
         return await summary.run_summary(job, state.storage, paper, structure, settings)
 
-    return state.jobs.start("summary", paper["id"], i18n.msg("summary.title"), work)
+    return state.jobs.start("summary", paper["id"], i18n.msg("summary.title"), work, settings["_lang"])
 
 
 @router.post("/api/summaries/batch")
 async def make_summaries(body: dict):
     """서재에서 보고 있는 논문 중 요약이 없는 것을 차례로, BATCH_PARALLEL편씩 동시에 요약한다(folder: all, none, star, 폴더 번호. 또는 ids: 여러 논문 대화의 논문들).
-    한 편마다 보통 요약 작업을 돌리므로 그 논문을 열면 진행이 보인다. 한도·로그인 오류면 멈추고, 만든 요약은 남는다.
+    한 편마다 보통 요약 작업을 돌리므로 그 논문을 열면 진행이 보인다. 한도·로그인 오류이거나 BATCH_PARALLEL편보다 많이 잇달아 실패하면 멈추고, 만든 요약은 남는다.
     앱을 끄면 멈추며, 다시 누르면 아직 없는 논문만 이어서 만든다.
     translate(ids와 함께, 여러 편을 올린 직후): 분석 중인 논문은 끝나기를 기다려 요약하고 전체 번역도 한다(요약 차례가 앞)."""
     ids = body.get("ids")
@@ -84,18 +85,20 @@ async def make_summaries(body: dict):
         sem = asyncio.Semaphore(BATCH_PARALLEL)  # 앞 차례부터 자리를 얻으므로 요약이 번역보다 먼저 시작한다
         running: list[str] = []  # 지금 도는 것(진행 문구)
         finished, halt = 0, False
+        lost = 0  # 연속으로 실패한 논문 수. 함께 도는 논문은 한 번의 장애에 모두 실패할 수 있으므로 그보다 많으면 멈춘다(처음 보는 한도 문구, 긴 장애)
 
         def show():
             job.progress(finished, len(steps), running[0] + (i18n.msg("batch.running_more", n=len(running) - 1) if len(running) > 1 else "") if running else "")
 
         async def step(kind, p):
-            nonlocal finished, halt
+            nonlocal finished, halt, lost
             async with sem:
                 label = None
                 try:
                     if halt or p["id"] in skip or (kind == "summary" and state.storage.get_summary(p["id"], lang)):  # 그 사이 화면에서 만들었다
                         return
-                    while (cur := state.storage.get_paper(p["id"])) and cur["status"] == "analyzing":  # 방금 올린 논문은 분석이 끝나기를 기다린다
+                    # 방금 올렸거나 다시 분석하는 논문은 분석이 끝나기를 기다린다. 이 뒤로 작업을 시작할 때까지 await가 없어야 한다
+                    while (cur := state.storage.get_paper(p["id"])) and (cur["status"] == "analyzing" or state.jobs.active(p["id"], "analyze")):
                         await asyncio.sleep(1)
                     s = state.storage.load_structure(p["id"]) if cur and cur["status"] == "ready" else None
                     if s and kind == "translate" and state.storage.source_lang(p["id"]) == lang:  # 원문이 출력 언어와 같다: 번역하지 않는다
@@ -111,9 +114,15 @@ async def make_summaries(body: dict):
                     one = (translations._start_translation if kind == "translate" else _start_summary)(cur, s, settings)
                     await one.task
                     if one.status == "done":
+                        lost = 0
+                    elif one.status == "error" and one.error_code not in (client.REFUSED, client.TOO_LONG):  # 이 둘은 그 논문만의 일이다
+                        lost += 1
+                    if one.status == "done" and (one.result or {}).get("failed"):  # 번역하지 못한 문단이 있음: 몇 개가 왜인지 알린다
+                        failed.append({"title": cur["title"], "error": one.message})
+                    elif one.status == "done":
                         done[kind] += 1
                     elif one.status == "error":
-                        if one.fatal:
+                        if one.fatal or lost > BATCH_PARALLEL:
                             halt = True  # 자리를 비우는 사이 기다리던 차례가 시작하지 않게
                             if translate:
                                 stopped = i18n.msg("batch.stopped_both", summary=done["summary"], translate=done["translate"], error=one.error)

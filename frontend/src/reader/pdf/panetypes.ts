@@ -32,6 +32,8 @@ export type PdfHandle = {
   collectPdf: (onProgress?: (done: number, total: number) => void) => Promise<ExportPage[]>
   /** 메모를 고치는 칸을 연다(새로 붙였을 때) */
   editMemo: (id: number) => void
+  /** 고치는 중인 메모의 글 칸을 다른 창·기기에서 고친 글로 바꾼다(평소에는 칸의 글을 건드리지 않는다: 커서와 한글 조합이 깨진다) */
+  setMemoText: (id: number, note: string) => void
   /** 링크 미리보기 내용(번역 칸의 링크도 이 PDF에서 그린다) */
   preview: (t: PreviewTarget, signal: AbortSignal) => Promise<PreviewContent | null>
   /** 문단의 근거 문장(quote가 든 문장)을 잠깐 칠한다. 못 찾으면 문단 전체를 */

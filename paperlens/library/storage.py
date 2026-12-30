@@ -155,6 +155,10 @@ CREATE TABLE IF NOT EXISTS reports (
     blocks_json TEXT,       -- 그때 그 쪽의 분석 블록들(structure.json의 blocks 그대로, 쪽 좌표)
     created_at REAL
 );
+-- 지우라고 했는데 다른 프로그램이 열고 있어 다 못 지운 논문 폴더의 이름. 다음에 켤 때 지운다(sweep_leftovers)
+CREATE TABLE IF NOT EXISTS leftover_dirs (
+    name TEXT PRIMARY KEY
+);
 """
 
 # 여러 논문 대화의 답에 붙는 근거 표시: [[P2:s12,s15]] (P 뒤는 대화 안의 논문 번호)
@@ -250,6 +254,7 @@ class Storage:
                 self.db.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
 
     # -- 기본 --------------------------------------------------------------
+    # shortcut: 다른 스레드가 저장하는 동안(느린 디스크에서 수십~수백 ms) 온 읽기는 끝나기를 기다린다, 번역 중에 앱이 멈칫하면 읽기 전용 연결을 따로 두기
     def q(self, sql: str, args: Iterable[Any] = ()) -> list[sqlite3.Row]:
         with self._lock:
             return self.db.execute(sql, tuple(args)).fetchall()
@@ -363,15 +368,26 @@ class Storage:
         # 한국어는 예전 이름 그대로 terms.json, 다른 언어는 terms.<lang>.json
         return self.paper_dir(paper_id) / ("terms.json" if lang == "ko" else f"terms.{lang}.json")
 
-    def paper_terms(self, paper_id: str, lang: str = "ko") -> dict[str, str]:
-        """번역 용어를 맞추는 내부 용어 목록(영어 용어 → 번역에 쓸 꼴, ai/translation.py의 ensure_terms가 만든다). 화면에는 보이지 않는다. 없으면 빈 dict"""
+    def paper_terms(self, paper_id: str, lang: str = "ko") -> Optional[dict[str, str]]:
+        """번역 용어를 맞추는 내부 용어 목록(영어 용어 → 번역에 쓸 꼴, ai/translation.py의 ensure_terms가 만든다). 화면에는 보이지 않는다. 만든 적이 없으면 None"""
         try:
             return dict(json.loads(self._terms_path(paper_id, lang).read_text(encoding="utf-8"))["terms"])
         except Exception:
-            return {}
+            return None
 
     def save_paper_terms(self, paper_id: str, terms: dict[str, str], lang: str = "ko") -> None:
         self._terms_path(paper_id, lang).write_text(json.dumps({"terms": terms}, ensure_ascii=False, indent=0), encoding="utf-8")
+
+    def forget_empty(self, paper_id: str) -> None:
+        """AI가 '없음'이라고 답해 적어 둔 것(빈 용어 목록, 못 읽은 수식)을 지운다: 다시 분석한 뒤에는 다시 묻는다"""
+        for p in [*self.paper_dir(paper_id).glob("terms*.json"), self.paper_dir(paper_id) / "mathtex.json"]:
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                kept = {k: v for k, v in data.items() if v}
+                if len(kept) < len(data):
+                    p.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass  # 없거나 깨진 파일: 읽는 쪽도 없는 것으로 본다
 
     def _translatable_count(self, paper_id: str) -> int:
         sp = self.structure_path(paper_id)
@@ -474,13 +490,20 @@ class Storage:
         p = self.structure_path(paper_id)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(structure, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(p)
         meta = {
             "translatableSegments": structure.get("stats", {}).get("translatableSegments", 0),
             "version": structure.get("version"),
             "sourceLang": langs.source_lang(structure),
         }
         p.with_name("structure.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        for left in range(19, -1, -1):  # 바꾸는 것은 맨 끝에. 윈도우는 다른 스레드가 읽는 동안(수 ms) 못 바꾸게 한다
+            try:
+                tmp.replace(p)
+                break
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.05)
 
     def load_structure(self, paper_id: str) -> Optional[dict]:
         p = self.structure_path(paper_id)
@@ -489,23 +512,42 @@ class Storage:
         return json.loads(p.read_text(encoding="utf-8"))
 
     def delete_paper(self, paper_id: str) -> None:
-        for t in _PAPER_TABLES:
-            if DEMO and t == "usage_log":
-                continue  # 체험판: 하루·월 금액 상한을 세려고 논문을 지워도 남긴다
-            self.x(f"DELETE FROM {t} WHERE paper_id=?", (paper_id,))
-        self.x("DELETE FROM papers WHERE id=?", (paper_id,))
+        with self._tx() as con:
+            for t in _PAPER_TABLES:
+                if DEMO and t == "usage_log":
+                    continue  # 체험판: 하루·월 금액 상한을 세려고 논문을 지워도 남긴다
+                con.execute(f"DELETE FROM {t} WHERE paper_id=?", (paper_id,))
+            con.execute("DELETE FROM papers WHERE id=?", (paper_id,))
         d = self.paper_dir(paper_id)
         if d.exists():
             shutil.rmtree(d, ignore_errors=True)
+            self._note_leftovers([d])
 
     def delete_all(self) -> None:
-        for t in (*_PAPER_TABLES, "papers", "folders", "chats", "chat_papers", "chat_messages"):
-            self.x(f"DELETE FROM {t}")
+        with self._tx() as con:
+            for t in (*_PAPER_TABLES, "papers", "folders", "chats", "chat_papers", "chat_messages"):
+                con.execute(f"DELETE FROM {t}")
         if PAPERS_DIR.exists():
             shutil.rmtree(PAPERS_DIR, ignore_errors=True)
         PAPERS_DIR.mkdir(parents=True, exist_ok=True)
+        self._note_leftovers(PAPERS_DIR.iterdir())
         with self._lock:
             self.db.execute("VACUUM")
+
+    def _note_leftovers(self, dirs) -> None:
+        """윈도우는 다른 스레드·프로그램이 연 파일을 못 지운다: 남은 폴더의 이름을 적어 둔다"""
+        self.many("INSERT OR IGNORE INTO leftover_dirs (name) VALUES (?)", [(d.name,) for d in dirs if d.is_dir()])
+
+    def sweep_leftovers(self) -> None:
+        """켤 때: 지난번에 다 못 지운 폴더를 지운다. 적어 둔 이름만 지운다(DB에 없는 폴더를 찾아 지우면 DB를 예전 것으로 되돌려 놓은
+        사용자의 자료를 지운다). 그사이 다시 넣은 논문(같은 PDF는 같은 번호)은 지우지 않는다"""
+        for r in self.q("SELECT name FROM leftover_dirs"):
+            d = PAPERS_DIR / r["name"]
+            again = self.get_paper(r["name"])
+            if not again:
+                shutil.rmtree(d, ignore_errors=True)
+            if again or not d.exists():
+                self.x("DELETE FROM leftover_dirs WHERE name=?", (r["name"],))
 
     # -- 폴더 -------------------------------------------------------------
     # 논문 하나는 여러 폴더에 들 수 있다(paper_folders, 하나도 없으면 '폴더 없음'). 폴더 안에 폴더(parent_id), 같은 부모 안에 같은 이름은 하나만.
@@ -597,13 +639,15 @@ class Storage:
     def clear_translations(self, paper_id: str, lang: str = "ko") -> None:
         self.x("DELETE FROM translations WHERE paper_id=? AND lang=?", (paper_id, lang))
 
-    def remap_segments(self, paper_id: str, mapping: dict, extra_rows: Optional[dict] = None, by_lang: Optional[dict] = None) -> dict:
+    def remap_segments(self, paper_id: str, mapping: dict, extra_rows: Optional[dict] = None, by_lang: Optional[dict] = None, structure: Optional[dict] = None) -> dict:
         """다시 분석해서 문단 번호가 바뀌었을 때 번역·요약·대화의 문단 번호를 새 번호로 고친다.
 
         mapping: 예전 ID → 새 ID(없으면 None). 글이 그대로인 문단의 번역은 그대로 살아 있고,
         글이 바뀐 문단은 원문 해시가 달라 '남은 문단 번역' 때 다시 번역된다.
         extra_rows: {새 ID: (번역, 원문 해시, 모델)} — 나뉘거나 수식 조각이 다시 묶인 문단에 옮겨 담은 번역(같은 거래 안에서 덮어쓴다)
-        by_lang: 한국어가 아닌 번역의 {언어: (mapping, extra_rows)}(언어마다 migrate.plan을 따로 돌린 것). 없으면 그 언어도 mapping을 쓴다"""
+        by_lang: 한국어가 아닌 번역의 {언어: (mapping, extra_rows)}(언어마다 migrate.plan을 따로 돌린 것). 없으면 그 언어도 mapping을 쓴다
+        structure: 새 분석 결과. 번호 옮기기와 함께 저장한다(둘 가운데 하나라도 안 되면 둘 다 그대로).
+        shortcut: 파일을 바꾸고 DB를 확정하는 사이(디스크 쓰기 한 번)에 PC가 꺼지면 어긋날 수 있음(번역이 '이전 번역'으로 보임), 그런 일이 보이면 분석 결과의 표시를 DB에도 적어 견주기"""
 
         def fix_markers(md: str) -> str:
             def rep(m):  # 옮긴 글은 그대로 둔다
@@ -627,6 +671,8 @@ class Storage:
                         [(paper_id, sid, h, ko, model or "", "", now, lang) for sid, (ko, h, model) in rows.items()],
                     )
                     stats["migrated"] = stats.get("migrated", 0) + len(rows)
+            if structure is not None:
+                self.save_structure(paper_id, structure)
         return stats
 
     @staticmethod
@@ -744,6 +790,9 @@ class Storage:
 
     # -- 대화 -------------------------------------------------------------
     def add_message(self, paper_id: str, role: str, action: str, content: str, payload: dict) -> int:
+        """답을 받는 사이에 지운 논문이면 저장하지 않고 0(같은 PDF를 다시 넣으면 번호가 같아 옛 답이 따라온다)"""
+        if not self.q("SELECT 1 FROM papers WHERE id=?", (paper_id,)):
+            return 0
         return self.x(
             "INSERT INTO messages (paper_id, role, action, content, payload_json, created_at) VALUES (?,?,?,?,?,?)",
             (paper_id, role, action, content, json.dumps(payload, ensure_ascii=False), time.time()),
@@ -873,6 +922,9 @@ class Storage:
         return [r["chat_id"] for r in self.q("SELECT DISTINCT chat_id FROM chat_papers WHERE paper_id=?", (paper_id,))]
 
     def add_chat_message(self, chat_id: int, role: str, content: str, payload: dict) -> int:
+        """답을 받는 사이에 지운 대화면 저장하지 않고 0"""
+        if not self.q("SELECT 1 FROM chats WHERE id=?", (chat_id,)):
+            return 0
         now = time.time()
         mid = self.x(
             "INSERT INTO chat_messages (chat_id, role, content, payload_json, created_at) VALUES (?,?,?,?,?)",

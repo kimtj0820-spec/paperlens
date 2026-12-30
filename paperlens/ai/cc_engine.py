@@ -18,12 +18,14 @@ Claude Code가 사용자의 Claude 계정(Pro/Max 구독)으로 로그인되어 
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import json
 import logging
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -38,6 +40,9 @@ log = logging.getLogger("paperlens.cc")
 
 # 오류 code: AI 연결 설정이 필요함(설치 안 됨, 로그인 안 됨, 구독 계정 아님, API 키 없음). 화면이 설정으로 안내한다
 SETUP = "ai_setup"
+# 보낸 글 탓인 오류: 한 번에 보낸 글이 너무 긺, AI가 이 내용에는 답하지 않음
+TOO_LONG = "ai_too_long"
+REFUSED = "ai_refused"
 
 WORKSPACE = DATA_DIR / "cc-workspace"
 PROMPTS_DIR = WORKSPACE / ".prompts"
@@ -164,32 +169,73 @@ def clean_env() -> dict:
     return env
 
 
-def _argv(exe: str, args: list[str]) -> list[str]:
-    if exe.lower().endswith((".cmd", ".bat")):
-        return ["cmd.exe", "/d", "/s", "/c", exe, *args]
+def _is_cmd(exe: str) -> bool:
+    return exe.lower().endswith((".cmd", ".bat"))
+
+
+def _cmd_quote(arg: str) -> str:
+    """cmd.exe를 거칠 값 하나: 모두 따옴표 안에 두어 & | < > ^가 명령이 되지 않게 하고, 따옴표는 두 번 적고, %이름%은 풀리지 않게 끊는다
+    (%cd:~,%는 늘 빈 글. Rust 표준 라이브러리가 .bat을 켤 때와 같은 방법)"""
+    arg = re.sub(r"[\r\n\0]", " ", arg)
+    arg = re.sub(r'(\\*)("|$)', lambda m: m[1] * 2 + m[2] * 2, arg)
+    return '"' + arg.replace("%", "%%cd:~,%") + '"'
+
+
+def _argv(exe: str, args: list[str]) -> list[str] | str:
+    if _is_cmd(exe):  # /s /c "…": 맨 바깥 따옴표만 벗기고 나머지는 그대로 읽는다(경로의 빈칸)
+        return 'cmd.exe /d /e:on /v:off /s /c "' + " ".join(map(_cmd_quote, [exe, *args])) + '"'
     return [exe, *args]
 
 
-def _popen_kwargs() -> dict:
-    kw: dict[str, Any] = {}
-    if sys.platform.startswith("win"):
-        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return kw
+def _popen(exe: str, args: list[str], stdin: int) -> subprocess.Popen:
+    """claude를 켠다. 끝낼 때는 꼭 _end로: npm 설치(.cmd)는 cmd.exe 아래에서, 맥의 감싼 스크립트는 sh 아래에서 진짜 claude가 돌아 함께 꺼야 한다"""
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    kw: dict[str, Any] = {"cwd": str(WORKSPACE), "env": clean_env(), "stdin": stdin, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if not sys.platform.startswith("win"):
+        return subprocess.Popen(_argv(exe, args), start_new_session=True, **kw)
+    if not _is_cmd(exe):
+        return subprocess.Popen(_argv(exe, args), creationflags=subprocess.CREATE_NO_WINDOW, **kw)
+    # 멈춘 채로 켜서(CREATE_SUSPENDED) 묶음(job object)에 넣은 뒤 풀어 준다: 그 아래에서 켜지는 것은 모두 묶음에 든다.
+    # taskkill /T는 부모 번호만 보아, 번호가 다시 쓰이면 남의 과정을 끌 수 있다
+    proc = subprocess.Popen(_argv(exe, args), creationflags=subprocess.CREATE_NO_WINDOW | 0x4, **kw)
+    k, handle = _kernel32(), ctypes.c_void_p(int(proc._handle))
+    proc.job = ctypes.c_void_p(k.CreateJobObjectW(None, None))
+    k.AssignProcessToJobObject(proc.job, handle)
+    ctypes.WinDLL("ntdll").NtResumeProcess(handle)
+    return proc
+
+
+def _kernel32():
+    k = ctypes.WinDLL("kernel32")
+    k.CreateJobObjectW.restype = ctypes.c_void_p
+    return k
+
+
+def _end(proc: subprocess.Popen) -> None:
+    """아직 돌면 딸린 과정까지 끈다"""
+    job = getattr(proc, "job", None)
+    if proc.poll() is None:
+        try:
+            proc.kill()
+            if job:
+                _kernel32().TerminateJobObject(job, 1)
+            elif proc.pid and not sys.platform.startswith("win"):  # 번호 0(시험의 가짜)은 우리 자신의 묶음이다
+                os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:  # 그 사이 끝남
+            pass
+    if job:
+        _kernel32().CloseHandle(job)
+        proc.job = None
 
 
 def _run_quick(exe: str, args: list[str], timeout: float = 30) -> tuple[int, str, str]:
-    WORKSPACE.mkdir(parents=True, exist_ok=True)
-    p = subprocess.run(
-        _argv(exe, args),
-        cwd=str(WORKSPACE),
-        env=clean_env(),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        timeout=timeout,
-        **_popen_kwargs(),
-    )
+    with _popen(exe, args, subprocess.DEVNULL) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        finally:
+            _end(p)
     dec = lambda b: (b or b"").decode("utf-8", errors="replace")  # noqa: E731
-    return p.returncode, dec(p.stdout), dec(p.stderr)
+    return p.returncode, dec(out), dec(err)
 
 
 def _parse_json_obj(text: str) -> Optional[dict]:
@@ -208,10 +254,16 @@ def _parse_json_obj(text: str) -> Optional[dict]:
 
 
 _status_cache: dict[str, Any] = {"at": 0.0, "value": None, "path": None}
+_status_lock = threading.Lock()
 
 
 def status(custom_path: str = "", refresh: bool = False) -> dict:
-    """설치 여부, 버전, 로그인 방식."""
+    """설치 여부, 버전, 로그인 방식. claude를 두 번 실행하므로(수백 ms) async 안에서는 asyncio.to_thread로 부른다"""
+    with _status_lock:  # 묶음 여럿이 함께 물어도 한 번만 실행한다
+        return _status(custom_path, refresh)
+
+
+def _status(custom_path: str, refresh: bool) -> dict:
     now = time.time()
     if not refresh and _status_cache["value"] and now - _status_cache["at"] < 60 and _status_cache["path"] == custom_path:
         return _status_cache["value"]
@@ -294,11 +346,16 @@ def require_ready(custom_path: str = "") -> str:
 # 호출
 # ---------------------------------------------------------------------------
 
+# Claude Code 실행 파일에 든 한도 문구들(2026-12-30 확인): "You've hit your … limit", "You've reached your Fable limit", "You're out of extra usage",
+# "You're out of usage credits", "Your org is out of usage", "Fable 5 requires usage credits", "Your seat type doesn't include usage" …
+# 'Server is temporarily limiting requests (not your usage limit)'은 잠깐의 혼잡이다. 문구가 또 바뀌면 translation.py의 연속 실패 멈춤이 뒤를 받친다
 _LIMIT_RE = re.compile(
-    r"(hit your (session|weekly|monthly|opus|sonnet|fable)[a-z ]* limit|usage limit|spend limit|limit reached|"
-    r"사용 한도|rate_limit_error)",
+    r"((hit|reached) your\b[^·\n]{0,60}\blimit|out of (extra )?usage|(?<!not your )(usage|spend|credit) limit|limit reached|requires usage credits|"
+    r"doesn['’]t include (extra )?usage|usage allocation has been disabled|credit balance|사용 한도|rate_limit_error)",
     re.I,
 )
+_TOO_LONG_RE = re.compile(r"(prompt|input) is too long|request too large|request_too_large", re.I)
+_REFUSED_RE = re.compile(r"safeguards flagged|violate our usage policy", re.I)
 _LOGIN_RE = re.compile(r"(not logged in|please run /login|login expired|invalid api key|authentication required|"
                        r"oauth token (has )?expired|401)", re.I)
 _TEMP_RE = re.compile(r"(overloaded|temporarily limiting|request rejected \(429\)|capacity|529|timed out)", re.I)
@@ -307,6 +364,10 @@ _TEMP_RE = re.compile(r"(overloaded|temporarily limiting|request rejected \(429\
 def classify_error(text: str) -> CCError:
     t = (text or "").strip()
     short = t[:400]
+    if _TOO_LONG_RE.search(t):  # 맨 먼저: 'prompt is too long: 214019 tokens'의 숫자가 아래 401·529에 걸린다
+        return CCError(_msg("cc.too_long", detail=short), code=TOO_LONG)
+    if _REFUSED_RE.search(t):
+        return CCError(_msg("cc.error", detail=short), code=REFUSED)
     if _LIMIT_RE.search(t):
         return CCError(_msg("cc.limit", detail=short), fatal=True)
     if _LOGIN_RE.search(t):
@@ -410,20 +471,11 @@ async def stream(
     tag: str = "",
 ) -> AsyncIterator[dict]:
     """Claude Code 한 번 호출. 이벤트: status / text / notice / _final."""
-    WORKSPACE.mkdir(parents=True, exist_ok=True)
     loop = asyncio.get_running_loop()
     q: asyncio.Queue = asyncio.Queue()
-    argv = _argv(exe, build_args(model, effort, system_prompt, tag))
+    args = build_args(model, effort, system_prompt, tag)
     try:
-        proc = subprocess.Popen(
-            argv,
-            cwd=str(WORKSPACE),
-            env=clean_env(),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            **_popen_kwargs(),
-        )
+        proc = _popen(exe, args, subprocess.PIPE)
     except OSError as e:
         raise CCError(_msg("cc.launch_failed", error=e), fatal=True, code=SETUP)
 
@@ -510,11 +562,7 @@ async def stream(
             elif et == "result":
                 result = ev
     finally:
-        if proc.poll() is None:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+        _end(proc)
         try:
             await asyncio.get_running_loop().run_in_executor(None, lambda: proc.wait(timeout=10))
         except Exception:

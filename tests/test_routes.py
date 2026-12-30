@@ -5,7 +5,9 @@
 앱 안의 함수를 되도록 바꿔 끼우지 않는다: 요청은 주소로 보내고, 저장된 것은 DB와 파일을 직접 열어 본다(서버 파일을 나눠도 그대로 듣게).
 """
 
+import asyncio
 import contextlib
+import gc
 import io
 import json
 import os
@@ -13,7 +15,9 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -116,7 +120,7 @@ def pdf(text: str, pages: int = 2) -> bytes:
     return d.tobytes()
 
 
-def seed(text: str, status: str = "ready", version: int | None = None, translated: bool = True) -> str:
+def seed(text: str, status: str = "ready", version: int | None = None, translated: bool = True, lang: str = "ko") -> str:
     """분석이 끝난 논문 하나를 앱을 켜기 전에 넣어 둔다"""
     st = server.state.Storage()
     version = common.ANALYSIS_VERSION if version is None else version
@@ -126,7 +130,7 @@ def seed(text: str, status: str = "ready", version: int | None = None, translate
     blocks = [{"id": f"b{i + 1}", "page": 1, "bbox": b, "seg": f"s{i + 1}", "kind": kinds[i]} for i, b in enumerate([[70, 60, 540, 90], [70, 108, 540, 195], [70, 196, 540, 290]])]
     st.save_structure(pid, {"title": text, "pages": [{"w": 600, "h": 800}] * 2, "pageCount": 2, "blocks": blocks, "segments": segs, "version": version, "stats": {"translatableSegments": 3}})
     if translated:
-        st.save_translations(pid, [(s["id"], ai.texts.src_hash(s), f"{s['id']} 부분은 읽는 이를 돕는다.", "sonnet", "") for s in segs])
+        st.save_translations(pid, [(s["id"], ai.texts.src_hash(s), f"{s['id']} 부분은 읽는 이를 돕는다.", "sonnet", "") for s in segs], lang)
     st.update_paper(pid, title=text, pages=2, status=status, analysis_version=version)
     st.db.close()
     return pid
@@ -135,12 +139,29 @@ def seed(text: str, status: str = "ready", version: int | None = None, translate
 # ---- 시작과 끝 ----
 
 
+on_loop: list[str] = []
+
+
+def engine_check_off_loop():
+    """Claude 로그인 확인(claude를 두 번 실행, 수백 ms)을 이벤트 루프에서 부르면 적는다: 그동안 앱 전체가 멈춘다"""
+    real = cc_engine.status
+
+    def status(*a, **k):
+        with contextlib.suppress(RuntimeError):
+            asyncio.get_running_loop()
+            on_loop.append("".join(traceback.format_stack(limit=6)))
+        return real(*a, **k)
+
+    cc_engine.status = status
+
+
 @contextlib.contextmanager
 def app():
     """앱을 정말로 켰다 끈다. DB는 켤 때마다 한 번만 연다(앱에 shutdown 처리는 없다: 생기면 여기서 함께 돈다)"""
     global c
     opened, connect = [], sqlite3.connect
     sqlite3.connect = lambda *a, **k: opened.append(a) or connect(*a, **k)
+    server.state._analysis_lock = asyncio.Lock()  # 켤 때마다 이벤트 루프가 새것이다(진짜 앱은 프로세스마다 하나)
     try:
         with TestClient(server.app, base_url=LOCAL, headers={"x-paperlens": "1"}, raise_server_exceptions=False) as c:
             sqlite3.connect = connect
@@ -150,20 +171,21 @@ def app():
         sqlite3.connect = connect
 
 
-def startup(cut: str, old: str, old_tr: str):
+def startup(cut: str, old: str, old_tr: str, old_en: str):
     """켤 때: 끊긴 분석은 다시, 예전 판은 새 분석기로(번역이 있으면 버리지 않게), 지금 판은 그대로. 원격 설정을 읽고, 낡은 지시문 파일을 치운다"""
     kinds = lambda pid: [j["kind"] for j in call("GET", f"/api/papers/{pid}")["jobs"]]  # noqa: E731
-    assert (kinds(cut), kinds(old), kinds(old_tr), kinds(P)) == (["analyze"], ["analyze"], ["layout"], [])
-    for pid in (cut, old, old_tr):
+    assert (kinds(cut), kinds(old), kinds(old_tr), kinds(old_en), kinds(P)) == (["analyze"], ["analyze"], ["layout"], ["layout"], [])
+    for pid in (cut, old, old_tr, old_en):
         done = job(call("GET", f"/api/papers/{pid}")["jobs"][0])
         assert done["status"] == "done", done
         assert cell("SELECT status FROM papers WHERE id=?", pid) == "ready"
     assert cell("SELECT analysis_version FROM papers WHERE id=?", cut) == common.ANALYSIS_VERSION
-    assert cell("SELECT COUNT(*) FROM translations WHERE paper_id=?", old_tr) == 3
+    for pid in (old_tr, old_en):  # 번역은 어느 언어든 그대로(버려지거나 '이전 번역'이 되지 않는다)
+        assert cell("SELECT COUNT(*) FROM translations WHERE paper_id=? AND src_hash NOT LIKE 'stale:%'", pid) == 3, pid
     who = {"host": TS, "tailscale-user-login": ME}
     assert c.get("/api/health", headers=who).status_code == 200 and c.get("/api/health", headers={"host": TS}).status_code == 403
     assert not STALE_PROMPT.exists() and FRESH_PROMPT.exists()
-    for pid in (cut, old, old_tr):
+    for pid in (cut, old, old_tr, old_en):
         assert call("DELETE", f"/api/papers/{pid}") == {"ok": True}
         assert not (DATA / "papers" / pid).exists() and not rows("SELECT 1 FROM papers WHERE id=?", pid)
 
@@ -430,34 +452,73 @@ def paper_state():
     assert st == json.loads((DATA / "papers" / P / "structure.json").read_text(encoding="utf-8")) and st["titleEdited"] is True and len(st["segments"]) == 3
 
 
-def import_url():
-    """주소로 가져오기: 안 되는 주소는 내려받기 전에 거절. 내려받는 것(urlopen)은 가짜"""
-    asked, paper = [], pdf("Imported")
+@contextlib.contextmanager
+def fake_net(paper: bytes):
+    """바깥 인터넷 대신: 이름은 dns 표로 풀고, 어느 주소로 잇든 이 PC의 임시 서버로 보낸다(https도 암호화 없이).
+    (서버가 받은 온 주소, 이름 표, 이으려던 주소)를 준다. /gone은 404, /page는 웹 페이지, /to?<주소>는 그리로 넘김, 나머지는 PDF"""
+    import http.client
+    import http.server
+    import socket
 
-    def fake(req, timeout=0, context=None):
-        asked.append(req.full_url)
-        if "gone" in req.full_url:
-            raise urllib.error.URLError("없는 곳")
-        r = io.BytesIO(b"<html>" if "page" in req.full_url else paper)
-        r.geturl = lambda: req.full_url
-        return r
+    asked, went = [], []
+    dns = {"example.org": ["93.184.216.34"], "arxiv.org": ["151.101.3.42", "2a04:4e42::810"], "localhost": ["127.0.0.1"]}
 
-    real, urllib.request.urlopen = urllib.request.urlopen, fake
+    class Web(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path if "://" in self.path else f"//{self.headers['Host']}{self.path}")  # 온 주소로 물으면 프록시로 온 것
+            path = self.path.split("?")[0]
+            self.send_response(404 if path.endswith("gone.pdf") else 302 if path.endswith("/to") else 200)
+            if path.endswith("/to"):
+                self.send_header("Location", self.path.split("?", 1)[1])
+            self.end_headers()
+            self.wfile.write(b"<html>" if path.endswith("/page") else paper)
+
+        def log_message(self, *a):
+            pass
+
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Web)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    find, join, tls, proxies = socket.getaddrinfo, socket.create_connection, http.client.HTTPSConnection.connect, urllib.request.getproxies
+
+    def getaddrinfo(host, port, *a, **k):
+        ips = dns.get(host) or ([host] if host[:1].isdigit() or ":" in host else [])
+        if not ips:
+            raise socket.gaierror(11001, "없는 이름")
+        return [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in (ips.pop(0) if isinstance(ips[0], list) else ips)]
+
+    def create_connection(addr, *a, **k):
+        went.append(addr[0])
+        socket.getaddrinfo = find
+        try:
+            return join(web.server_address, *a, **k)
+        finally:
+            socket.getaddrinfo = getaddrinfo
+
+    socket.getaddrinfo, socket.create_connection, http.client.HTTPSConnection.connect = getaddrinfo, create_connection, http.client.HTTPConnection.connect
+    urllib.request.getproxies = lambda: {}  # 이 PC의 프록시 설정을 타지 않게
     try:
+        yield asked, dns, went
+    finally:
+        socket.getaddrinfo, socket.create_connection, http.client.HTTPSConnection.connect, urllib.request.getproxies = find, join, tls, proxies
+        web.shutdown()
+        web.server_close()
+
+
+def import_url():
+    """주소로 가져오기: 안 되는 주소는 내려받기 전에 거절. 바깥은 가짜 이름 풀이와 임시 서버로(fake_net)"""
+    with fake_net(pdf("Imported")) as (asked, _dns, _went):
         for url in ("", "ftp://example.org/a.pdf", "file:///C:/a.pdf", "https://", "http://localhost:8765/api/papers", "http://127.0.0.1/a.pdf", "http://127.1.2.3/a.pdf", "http://0.0.0.0/a.pdf", "http://[::1]/a.pdf"):
             assert "error" in call("POST", "/api/papers/import-url", {"url": url}, 400) and not asked, url
-        assert "없는 곳" in call("POST", "/api/papers/import-url", {"url": "https://example.org/gone.pdf"}, 400)["error"]
+        assert "404" in call("POST", "/api/papers/import-url", {"url": "https://example.org/gone.pdf"}, 400)["error"]
         assert call("POST", "/api/papers/import-url", {"url": "https://example.org/page"}, 400)["error"] == i18n.msg("upload.not_pdf")
         got = call("POST", "/api/papers/import-url", {"url": " https://arxiv.org/abs/2401.00001v2 "})
-        assert asked[-1] == "https://arxiv.org/pdf/2401.00001v2" and got["created"] is True, (asked, got)
+        assert asked[-1] == "//arxiv.org/pdf/2401.00001v2" and got["created"] is True, (asked, got)
         pid = got["paper"]["id"]
-        assert rows("SELECT filename, source_url FROM papers WHERE id=?", pid) == [("2401.00001v2.pdf", asked[-1])]
+        assert rows("SELECT filename, source_url FROM papers WHERE id=?", pid) == [("2401.00001v2.pdf", "https:" + asked[-1])]
         assert (DATA / "papers" / pid / "original.pdf").read_bytes().startswith(b"%PDF")
         assert job(got["job"])["status"] == "done"
         assert call("POST", "/api/papers/import-url", {"url": "https://arxiv.org/pdf/2401.00001v2"})["created"] is False  # 같은 파일은 다시 넣지 않는다
         call("DELETE", f"/api/papers/{pid}")
-    finally:
-        urllib.request.urlopen = real
     call("POST", "/api/papers", files={"file": ("a.pdf", b"not a pdf", "application/pdf")}, status=400)
     call("POST", "/api/papers", status=422)
 
@@ -471,6 +532,169 @@ def reanalyze():
     if done["result"].get("lost"):
         assert (DATA / "papers" / Q / "structure.json").read_bytes() == before and rows("SELECT * FROM translations WHERE paper_id=?", Q) == storage_rows
     assert cell("SELECT status FROM papers WHERE id=?", Q) == "ready"
+
+
+@contextlib.contextmanager
+def held_analysis():
+    """분석을 붙잡아 둔다: 도는 동안 started가 켜지고, gate를 열면 끝난다. 결과는 맨 앞에 문단 하나가 늘어 번호가 하나씩 밀린 것"""
+    from paperlens.analysis import analyze
+
+    started, gate, real = threading.Event(), threading.Event(), analyze.analyze_for
+
+    def held(path, old=None, progress=None, cancelled=None):
+        started.set()
+        with open(path, "rb"):  # 진짜 분석처럼 PDF를 열어 둔다
+            while not gate.wait(0.02):
+                if cancelled and cancelled():
+                    raise common.AnalysisCancelled()
+        s = {**json.loads(json.dumps(old)), "stats": {"translatableSegments": len(old["segments"]) + 1, "seconds": 1}}
+        for x in s["segments"] + s["blocks"]:
+            x["id"] = x["id"][0] + str(int(x["id"][1:]) + 1)
+            x.update({"blocks": ["b" + str(int(b[1:]) + 1) for b in x["blocks"]]} if "blocks" in x else {"seg": "s" + str(int(x["seg"][1:]) + 1)})
+        text = f"New first paragraph {time.time()} of the analyzer."
+        s["segments"].insert(0, {"id": "s1", "kind": "text", "page": 1, "text": text, "plain": text, "translatable": True, "blocks": ["b1"]})
+        s["blocks"].insert(0, {"id": "b1", "page": 1, "bbox": [70, 700 - 20 * len(s["blocks"]), 540, 715 - 20 * len(s["blocks"])], "seg": "s1", "kind": "text"})
+        return s
+
+    analyze.analyze_for = held
+    try:
+        yield started, gate
+    finally:
+        gate.set()
+        until(lambda: not server.state.jobs.busy(), "작업 끝")
+        analyze.analyze_for = real
+
+
+def analysis_and_ai():
+    """문단 번호가 바뀌는 분석과 그 번호에 붙는 번역·요약·질문은 함께 돌지 않는다(옛 번호로 저장되어 엉뚱한 문단에 붙지 않게)"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from paperlens.jobs import Job
+
+    url, jobs = f"/api/papers/{P}", server.state.jobs
+    again = lambda status=200: call("POST", f"{url}/reanalyze?force=true", status=status)  # noqa: E731
+    ask = {"action": "ask", "question": "무엇인가요?"}
+    fits = lambda: (t := call("GET", f"{url}/translations"))["translated"] == t["total"] and not any(x["stale"] for x in t["items"].values())  # noqa: E731
+    job(call("POST", f"{url}/translate", {})["job"])
+    assert fits()
+    # 분석이 도는 동안: 시작하지 않고 까닭을 알린다. 묶음 작업은 끝나기를 기다렸다가 새 번호로 한다
+    with held_analysis() as (started, gate):
+        j = again()["job"]
+        assert started.wait(10)
+        asked = rows("SELECT COUNT(*) FROM messages")
+        for path, body in (("translate", {"force": True}), ("summary", {"force": True}), ("ask", ask)):
+            assert call("POST", f"{url}/{path}", body, 409) == {"error": i18n.msg("paper.analyzing")}, path
+        assert rows("SELECT COUNT(*) FROM messages") == asked and [x.kind for x in jobs.active(P)] == ["analyze"]
+        call("POST", "/api/summaries/batch", {"ids": [P], "translate": True})
+        time.sleep(0.3)
+        assert [x.kind for x in jobs.active(P)] == ["analyze"]
+        gate.set()
+        done = job(j)
+        assert done["status"] == "done", done
+        assert until(lambda: (b := call("GET", "/api/papers")["batch"])["status"] != "running" and b, "묶음 작업")["result"]["translated"] == 1
+    assert fits() and call("GET", f"{url}/translations")["total"] == 4
+    # 번역·요약·질문이 도는 동안: 다시 분석을 시작하지 않는다
+    with held_analysis() as (started, gate), ThreadPoolExecutor(1) as pool:
+        gate.set()
+        fake_ai._opt["delay"] = 0.5
+        try:
+            for path in ("translate", "summary"):
+                j = call("POST", f"{url}/{path}", {"force": True})["job"]
+                assert again(409) == {"error": i18n.msg("analyze.ai_busy")}, path
+                assert job(j)["status"] == "done"
+            chat = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"]
+            for path, body in ((f"{url}/ask", ask), (f"/api/chats/{chat}/ask", {"question": "차이는?"})):
+                got = pool.submit(call, "POST", path, body)
+                until(lambda: server.state.asking[P], "답을 받는 중")
+                assert again(409) == {"error": i18n.msg("analyze.ai_busy")}, path
+                assert events(got.result(20))[-1]["type"] == "done" and not server.state.asking[P]
+            call("DELETE", f"/api/chats/{chat}")
+        finally:
+            fake_ai._opt["delay"] = 0.0
+        assert not started.is_set() and job(again()["job"])["status"] == "done"
+    assert call("GET", f"{url}/translations")["total"] == 5
+    # 분석하는 사이에 끼어든 것이 있으면 끝나기를 기다렸다가 저장한다
+    with held_analysis() as (started, gate):
+        j = again()["job"]
+        assert started.wait(10)
+        jobs.jobs["late"] = late = Job("translate", P, "시험")
+        gate.set()
+        time.sleep(0.3)
+        server.state.asking[P] += 1
+        late.status = "done"
+        time.sleep(0.6)
+        assert jobs.jobs[j["id"]].status == "running" and call("GET", f"{url}/translations")["total"] == 5
+        server.state.asking[P] -= 1
+        assert job(j)["status"] == "done" and call("GET", f"{url}/translations")["total"] == 6
+    jobs.jobs.pop("late")
+
+
+def analysis_stops():
+    """번역 지우기는 번역만 멈춘다. 분석은 어디에서 멈추거나 틀려도 '분석 중'으로 갇히지 않고, 전에 쓰던 결과와 번역이 그대로 남는다"""
+    from paperlens.analysis import analyze
+
+    url, jobs, st = f"/api/papers/{P}", server.state.jobs, server.state.storage
+    status = lambda pid: rows("SELECT status, error FROM papers WHERE id=?", pid)[0]  # noqa: E731
+    again = lambda pid=P: call("POST", f"/api/papers/{pid}/reanalyze?force=true")["job"]  # noqa: E731
+    stop = lambda j: call("POST", f"/api/jobs/{j['id']}/cancel")  # noqa: E731
+    kept = lambda: ((DATA / "papers" / P / "structure.json").read_bytes(), rows("SELECT * FROM translations WHERE paper_id=? ORDER BY seg_id", P))  # noqa: E731
+    # 도는 번역은 멈추고, 지운 뒤에 다시 저장하지 않는다. 요약은 그대로 끝난다
+    fake_ai._opt["delay"] = 0.3
+    try:
+        tr, su = (call("POST", f"{url}/{x}", {"force": True})["job"] for x in ("translate", "summary"))
+        until(lambda: jobs.jobs[tr["id"]].total, "번역 시작")
+        assert call("DELETE", f"{url}/translations") == {"ok": True} and jobs.jobs[tr["id"]].status == "cancelled"
+        assert job(su)["status"] == "done"
+        time.sleep(0.5)
+    finally:
+        fake_ai._opt["delay"] = 0.0
+    assert not rows("SELECT 1 FROM translations WHERE paper_id=?", P)
+    with held_analysis() as (started, gate):  # 분석은 멈추지 않는다
+        j = again()
+        assert started.wait(10) and call("DELETE", f"{url}/translations") == {"ok": True}
+        gate.set()
+        assert job(j)["status"] == "done" and status(P) == ("ready", None)
+    job(call("POST", f"{url}/translate", {})["job"])
+    before = kept()
+    assert before[1]
+    # 그만두기: 분석하는 중, 앞 논문을 기다리는 중, 끼어든 답을 기다리는 중
+    with held_analysis() as (started, gate):
+        j, wait = again(), again(Q)
+        assert started.wait(10) and status(P)[0] == status(Q)[0] == "analyzing"
+        for x, pid in ((wait, Q), (j, P)):
+            stop(x)
+            assert job(x)["status"] == "cancelled" and status(pid) == ("ready", None), pid
+        started.clear()
+        j = again()
+        assert started.wait(10)
+        server.state.asking[P] += 1
+        gate.set()
+        time.sleep(0.4)
+        stop(j)
+        assert job(j)["status"] == "cancelled" and status(P) == ("ready", None)
+        server.state.asking[P] -= 1
+        # 저장하다 틀리면(파일을 못 바꿈, DB 오류) 문단과 번역 번호가 둘 다 그대로
+        for name in ("save_structure", "_remap_in_tx"):
+            setattr(st, name, lambda *a, **k: (_ for _ in ()).throw(OSError("디스크 오류")))
+            try:
+                got = job(again())
+            finally:
+                delattr(st, name)
+            assert got["status"] == "error" and "디스크 오류" in got["error"] and status(P) == ("ready", None), got
+            assert kept() == before, name
+    real, analyze.analyze_for = analyze.analyze_for, lambda *a, **k: 1 / 0
+    try:
+        assert job(again())["status"] == "error" and status(P) == ("ready", None) and kept() == before
+        new = call("POST", "/api/papers", files={"file": ("n.pdf", pdf("Never analyzed"), "application/pdf")})
+        assert job(new["job"])["status"] == "error" and status(new["paper"]["id"])[0] == "error"  # 처음 분석이면 쓸 것이 없다
+    finally:
+        analyze.analyze_for = real
+    with held_analysis() as (started, gate):
+        j = again(new["paper"]["id"])
+        assert started.wait(10)
+        stop(j)
+        assert job(j)["status"] == "cancelled" and status(new["paper"]["id"]) == ("error", i18n.msg("analyze.cancelled"))
+    call("DELETE", f"/api/papers/{new['paper']['id']}")
 
 
 def pictures():
@@ -677,6 +901,36 @@ def chats():
     call("POST", "/api/related/search", {}, 400)
 
 
+def empty_answers():
+    """AI가 빈 답을 주면 저장하지 않고 오류로 알린다(있던 요약을 덮지 않고, 빈 말풍선을 남기지 않는다). 구독과 API 키 둘 다"""
+    chat = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"]
+    empty = i18n.msg("ai.empty")
+    real, before = fake_ai.reply, rows("SELECT * FROM summaries")
+    assert before
+    os.environ["ANTHROPIC_API_KEY"] = KEY
+    try:
+        for engine in ("claude_code", "api"):
+            call("PUT", "/api/settings", {"engine": engine})
+            fake_ai.reply = lambda *a, **k: " \n"
+            got = job(call("POST", f"/api/papers/{P}/summary", {"force": True})["job"])
+            assert (got["status"], got["error"]) == ("error", empty) and rows("SELECT * FROM summaries") == before, (engine, got)
+            asks = [({"action": "ask", "question": "무엇인가요?"}, f"/api/papers/{P}/ask"), ({"action": "translate", "selection": {"text": "Alpha", "page": 1, "segIds": ["s2"]}}, f"/api/papers/{P}/ask")]
+            asks += [({"question": "차이는?"}, f"/api/chats/{chat}/ask")] if engine == "claude_code" else []
+            for body, path in asks:
+                ev = events(call("POST", path, body))
+                assert ev[-2]["type"] == "error" and ev[-2]["message"] == empty, (engine, body, ev)
+                assert ev[-1]["message"]["payload"]["error"] is True and empty in ev[-1]["message"]["content"], (engine, body, ev)
+            fake_ai.reply = real
+            assert "정해진" in events(call("POST", f"/api/papers/{P}/ask", asks[0][0]))[-1]["message"]["content"], engine
+    finally:
+        fake_ai.reply = real
+        del os.environ["ANTHROPIC_API_KEY"]
+        call("PUT", "/api/settings", {"engine": "claude_code"})
+    assert not [m for m in rows("SELECT content FROM messages") + rows("SELECT content FROM chat_messages") if not m[0].strip()]
+    call("DELETE", f"/api/papers/{P}/messages")
+    call("DELETE", f"/api/chats/{chat}")
+
+
 # ---- 피드백 ----
 
 
@@ -710,8 +964,43 @@ def feedback():
     assert c.post("/api/feedback/test").status_code in (404, 405)
 
 
+def deleted_files():
+    """지운 논문의 원문은 디스크에도 남지 않는다. 다른 프로그램이 열고 있어 못 지운 폴더만 적어 두었다가 다음에 켤 때 지운다"""
+    folder = lambda pid: DATA / "papers" / pid  # noqa: E731
+    add = lambda data: call("POST", "/api/papers", files={"file": ("d.pdf", data, "application/pdf")})  # noqa: E731
+    with held_analysis() as (started, gate):  # 분석하는 중(PDF가 열려 있다)
+        pid = add(pdf("Deleted while analyzing"))["paper"]["id"]
+        assert started.wait(10) and call("DELETE", f"/api/papers/{pid}") == {"ok": True} and not folder(pid).exists()
+        assert not rows("SELECT 1 FROM papers WHERE id=?", pid) and not server.state.jobs.active(pid)
+    files = [pdf("Stuck file"), pdf("Stuck then added again")]
+    gone, back = pids = [add(f)["paper"]["id"] for f in files]
+    until(lambda: not server.state.jobs.busy(), "분석")
+    with open(folder(gone) / "original.pdf", "rb"), open(folder(back) / "original.pdf", "rb"):
+        for pid in pids:
+            assert call("DELETE", f"/api/papers/{pid}") == {"ok": True}
+            assert folder(pid).exists() == (os.name == "nt") and not rows("SELECT 1 FROM papers WHERE id=?", pid)
+    assert add(files[1])["paper"]["id"] == back  # 같은 PDF는 같은 번호: 다시 넣은 논문은 지우지 않는다
+    until(lambda: not server.state.jobs.busy(), "분석")
+    folder("0123456789abcdef0123").mkdir()  # DB에 없지만 지우라고 한 적도 없는 폴더(DB를 예전 것으로 되돌려 놓은 사용자의 자료)
+    return gone, back
+
+
+def deleted_files_after_restart(gone: str, back: str):
+    folder = lambda pid: DATA / "papers" / pid  # noqa: E731
+    assert not folder(gone).exists() and (folder(back) / "original.pdf").exists() and folder("0123456789abcdef0123").exists()
+    assert not rows("SELECT 1 FROM leftover_dirs")
+    call("DELETE", f"/api/papers/{back}")
+
+
 def delete_everything():
     """모든 자료 지우기: 설정과 키는 고른 때만"""
+    with held_analysis() as (started, gate):  # 분석하는 중이어도 원문이 남지 않는다
+        j = call("POST", f"/api/papers/{P}/reanalyze?force=true")["job"]
+        with open(DATA / "papers" / Q / "original.pdf", "rb"):  # 못 지운 것은 적어 둔다
+            assert started.wait(10) and call("DELETE", "/api/data")
+        assert server.state.jobs.jobs[j["id"]].status == "cancelled"
+    assert [d.name for d in (DATA / "papers").iterdir()] == [r[0] for r in rows("SELECT name FROM leftover_dirs")] == ([Q] if os.name == "nt" else [])
+    server.state.storage.sweep_leftovers()
     assert config.DATA_DIR == DATA and DATA.name.startswith("paperlens-routes-test-")
     got = call("DELETE", "/api/data")
     assert got["settings"]["feedback"]["alias"] == "별명" and call("GET", "/api/papers")["papers"] == []
@@ -751,6 +1040,372 @@ def update_check():
         updates._install["state"], server.state.desktop = "idle", None
 
 
+def cut_answers():
+    """답이 도중에 오류로 끝나면 그때까지 받은 글을 남기고 뒤에 까닭을 붙인다(저장한 것과 done이 같다). 구독·API 키·여러 논문 대화"""
+    chat = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"]
+    why, real = "Plan allowance exhausted", (fake_ai.reply, fake_ai._Claude._run, fake_ai._sse)
+    limit = json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": why}).encode() + b"\n"
+    stop = {"type": "error", "error": {"type": "api_error", "message": why}}
+    fake_ai._Claude._run = lambda self: (limit if b'"type": "result"' in x else x for x in real[1](self))
+    fake_ai._sse = lambda ev, named: real[2]([stop if e["type"] == "content_block_stop" else e for e in ev if e["type"] not in ("message_delta", "message_stop")], named)
+    explain = {"action": "explain", "selection": {"text": "Alpha cut", "page": 1, "segIds": ["s2"]}}
+    cached = rows("SELECT * FROM ai_cache")
+    os.environ["ANTHROPIC_API_KEY"] = KEY
+
+    def ask(path, body, text):
+        fake_ai.reply = lambda *a, **k: text
+        ev = events(call("POST", path + "/ask", body))
+        assert [e["type"] for e in ev[-2:]] == ["error", "done"] and why in ev[-2]["message"], ev
+        msg, saved = ev[-1]["message"], call("GET", path + ("/messages" if "papers" in path else ""))["messages"][-1]
+        assert msg["content"] == saved["content"] and msg["payload"]["error"] is saved["payload"]["error"] is True, (msg, saved)
+        got, _, tail = msg["content"].rpartition("⚠️ ")
+        assert tail == ev[-2]["message"], msg
+        return got, msg["payload"], saved["payload"]
+
+    paper, room, multi = f"/api/papers/{P}", f"/api/chats/{chat}", {"question": "차이는?"}
+    try:
+        # 덜 온 근거 표시는 뺀다. 받은 글이 없거나 근거 표시뿐이면 전처럼 오류 한 줄
+        assert ask(paper, explain, "받은 글 [[s2]]. 다음 [[s")[0] == "받은 글 [[s2]]. 다음\n\n"
+        assert ask(paper, explain, "[[s2]]")[0] == ask(room, multi, " ")[0] == ""
+        got, now, saved = ask(room, multi, "받은 글 [[P1: s2, P9:s1]]. 다음 [[P1:s")
+        assert got == "받은 글 [[P1:s2]]. 다음\n\n" and list(now["cites"]) == list(saved["cites"]) == ["1:s2"], (got, now)
+        # 앞 대화로 다시 보낼 때는 전처럼 뺀다
+        again = ai.questions._cc_history_text(server.state.storage, P) + ai.multi_chat.multi_history_text(server.state.storage.get_chat_messages(chat))
+        assert "받은 글" not in again and why not in again, again
+        call("PUT", "/api/settings", {"engine": "api"})
+        got, now, saved = ask(paper, explain, "받은 글.")
+        assert got == "받은 글.[[c:1]]\n\n" and now["citations"] == saved["citations"] and now["citations"][0]["quote"] == "시험 근거", (got, now)
+        assert rows("SELECT * FROM ai_cache") == cached  # 반쪽 답은 다음에 다시 쓰지 않는다
+    finally:
+        fake_ai.reply, fake_ai._Claude._run, fake_ai._sse = real
+        del os.environ["ANTHROPIC_API_KEY"]
+        call("PUT", "/api/settings", {"engine": "claude_code"})
+    call("DELETE", f"{paper}/messages")
+    call("DELETE", room)
+
+
+def retry_cut_chat():
+    """여러 논문 대화의 다시 보내기: 연결이 끊겨 '(중단됨)'으로 저장된 답이나 답 없이 남은 질문도 바꾼다(같은 질문이 두 번 남지 않게)"""
+    chat, st = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"], server.state.storage
+    shown = lambda: [(m["role"], m["content"]) for m in call("GET", f"/api/chats/{chat}")["messages"]]  # noqa: E731
+    ask = lambda q, **k: call("POST", f"/api/chats/{chat}/ask", {"question": q, **k})  # noqa: E731
+    for stopped in (True, False):
+        ask("앞 질문")
+        before = shown()
+        st.add_chat_message(chat, "user", "차이는?", {})
+        if stopped:
+            st.add_chat_message(chat, "assistant", "받은 글\n\n> (중단됨)", {"stopped": True})
+        ask("차이는?", retry=True)
+        assert shown()[:-1] == [*before, ("user", "차이는?")] and "정해진" in shown()[-1][1], shown()
+    # 다른 질문이거나 다시 보내기가 아니면 지우지 않는다
+    st.add_chat_message(chat, "user", "남은 질문", {})
+    before = shown()
+    ask("다른 질문", retry=True)
+    st.add_chat_message(chat, "user", "남은 질문", {})
+    ask("남은 질문")
+    assert shown()[: len(before)] == before and len(shown()) == len(before) + 5
+    call("DELETE", f"/api/chats/{chat}")
+
+
+def lost_connection():
+    """서버가 답 조각을 보내지 못하고 있을 때 연결이 끊겨도(느린 연결) 바로 정리한다: 받은 글은 '(중단됨)'으로 남고, claude 실행이 꺼지고,
+    '다시 분석'이 계속 막히지 않는다. 쓰레기 수집이 우연히 치워 주는 것에 기대지 않는지 보려고 꺼 둔다"""
+    chat = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"]
+    st, killed = server.state.storage, []
+    pieces, reply, kill, delay = fake_ai._pieces, fake_ai.reply, fake_ai._Claude.kill, fake_ai._opt["delay"]
+
+    async def lose(path, body, last):
+        """last: 이 말이 든 조각을 보내다가 막히고 끊긴다"""
+        asked, stuck = [json.dumps(body).encode()], asyncio.Event()
+
+        async def receive():
+            if asked:
+                return {"type": "http.request", "body": asked.pop(), "more_body": False}
+            await stuck.wait()
+            await asyncio.sleep(0.1)  # 그 사이 다음 조각이 막힌 보내기 뒤에 선다(답 만드는 함수는 yield에서 멈춰 있다)
+            return {"type": "http.disconnect"}
+
+        async def send(m):
+            if last in m.get("body", b"").decode():
+                stuck.set()
+                await asyncio.sleep(0.3)  # uvicorn도 끊긴 것을 안 뒤에 막혔던 보내기를 푼다
+
+        headers = [(b"host", LOCAL[7:].encode()), (b"x-paperlens", b"1"), (b"content-type", b"application/json")]
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": path, "raw_path": path.encode(), "root_path": "", "query_string": b"", "headers": headers, "client": ("127.0.0.1", 1), "server": ("127.0.0.1", config.PORT)}
+        await asyncio.wait_for(server.app(scope, receive, send), 10)
+
+    fake_ai._pieces, fake_ai._opt["delay"] = lambda text: [f"글{i} " for i in range(300)], 0.01
+    fake_ai._Claude.kill = lambda self: killed.append(self) or kill(self)
+    gc.collect()
+    gc.disable()
+    try:
+        for path, body, last, saved in (
+            (f"/api/papers/{P}/ask", {"action": "ask", "question": "무엇인가요?"}, "글5 ", lambda: st.get_messages(P)[-1]),
+            (f"/api/papers/{P}/ask", {"action": "translate", "selection": {"text": "Alpha lost", "page": 1, "segIds": ["s2"]}}, "글5 ", lambda: st.get_messages(P)[-1]),
+            (f"/api/chats/{chat}/ask", {"question": "차이는?"}, "글5 ", lambda: st.get_chat_messages(chat)[-1]),
+        ):
+            killed.clear()
+            c.portal.call(lose, path, body, last)
+            assert not server.state.asking[P] and not server.state.asking[Q], (path, dict(server.state.asking))
+            m = saved()
+            assert m["role"] == "assistant" and m["payload"].get("stopped") and m["content"].startswith("글0 글1 ") and m["content"].endswith(i18n.msg("ask.stopped")), (path, m)
+            until(lambda: killed, "claude 실행 끄기")
+        # 오류를 알리다가 끊겨도 까닭이 남는다
+        fake_ai._pieces, fake_ai.reply = pieces, lambda *a, **k: " "
+        for path, body, saved in ((f"/api/papers/{P}/ask", {"action": "ask", "question": "빈 답?"}, lambda: st.get_messages(P)[-1]), (f"/api/chats/{chat}/ask", {"question": "빈 답?"}, lambda: st.get_chat_messages(chat)[-1])):
+            c.portal.call(lose, path, body, i18n.msg("ai.empty"))
+            assert not server.state.asking[P] and saved()["payload"].get("error") and i18n.msg("ai.empty") in saved()["content"], (path, saved())
+    finally:
+        gc.enable()
+        fake_ai._pieces, fake_ai.reply, fake_ai._Claude.kill, fake_ai._opt["delay"] = pieces, reply, kill, delay
+    with held_analysis() as (started, gate):
+        gate.set()
+        assert job(call("POST", f"/api/papers/{P}/reanalyze?force=true")["job"])["status"] == "done"
+    call("DELETE", f"/api/papers/{P}/messages")
+    call("DELETE", f"/api/chats/{chat}")
+
+
+def changed_while_waiting():
+    """AI를 기다리는 사이 다시 분석이 문단 번호를 바꿨으면 짝인 번역 글을 옛 번호로 저장하지 않는다. 지운 논문·대화에 뒤늦게 온 답은 남기지 않는다"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from paperlens.ai import pairs
+
+    st, url = server.state.storage, f"/api/papers/{P}"
+    real, asked, go = (pairs.find_ko_pair, pairs.find_en_pair), threading.Event(), threading.Event()
+
+    async def held_ko(storage, pid, en, ko, excerpt, settings):
+        asked.set()
+        while not go.is_set():
+            await asyncio.sleep(0.02)
+        return ko
+
+    async def held_en(storage, pid, en, ko, excerpt, settings):
+        await held_ko(storage, pid, en, ko, excerpt, settings)
+        return en
+
+    segs = {s["id"]: s for s in st.load_structure(P)["segments"]}
+    st.save_translations(P, [(i, ai.texts.src_hash(s), f"{i} 부분만의 글이다.", "sonnet", "") for i, s in segs.items()], "ko")  # 문단마다 다른 글
+    hl = call("POST", f"{url}/marks", {"kind": "hl", "page": 1, "x": 0.2, "y": 0.15, "rects": [[1, 0.2, 0.14, 0.5, 0.16]], "quote": "Alpha study"})["mark"]["id"]
+    on = next(b["seg"] for b in st.load_structure(P)["blocks"] if b["bbox"][1] == 108)
+    ul = call("POST", f"{url}/marks", {"kind": "ul", "page": 1, "x": 0.2, "y": 0.15, "ko": [{"seg": on, "q": "부분만의"}], "quote": "부분만의"})["mark"]["id"]
+    pairs.find_ko_pair, pairs.find_en_pair = held_ko, held_en
+    try:
+        with held_analysis() as (_started, gate), ThreadPoolExecutor(1) as pool:
+            gate.set()
+            for again in (True, False):
+                for mid, path, key in ((hl, "ko-pair", "koPair"), (ul, "en-pair", "enPair")):
+                    asked.clear()
+                    go.clear()
+                    got = pool.submit(call, "POST", f"{url}/marks/{mid}/{path}")
+                    assert asked.wait(10)
+                    if again:
+                        assert job(call("POST", f"{url}/reanalyze?force=true")["job"])["status"] == "done"
+                    go.set()
+                    pair = got.result(20)["mark"].get(key)
+                    if key == "enPair":  # PDF 위의 자리라 번호가 바뀌어도 그대로 맞는다
+                        assert pair and pair[0][0] == 1 and 0.13 < pair[0][2] < 0.25, pair
+                    elif again:
+                        assert pair is None, pair
+                    else:
+                        tr = st.get_translations(P, "ko")
+                        assert pair and all(k["q"] == ai.texts.KO_SKIP_RE.sub("", tr[k["seg"]]["ko"]) for k in pair), pair
+    finally:
+        pairs.find_ko_pair, pairs.find_en_pair = real
+    # 답을 받는 중에 지움
+    gone = st.add_paper(pdf("Gone study"), "gone.pdf")[0]["id"]
+    st.save_structure(gone, st.load_structure(P))
+    st.update_paper(gone, title="Gone study", pages=2, status="ready", analysis_version=common.ANALYSIS_VERSION)
+    chat = call("POST", "/api/chats", {"papers": [P, Q]})["chat"]["id"]
+    fake_ai._opt["delay"] = 0.3
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            for path, body, drop, table in (
+                (f"/api/papers/{gone}/ask", {"action": "ask", "question": "무엇인가요?"}, f"/api/papers/{gone}", "messages WHERE paper_id"),
+                (f"/api/chats/{chat}/ask", {"question": "차이는?"}, f"/api/chats/{chat}", "chat_messages WHERE chat_id"),
+            ):
+                got = pool.submit(call, "POST", path, body)
+                until(lambda: +server.state.asking, "답을 받는 중")
+                call("DELETE", drop)
+                assert events(got.result(20))[-1]["type"] == "done"
+                assert not rows(f"SELECT role FROM {table}=?", drop.rsplit("/", 1)[1]), table
+    finally:
+        fake_ai._opt["delay"] = 0.0
+
+
+def asked_once():
+    """못 읽은 수식과 빈 용어 목록도 기억해 다시 묻지 않는다. 오류·빈 답·꼴이 어긋난 답은 기억하지 않고, 다시 번역(용어)·다시 분석(둘 다)하면 다시 묻는다"""
+    st, reply, run = server.state.storage, fake_ai.reply, fake_ai._Claude._run
+    pid = st.add_paper(pdf("Math study"), "math.pdf")[0]["id"]
+    s = st.load_structure(P)
+    for x in s["segments"]:
+        x["text"] = x["plain"] = "Math study value " + "□ and □" * (x["kind"] == "text") + x["id"]
+        x["ub"] = [[1, 72, 110, 80, 122], [1, 90, 110, 98, 122]] if x["kind"] == "text" else []
+    st.save_structure(pid, s)
+    st.update_paper(pid, title="Math study", pages=2, status="ready", analysis_version=common.ANALYSIS_VERSION)
+    said, asked = {"ocr": "1\t?\n2\tx_{1}", "terms": "NONE"}, []
+
+    def fake(system, user, images=0):
+        kind = "ocr" if system.startswith("You transcribe") else "terms" if "terminology list" in system else ""
+        if not kind:
+            return reply(system, user, images)
+        asked.append((kind, images))
+        return said[kind]
+
+    def limited(self):
+        list(run(self))
+        yield json.dumps({"type": "result", "is_error": True, "result": "You've hit your session limit"}).encode() + b"\n"
+
+    def times(kind, fn, n):
+        asked.clear()
+        fn()
+        assert sum(k == kind for k, _ in asked) == n, (kind, n, asked)
+        return asked
+
+    ask = lambda: events(call("POST", f"/api/papers/{pid}/ask", {"action": "ask", "question": "무엇인가요?", "selection": {"text": "value", "page": 1, "segIds": ["s2"]}}))  # noqa: E731
+
+    def translate(force=False, status="done"):
+        call("DELETE", f"/api/papers/{pid}/translations")
+        assert job(call("POST", f"/api/papers/{pid}/translate", {"force": force})["job"])["status"] == status
+
+    def again():
+        with held_analysis() as (_started, gate):
+            gate.set()
+            assert job(call("POST", f"/api/papers/{pid}/reanalyze?force=true")["job"])["status"] == "done"
+
+    fake_ai.reply = fake
+    try:
+        # 오류와 빈 답은 '없음'이 아니다
+        fake_ai._Claude._run = limited
+        times("ocr", ask, 1)
+        times("terms", lambda: translate(status="error"), 1)
+        fake_ai._Claude._run = run
+        blank, said = said, {"ocr": " ", "terms": " "}
+        times("ocr", ask, 1)
+        times("terms", translate, 1)
+        for bad in ("I'm sorry, but I can't help with that.", "| model | 모델 |", "model: 모델", "None of the terms vary."):  # 거절·꼴이 어긋난 답
+            said = {"ocr": bad, "terms": bad}
+            times("ocr", ask, 1)
+            times("terms", translate, 1)
+        for bad in ("1\t", "1.  ", "1: $$", "2\tx_{1}"):  # 첫 그림은 번호 뒤가 비었거나 답에서 빠졌다
+            said = {**blank, "ocr": bad}
+            times("ocr", ask, 1)
+        said = blank
+        assert times("ocr", ask, 1) == [("ocr", 1)], asked
+        times("ocr", ask, 0)
+        times("terms", translate, 1)
+        times("terms", translate, 0)
+        times("terms", lambda: translate(force=True), 1)
+        again()
+        assert times("ocr", ask, 1) == [("ocr", 1)], asked  # 읽은 수식은 다시 묻지 않는다
+        times("terms", translate, 1)
+        said["terms"] = "model => 모델"
+        times("terms", lambda: translate(force=True), 1)
+        times("terms", lambda: translate(force=True), 0)
+    finally:
+        fake_ai.reply, fake_ai._Claude._run = reply, run
+    call("DELETE", f"/api/papers/{pid}")
+
+
+def other_language():
+    """번역·요약이 도는 중에 출력 언어를 바꾸면 새 언어의 화면에는 옛 언어 작업이 안 보이고, 시작을 누르면 옛 것이 멈추고 새 언어로 돈다(된 번역은 남는다)"""
+    url, st = f"/api/papers/{P}", server.state.storage
+    speak = lambda lang: call("PUT", "/api/settings", {"outputLanguage": lang})  # noqa: E731
+    seen = lambda kind: [(j["id"], j["status"]) for j in call("GET", url)["jobs"] if j["kind"] == kind and j["status"] == "running"]  # noqa: E731
+    for lang in ("ko", "en"):
+        st.clear_translations(P, lang)
+    first = st.load_structure(P)["segments"][0]
+    st.x("DELETE FROM summaries WHERE paper_id=?", (P,))
+    try:
+        for kind, path, get in (("translate", f"{url}/translate", f"{url}/translations"), ("summary", f"{url}/summary", f"{url}/summary")):
+            speak("ko")
+            fake_ai._opt["delay"] = 0.2
+            old = call("POST", path, {})["job"]
+            assert old["lang"] == "ko" and seen(kind) == [(old["id"], "running")] and call("POST", path, {})["job"]["id"] == old["id"]
+            if kind == "translate":  # 한 문단은 됐다
+                st.save_translations(P, [(first["id"], ai.texts.src_hash(first), "먼저 된 번역이다.", "sonnet", "")], "ko")
+            speak("en")
+            assert not seen(kind) and call("GET", get)["job"] is None  # 새 언어로는 아직 시작하지 않았다
+            # 설정이 바뀐 줄 모르는 다른 창은 제 언어를 실어 불러 제 작업을 끝까지 본다
+            assert old["id"] in [j["id"] for j in call("GET", url + "?lang=ko")["jobs"]] and call("GET", get + "?lang=ko")["job"]["id"] == old["id"]
+            assert call("POST", path, {"lang": "ko"})["job"]["id"] == old["id"]
+            assert [j["id"] for p in call("GET", "/api/papers")["papers"] if p["id"] == P for j in p["jobs"]] == [old["id"]]  # 서재에는 보인다
+            call("POST", f"{url}/reanalyze", status=409)
+            if kind == "translate":
+                call("DELETE", get)  # 이 언어의 번역만 지운다: 다른 언어의 작업은 그대로
+                assert server.state.jobs.jobs[old["id"]].status == "running" and not server.state.jobs.jobs[old["id"]].cancelled
+            new = call("POST", path, {})["job"]
+            assert new["id"] != old["id"] and new["lang"] == "en" and call("POST", path, {})["job"]["id"] == new["id"], (old, new)
+            assert seen(kind) == [(new["id"], "running")] and call("GET", get)["job"]["id"] == new["id"]
+            fake_ai._opt["delay"] = 0.0
+            assert job(new)["status"] == "done"
+            until(lambda: server.state.jobs.jobs[old["id"]].status == "cancelled", "옛 언어 작업 멈춤")
+            assert not seen(kind)
+        assert len(st.get_translations(P, "en")) == st.load_structure(P)["stats"]["translatableSegments"]
+        assert st.get_translations(P, "ko")[first["id"]]["ko"] == "먼저 된 번역이다."
+        assert st.get_summary(P, "en") and not st.get_summary(P, "ko")
+    finally:
+        fake_ai._opt["delay"] = 0.0
+        speak("ko")
+
+
+def import_address():
+    """주소로 가져오기: 한글이 든 주소를 인코딩하고, 내부 주소는 이름을 풀어 본 뒤에·넘겨질 때마다 막고, 확인한 주소로만 잇는다. 프록시도 된다"""
+    get = lambda url, status=200: call("POST", "/api/papers/import-url", {"url": url}, status)  # noqa: E731
+    blocked = i18n.msg("import.blocked_url")
+    with fake_net(pdf("Imported again")) as (asked, dns, went):
+        # 한글 주소: 경로·검색어는 퍼센트, 도메인은 퓨니코드. 이미 인코딩한 것은 그대로
+        dns["xn--bj0bj06e.xn--3e0b707e"] = ["93.184.216.35"]
+        for url, sent, name in (
+            ("http://example.org/논문/한글 글.pdf?이름=값&a=%20b#끝", "//example.org/%EB%85%BC%EB%AC%B8/%ED%95%9C%EA%B8%80%20%EA%B8%80.pdf?%EC%9D%B4%EB%A6%84=%EA%B0%92&a=%20b", "한글 글.pdf"),
+            ("http://example.org/%EB%85%BC문%2F100%.pdf", "//example.org/%EB%85%BC%EB%AC%B8%2F100%25.pdf", "100%.pdf"),
+            ("http://example.org/a(1)_[x]~b;v=1,2/c+d.pdf?q=a+b:c/d", "//example.org/a(1)_[x]~b;v=1,2/c+d.pdf?q=a+b:c/d", "c+d.pdf"),
+            ("http://한글.한국:8080/a.pdf", "//xn--bj0bj06e.xn--3e0b707e:8080/a.pdf", "a.pdf"),
+        ):
+            got = get(url)
+            assert asked[-1] == sent and got["paper"]["filename"] == name, (url, asked[-1], got["paper"]["filename"])
+            job(got["job"])
+            call("DELETE", f"/api/papers/{got['paper']['id']}")
+        for url in ("http://한글..한국/a.pdf", "http://example.org:x/a.pdf", "http://:80/a.pdf"):
+            assert get(url, 400)["error"] == i18n.msg("import.need_url"), url
+        # 푼 주소가 하나라도 내부 것이면 잇지 않는다
+        for i, ips in enumerate((["10.0.0.5"], ["172.16.3.4"], ["93.184.216.34", "192.168.0.9"], ["169.254.169.254"], ["100.64.1.2"], ["224.0.0.1"], ["255.255.255.255"], ["::1"], ["::"], ["fe80::1"], ["fd00::1"], ["fec0::1"], ["ff0e::1"],
+                                ["::ffff:127.0.0.1"], ["::127.0.0.1"], ["64:ff9b::10.0.0.5"], ["2002:7f00:1::"], ["2001:0:1::1"])):
+            dns[f"in{i}.example"] = ips
+            asked.clear(), went.clear()
+            for url in (f"http://in{i}.example/a.pdf", f"http://example.org/to?http://in{i}.example/a.pdf"):
+                assert get(url, 400)["error"] == blocked, (url, ips)
+            assert went == ["93.184.216.34"] and len(asked) == 1, (ips, went, asked)
+        for url in ("http://10.0.0.5/a.pdf", "http://127.0.0.1:8765/api/papers", "http://[::ffff:10.0.0.5]/a.pdf", "http://ｌｏｃａｌｈｏｓｔ/a.pdf"):
+            assert get(url, 400)["error"] == blocked and get("http://example.org/to?" + url, 400) and went == ["93.184.216.34"] * len(went), url
+        asked.clear()
+        assert "error" in get("http://example.org/to?ftp://in0.example/a.pdf", 400) and len(asked) == 1  # http가 아닌 곳으로 넘어가지 않는다
+        # 확인할 때와 이을 때 다른 주소를 주는 이름(DNS 리바인딩): 한 번만 풀어 그 주소로 잇는다
+        dns["flip.example"] = [["93.184.216.36"], ["127.0.0.1"]]
+        went.clear()
+        got = get("http://flip.example/a.pdf")
+        assert went == ["93.184.216.36"] and dns["flip.example"] == [["127.0.0.1"]] and got["created"], (went, dns["flip.example"])
+        # 되는 곳: 다른 공개 주소로 넘김, NAT64(IPv6만 있는 망), 이름을 가짜 주소로 푸는 VPN
+        dns.update({"six.example": ["64:ff9b::5db8:d822"], "vpn.example": ["198.18.0.7"]})
+        for url in ("http://example.org/to?http://arxiv.org/pdf/1", "https://six.example/a.pdf", "http://vpn.example/a.pdf"):
+            assert get(url)["created"] is False, url
+        # 프록시를 쓰면 프록시(내부 주소여도)로 잇고, 이름은 프록시가 푼다. 내부 주소를 넘겨 달라고 하지는 않는다
+        urllib.request.getproxies = lambda: {"http": "http://127.0.0.1:3128"}
+        went.clear(), asked.clear()
+        assert get("http://only-proxy-knows.example/a.pdf")["created"] is False
+        assert went == ["127.0.0.1"] and asked == ["http://only-proxy-knows.example/a.pdf"], (went, asked)
+        urllib.request.getproxies = lambda: {"http": "http://127.0.0.1:3128", "https": "http://127.0.0.1:3128"}
+        # 이 PC에서는 못 푸는데 프록시는 내부 주소로 읽을 수 있는 꼴: 퍼센트로 적은 호스트, 네 숫자가 아닌 IP
+        odd = ("//%31%32%37.0.0.1:8/a.pdf", "//%69n0.example/a.pdf", "//127.0.0.1%3A8/a.pdf", "//2130706433/a.pdf", "//0x7f000001/a.pdf", "//127.1/a.pdf", "//0177.0.0.1/a.pdf", "//127.0.0.0x1/a.pdf", "//127.0.0.1./a.pdf")
+        for url in ("http://10.0.0.5/a.pdf", "http://in0.example/a.pdf", "http://localhost/a.pdf", *(f"{s}:{x}" for s in ("http", "https") for x in odd)):
+            assert get(url, 400)["error"] == blocked and len(went) == 1, (url, went)
+        assert get("http://93.184.216.34/a.pdf")["created"] is False and get("http://a4.7up.example/a.pdf")["created"] is False
+        for url in ("http:" + x for x in odd):  # 넘겨질 때도
+            went.clear()
+            assert get("http://example.org/to?" + url, 400)["error"] == blocked and went == ["127.0.0.1"], (url, went)
+        call("DELETE", f"/api/papers/{got['paper']['id']}")
+
+
 # ---- 돌리기 ----
 
 (DATA / "claude.exe").touch()  # 빈 파일: '설치됨'으로 보이게(실행은 fake_ai가 가로챈다)
@@ -761,7 +1416,8 @@ STALE_PROMPT, FRESH_PROMPT = (cc_engine.PROMPTS_DIR / f"{n}.txt" for n in ("old"
 for f, age in ((STALE_PROMPT, 30), (FRESH_PROMPT, 1)):
     f.write_text("x", encoding="utf-8")
     os.utime(f, (time.time() - age * 86400,) * 2)
-interrupted = seed("Gamma study", status="analyzing", version=0, translated=False), seed("Delta study", version=1, translated=False), seed("Eta study", version=1)
+interrupted = seed("Gamma study", status="analyzing", version=0, translated=False), seed("Delta study", version=1, translated=False), seed("Eta study", version=1), seed("Eta study", version=1, lang="en")
+engine_check_off_loop()
 with app():
     startup(*interrupted)
     every_route()
@@ -781,13 +1437,26 @@ with app():
     reports()
     questions()
     chats()
+    empty_answers()
     feedback()
+    left = deleted_files()
 with app():  # 껐다 다시 켜도 그대로
+    deleted_files_after_restart(*left)
     assert call("GET", f"/api/papers/{P}")["paper"]["position"]["page"] == 2 and call("GET", f"/api/papers/{P}/translations")["translated"] == 3
     reanalyze()
+    analysis_and_ai()
+    analysis_stops()
+    cut_answers()
+    retry_cut_chat()
+    lost_connection()
+    changed_while_waiting()
+    asked_once()
+    other_language()
+    import_address()
     delete_everything()
 left = set(API) - passed
 assert left == set(ELSEWHERE), f"시험하지 않은 주소 {sorted(left - set(ELSEWHERE))}, 목록에서 뺄 것 {sorted(set(ELSEWHERE) - left)}"
+assert not on_loop, on_loop[0]
 assert not fake_ai.leaks and not fake_ai.unknown, (fake_ai.leaks, fake_ai.unknown)
 shutil.rmtree(DATA, ignore_errors=True)
 print("ok")

@@ -23,6 +23,13 @@ export class ApiError extends Error {
   }
 }
 
+/** 서버에 닿지 못하거나 받다가 끊기면(TypeError) 브라우저의 영어 글('Failed to fetch') 대신 화면 언어로.
+ *  status는 없는 채로 둔다(marksave·note가 그것으로 '못 닿음'과 거절을 가려 다시 보낸다). 멈춘 것(AbortError)은 그대로 */
+const offline = (e: any): never => {
+  throw e?.name === 'TypeError' ? new Error(t('c.offline'), { cause: e }) : e
+}
+const request = (url: string, init: RequestInit) => fetch(url, init).catch(offline)
+
 async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = t('c.requestFailed')(res.status)
@@ -43,13 +50,13 @@ async function handle<T>(res: Response): Promise<T> {
     }
     throw new ApiError(msg, res.status, code)
   }
-  return res.json() as Promise<T>
+  return res.json().catch(offline) as Promise<T>
 }
 
 export async function get<T = any>(url: string): Promise<T> {
   const sample = handleSampleGet(url)
   if (sample !== undefined) return sample as T
-  return handle<T>(await fetch(url, { headers: headers(url) }))
+  return handle<T>(await request(url, { headers: headers(url) }))
 }
 
 /** keepalive: 창을 닫는 중에도 끝까지 보낸다(보내는 글이 64KB 아래일 때만 쓸 수 있다) */
@@ -57,7 +64,7 @@ export async function send<T = any>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   const sample = handleSampleSend(method, url, body)
   if (sample !== undefined) return sample as T
   return handle<T>(
-    await fetch(url, {
+    await request(url, {
       method,
       headers: body !== undefined ? { ...headers(url), 'Content-Type': 'application/json' } : headers(url),
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -68,15 +75,15 @@ export async function send<T = any>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
 
 /** POST 후 받은 파일(Blob) */
 export async function sendForBlob(url: string, body: unknown): Promise<Blob> {
-  const res = await fetch(url, { method: 'POST', headers: { ...H(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await request(url, { method: 'POST', headers: { ...H(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   if (!res.ok) await handle(res)
-  return res.blob()
+  return res.blob().catch(offline)
 }
 
 export async function getBlob(url: string): Promise<Blob> {
-  const res = await fetch(url, { headers: headers(url) })
+  const res = await request(url, { headers: headers(url) })
   if (!res.ok) await handle(res)
-  return res.blob()
+  return res.blob().catch(offline)
 }
 
 /** 받은 파일을 내려받기 폴더로 저장한다 */
@@ -96,13 +103,13 @@ export async function upload<T = any>(url: string, file: File | FormData): Promi
     fd = new FormData()
     fd.append('file', file as File)
   }
-  return handle<T>(await fetch(url, { method: 'POST', headers: headers(url), body: fd }))
+  return handle<T>(await request(url, { method: 'POST', headers: headers(url), body: fd }))
 }
 
 /** POST 후 server-sent events를 읽는다. */
 export async function stream(url: string, body: unknown, onEvent: (ev: any) => void, signal?: AbortSignal): Promise<void> {
   if (await handleSampleStream(url, body, onEvent, signal)) return
-  const res = await fetch(url, {
+  const res = await request(url, {
     method: 'POST',
     headers: { ...H(), 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(body),
@@ -116,7 +123,7 @@ export async function stream(url: string, body: unknown, onEvent: (ev: any) => v
   const dec = new TextDecoder()
   let buf = ''
   for (;;) {
-    const { value, done } = await reader.read()
+    const { value, done } = await reader.read().catch(offline)
     if (done) break
     buf += dec.decode(value, { stream: true })
     let i: number

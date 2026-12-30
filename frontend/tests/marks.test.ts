@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { askPoint, askSpot, askThread, explainCard, freeSpot, isExplain, isPaint, koHighlightName, koPartsOf, mergeLines, segAt, segPoint } from '../src/reader/marks/marks.ts'
 import type { Mark, Message, Structure } from '../src/shared/types.ts'
-
 const structure = {
   pages: [{ w: 600, h: 800 }],
   blocks: [

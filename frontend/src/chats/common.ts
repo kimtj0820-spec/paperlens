@@ -7,6 +7,8 @@ const CHAT_KEY = 'pl-chat'
 /** 서재 화면에서 보던 탭(Library가 읽고 쓴다) */
 export const LIB_TAB_KEY = 'pl-lib-tab'
 export type Filter = 'all' | 'none' | number
+/** 대화마다 쓰던 질문을 기억하는 이름(library/kept.ts). 서재와 읽기 화면의 같은 대화가 함께 쓴다 */
+export const draftKey = (id: number) => `chat-draft-${id}`
 // 요약 없는 논문: 요약 대신 본문을 보낸다(chats.build_context: 다 들어가면 전부, 길이 한도를 넘으면 초록·결론 같은 중요한 절부터). 알림 글은 사전의 'mc.noSumTip'
 
 export function savedChat(): number | null {

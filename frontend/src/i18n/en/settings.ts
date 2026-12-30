@@ -44,6 +44,7 @@ export const enSettings: typeof koSettings = {
   'set.more': 'Details',
   'set.checking': 'Checking…',
   'set.recheck': 'Check again',
+  'set.reread': 'Reload',
   'set.advanced': 'Advanced',
   'set.undone': 'Undone',
   'set.dateTime': (d, hm) => `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} ${hm}`,
@@ -56,6 +57,7 @@ export const enSettings: typeof koSettings = {
   'set.meter.overage': 'Usage is currently billed as extra usage (overage). Check the Claude app settings.',
   'set.meter.overageOff': 'Extra usage (overage) is off, so tasks stop without charges when you reach the limit.',
 
+  'set.readFailed': (msg) => `Couldn't load the settings: ${msg}`,
   'set.saveFailed': (msg) => `Couldn't save: ${msg}`,
   'set.docTitle': 'Settings · PaperLens',
   'set.closeAria': 'Close settings',
@@ -167,6 +169,7 @@ export const enSettings: typeof koSettings = {
   'set.usage.setupAi': 'Set up AI connection',
   'set.usage.byTask': 'Usage by task',
   'set.usage.byTaskNote': 'Since first use, in tokens',
+  'set.usage.readFailed': (msg) => `Couldn't load your usage: ${msg}`,
   'set.usage.none': 'No usage recorded yet.',
   'set.usage.colTask': 'Task',
   'set.usage.colModel': 'Model',

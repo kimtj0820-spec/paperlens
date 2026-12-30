@@ -270,3 +270,11 @@ const PARTIAL_RE = new RegExp(`\\[\\[(?:[^\\]\\n]{0,200}|\\s*s\\d+[^\\]\\n]{0,20
 export function hidePartialMarker(md: string): string {
   return md.replace(PARTIAL_RE, '')
 }
+
+/** 도중에 끊긴 답: 받은 글을 남기고 뒤에 까닭을 붙인다. 서버가 오류로 끝난 답을 저장하는 모양과 같다 */
+export const cutAnswer = (got: string, why: string) => [hidePartialMarker(got).trimEnd(), `⚠️ ${why}`].filter(Boolean).join('\n\n')
+/** cutAnswer의 반대: [받은 글, 까닭] */
+export function splitCut(md: string): [string, string] {
+  const i = Math.max(0, md.lastIndexOf('⚠️'))
+  return [md.slice(0, i).trimEnd(), md.slice(i).replace(/^⚠️\s*/, '')]
+}

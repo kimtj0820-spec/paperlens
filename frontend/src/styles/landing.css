@@ -969,8 +969,7 @@
   .lp-shot-stage {
     padding: 12px;
   }
-  .ad-landing-mid,
-  .ad-library-footer {
+  .ad-landing-mid {
     min-height: 100px;
   }
   .demo-pill {

@@ -18,7 +18,8 @@ import { SelBar } from './float/SelBar'
 import { TocNav } from './TocNav'
 import { TransStatus } from './TransStatus'
 import { AI_MIN_W, useAiWidth } from './useAiWidth'
-import type { AiTab } from './ai/props'
+import { setKept } from '../library/kept'
+import { askDraft, type AiTab } from './ai/props'
 import { currentAnswerQuote, setCardQuote, type AnswerQuote } from './answerquote'
 import { drawnFigure, figureRequest, figureTarget, type FigureHit } from './pdf/figmenu'
 import {
@@ -52,13 +53,15 @@ import { chatModel, paperHash } from '../chats/common'
 import { addFig, readNote, sameFig, type NoteSpot, type SaveState } from './marks/note'
 import { NoteTab, type NoteReveal } from './marks/Notes'
 import { linkJump, type PdfLink } from './linkpreview'
-import { noteSaverOf } from './marks/notesavers'
+import { markSaverOf, noteSaverOf } from './marks/notesavers'
 import type { PdfHandle } from './pdf/panetypes'
 import { PdfPane } from './pdf/PdfPane'
 import { flashRects, quoteBlock, translatedRects } from './citeflash'
-import { fixTrLang, syncOutput, t, trLang, useLang, useOutSetting } from '../i18n'
+import { cutAnswer, hidePartialMarker } from '../shared/markdown'
+import { fixTrLang, outLang, syncOutput, t, trLang, useLang, useOutSetting } from '../i18n'
 import { isTyping, keyOf, scAction, scHint, scKey, type ScGroup } from '../shared/shortcuts'
 import { pref, setPref } from '../shared/theme'
+import { setTitle } from '../shared/title'
 import { tocLabel } from './toc'
 import { isTouch, onTouchSelect } from '../shared/touch'
 import { TranslationPane } from './TranslationPane'
@@ -82,6 +85,23 @@ type Props = {
 }
 
 type TransState = { items: Record<string, Translation>; total: number; translated: number; job: Job | null }
+
+/** 이 창이 보이는 출력 언어로 묻는다. 안 실으면 서버는 설정의 언어로 답하는데, 다른 창·휴대폰이 설정을 바꿔도 이 창은 모른다
+ *  (제 작업이 목록에서 사라져 '번역 중…'이 안 끝나고, 지우기는 다른 언어의 번역을 지운다). 샘플 논문은 화면이 주소 글을 보고 답하므로 싣지 않는다 */
+const inLang = (pid: string) => (isSamplePaper(pid) ? '' : `?lang=${outLang()}`)
+
+/** 그 종류의 가장 새 작업(서버는 최근 10분의 끝난 작업까지 오래된 것부터 준다) */
+const newest = (jobs: Job[], kind: string) => jobs.findLast((j) => j.kind === kind)
+
+/** 답을 받는 중인 요청(논문마다). 서재나 다른 논문으로 가도 이어지고 서버가 답을 끝까지 저장하므로, 다시 연 화면이 기다리고 멈출 수 있게 화면 밖에 둔다 */
+const asks = new Map<string, AbortController>()
+/** 이 창이 답을 받는 중이거나, 마지막 말이 답 없는 질문이고 15분이 안 됐다(다른 창·기기에서 물음, 방금 새로 고침. ChatRoom과 같은 규칙) */
+const answerPending = (pid: string, ms: Message[]) => {
+  const last = ms.at(-1)
+  return asks.has(pid) || (last?.role === 'user' && Date.now() / 1000 - last.createdAt < 900)
+}
+/** 기다리는 답의 자리(대화 끝에 붙여 '살펴보는 중'·'답을 쓰는 중'으로 보인다) */
+const WAITING: Message = { id: -1, role: 'assistant', action: 'ask', content: '', payload: { citations: [] }, createdAt: 0, streaming: true, status: 'thinking' }
 
 export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSettings, onOpenFeedback, onOpenGuide, tourNonce = 0 }: Props) {
   const isSample = isSamplePaper(pid)
@@ -185,10 +205,12 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   /** AI 답(질문 탭·질문 카드)에서 글을 고르면 뜨는 '질문하기' 막대: 고른 글을 인용해 다시 묻는다 */
   const [quoteTool, setQuoteTool] = useState<{ quote: AnswerQuote; el: HTMLElement; anchor: DOMRect } | null>(null)
   const [streaming, setStreaming] = useState(false)
-  const abortRef = useRef<AbortController | null>(null)
+  const [waiting, setWaiting] = useState(false) // 이 화면이 받고 있지 않은 답을 기다리는 중(저장되면 읽어 온다)
+  const shownMessages = useMemo(() => (waiting ? [...messages, WAITING] : messages), [waiting, messages])
 
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(0)
+  const [pageDraft, setPageDraft] = useState<string | null>(null) // 쪽 번호 칸에 치는 중인 글(null = 지금 쪽)
   const [scale, setScale] = useState(1)
   const [findQ, setFindQ] = useState('')
   const [findOpen, setFindOpen] = useState(false)
@@ -236,29 +258,38 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 4500)
   }
 
+  // 브라우저 탭·앱 창의 제목. 다른 화면으로 나가면 'PaperLens'
+  useEffect(() => {
+    if (!paper?.title) return
+    setTitle(`${paper.title} - PaperLens`)
+    return () => setTitle('PaperLens')
+  }, [paper?.title])
+
   // ----- 불러오기 -----
+  const markSaves = useMemo(() => markSaverOf(pid), [pid])
   const loadStructureEtc = useCallback(async () => {
     const [s, t, sm, ms, mk] = await Promise.all([
       get<Structure>(`/api/papers/${pid}/structure`),
-      get<TransState>(`/api/papers/${pid}/translations`),
-      get<{ summary: Summary | null; job: Job | null }>(`/api/papers/${pid}/summary`),
+      get<TransState>(`/api/papers/${pid}/translations${inLang(pid)}`),
+      get<{ summary: Summary | null; job: Job | null }>(`/api/papers/${pid}/summary${inLang(pid)}`),
       get<{ messages: Message[] }>(`/api/papers/${pid}/messages`),
       // 형광펜·메모(다시 분석하면 문단 번호가 바뀌므로 함께 다시 읽는다)
-      get<{ marks: Mark[] }>(`/api/papers/${pid}/marks`),
+      markSaves.load(),
     ])
     setStructure(s)
     setTrans(t)
     setSummary(sm.summary)
     setSummaryJob(sm.job)
     setMessages(ms.messages)
-    setMarks(forOutLang(mk.marks))
-  }, [pid])
+    setWaiting(answerPending(pid, ms.messages))
+    setMarks(forOutLang(markSaves.overlay(mk)))
+  }, [pid, markSaves])
 
   useEffect(() => {
     let alive = true
     ;(async () => {
       try {
-        const r = await get<{ paper: Paper; jobs: Job[] }>(`/api/papers/${pid}`)
+        const r = await get<{ paper: Paper; jobs: Job[] }>(`/api/papers/${pid}${inLang(pid)}`)
         if (!alive) return
         setPaper(r.paper)
         setJobs(r.jobs)
@@ -272,9 +303,9 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         setRevealed(r.paper.position?.orig || [])
         send('POST', `/api/papers/${pid}/opened`).catch(() => {})
         // 분석이 끝나기 전에도 보이는 형광펜·메모
-        get<{ marks: Mark[] }>(`/api/papers/${pid}/marks`).then((x) => {
+        markSaves.load().then((x) => {
           if (!alive) return
-          setMarks((ms) => (ms.length ? ms : forOutLang(x.marks)))
+          setMarks((ms) => (ms.length ? ms : forOutLang(markSaves.overlay(x))))
         }, () => {})
         if (r.paper.status === 'ready') await loadStructureEtc()
       } catch (e: any) {
@@ -284,7 +315,27 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     return () => {
       alive = false
     }
-  }, [pid, loadStructureEtc])
+  }, [pid, loadStructureEtc, markSaves])
+
+  useEffect(() => {
+    if (!waiting) return
+    let alive = true
+    const timer = setInterval(async () => {
+      let ms = messages
+      try {
+        ms = (await get<{ messages: Message[] }>(`/api/papers/${pid}/messages`)).messages
+      } catch {
+        /* 다음 주기에 다시(15분이 지나면 그만둔다) */
+      }
+      if (!alive) return
+      if (ms.length !== messages.length) setMessages(ms)
+      setWaiting(answerPending(pid, ms))
+    }, 2000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [waiting, messages, pid])
 
   // ----- 진행 중 작업 따라가기 -----
   const anyRunning = jobs.some((j) => j.status === 'running') || trans.job?.status === 'running' || summaryJob?.status === 'running' || paper?.status === 'analyzing'
@@ -294,26 +345,45 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const reanalyze = async (force = false, latest = false) => {
     setStaleNotice(0)
     const q = new URLSearchParams({ ...(force ? { force: '1' } : {}), ...(latest ? { latest: '1' } : {}) }).toString()
-    const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/reanalyze${q ? '?' + q : ''}`)
-    analyzeRunning.current = r.job.id
-    setJobs((j) => [...j, r.job])
-    setPaper((p) => (p ? { ...p, status: 'analyzing' } : p))
+    try {
+      const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/reanalyze${q ? '?' + q : ''}`)
+      analyzeRunning.current = r.job.id
+      setJobs((j) => [...j, r.job])
+      setPaper((p) => (p ? { ...p, status: 'analyzing' } : p))
+    } catch (e: any) {
+      flash(t('rd.reanalyzeFailed')(e.message))
+    }
   }
+  const watched = useRef(new Set<string>()) // 도는 것을 이 화면에서 본 번역·요약 작업
+  // 지켜보던 번역·요약이 실패로 끝나면 한 번만 알린다. 오류 줄이 보이는 자리(대조·번역 보기, 요약이 없는 요약 탭)는 그 줄로 충분하다
+  useEffect(() => {
+    const told = [view === 'split' || view === 'text', aiOpen && tab === 'summary' && !summary]
+    ;[trans.job, summaryJob].forEach((j, i) => {
+      if (j?.status === 'running') watched.current.add(j.id)
+      else if (j && watched.current.delete(j.id) && !told[i]) {
+        if (j.status === 'error') flash(`${j.title}: ${j.error}`)
+        else if (j.result?.failed) flash(j.message) // 번역하지 못한 문단이 있음
+      }
+    })
+  }, [trans.job, summaryJob])
   useEffect(() => {
     if (!anyRunning) return
     let busy = false // 느린 연결에서 앞 응답이 뒤 응답을 덮지 않게 하나씩
     const timer = setInterval(async () => {
       if (busy) return
       busy = true
+      const known = [...watched.current] // 묻기 전에 담는다: 묻는 사이에 시작한 작업은 이 답에 없다
       try {
-        const r = await get<{ paper: Paper; jobs: Job[] }>(`/api/papers/${pid}`)
+        const r = await get<{ paper: Paper; jobs: Job[] }>(`/api/papers/${pid}${inLang(pid)}`)
         setJobs(r.jobs)
+        // 지켜보던 작업이 목록에 없다(서버가 다시 켜졌거나, 잠든 사이 끝난 지 10분이 지남): 번역·요약을 새로 읽는다
+        const gone = known.filter((id) => !r.jobs.some((j) => j.id === id))
         const wasAnalyzing = paper?.status !== 'ready'
         setPaper(r.paper)
         // 다시 분석한 결과로 바꾸면 버려지는 번역이 있으면 서버는 바꾸지 않고 끝낸다: 개수를 알려 주고 고르게 한다
-        const aj = r.jobs.find((j) => j.kind === 'analyze' && (j.id === analyzeRunning.current || j.status === 'running'))
+        const aj = newest(r.jobs, 'analyze')
         if (aj?.status === 'running') analyzeRunning.current = aj.id
-        else if (aj) {
+        else if (aj && aj.id === analyzeRunning.current) {
           analyzeRunning.current = null
           const lost = aj.status === 'done' ? aj.result?.lost : 0
           if (aj.status === 'done' && aj.result?.latest) {
@@ -321,30 +391,35 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
             if (confirm(t('rd.latestConfirm')(stale, gone))) await reanalyze(true, true)
           } else if (lost && confirm(t('rd.lostConfirm')(lost))) await reanalyze(true)
           else if (aj.status === 'done' && aj.result?.stale) setStaleNotice(aj.result.stale)
+          else if (aj.result?.skipped) flash(t('rd.reanalyzeSkipped'))
+          else if (aj.status === 'error' && r.paper.status !== 'error') flash(aj.error || t('rd.analyzeFailed')) // 논문이 '오류'가 되면 안내 띠가 알린다
         }
-        const tj = r.jobs.find((j) => j.kind === 'translate')
-        const sj = r.jobs.find((j) => j.kind === 'summary')
+        // 도는 것을 못 본 실패는 이 화면을 열기 전의 일이라 새 것처럼 보이지 않게 뺀다
+        const fresh = (j?: Job) => (j?.status === 'error' && !watched.current.has(j.id) ? undefined : j)
+        const tj = fresh(newest(r.jobs, 'translate'))
+        const sj = fresh(newest(r.jobs, 'summary'))
         // 분석 결과 갱신(새 분석 결과로 바꾸거나 예전 분석에 겹쳐 보기 정보 보충)이 끝나면 다시 읽는다.
         // 새 분석 결과로 바뀌면 문단 번호가 달라질 수 있으므로 번역·요약·대화도 함께 읽는다.
-        const lj = r.jobs.find((j) => j.kind === 'layout')
+        const lj = newest(r.jobs, 'layout')
         if (lj?.status === 'running') layoutRunning.current = true
         else if (lj && layoutRunning.current) {
           layoutRunning.current = false
           if (lj.status === 'done') await loadStructureEtc()
         }
-        if (r.paper.status === 'ready' && (wasAnalyzing || r.jobs.some((j) => j.kind === 'analyze' && j.status === 'done' && !structure))) {
+        if (r.paper.status === 'ready' && (gone.length || wasAnalyzing || r.jobs.some((j) => j.kind === 'analyze' && j.status === 'done' && !structure))) {
           await loadStructureEtc()
+          gone.forEach((id) => watched.current.delete(id)) // 읽지 못했으면 다음 주기에 다시
         }
         // 번역은 서버가 한 문단씩 저장한다: 끝난 문단 수가 바뀔 때마다 읽어 바로 보인다
         if (tj && (tj.status !== 'running' || trSeen.current !== `${tj.id}:${tj.done}`)) {
-          const t2 = await get<TransState>(`/api/papers/${pid}/translations`)
+          const t2 = await get<TransState>(`/api/papers/${pid}/translations${inLang(pid)}`)
           trSeen.current = `${tj.id}:${tj.done}`
           setTrans({ ...t2, job: tj })
         } else if (tj) setTrans((x) => ({ ...x, job: tj }))
         if (sj) {
           setSummaryJob(sj)
           if (sj.status !== 'running') {
-            const sm = await get<{ summary: Summary | null; job: Job | null }>(`/api/papers/${pid}/summary`)
+            const sm = await get<{ summary: Summary | null; job: Job | null }>(`/api/papers/${pid}/summary${inLang(pid)}`)
             setSummary(sm.summary)
           }
         }
@@ -722,41 +797,41 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     setTimeout(() => pdfRef.current?.goToPoint(t.page, t.y, undefined, t.x), 120)
   }
 
-  // 형광펜·메모 고치기: 화면은 바로 바꾸고, 메모 글은 조금 모아서 저장한다(색·자리·접기는 바로)
-  const markSaves = useRef(new Map<number, { timer: any; fields: Partial<Mark> }>())
-  const flushMark = useCallback(
-    (id: number, closing = false) => {
-      const p = markSaves.current.get(id)
-      if (!p) return
-      markSaves.current.delete(id)
-      clearTimeout(p.timer)
-      send('PUT', `/api/papers/${pid}/marks/${id}`, p.fields, closing && (p.fields.note || '').length < 20000).catch((e) => {
-        if (!(e instanceof ApiError && e.status === 404)) flash(t('rd.memoSaveFailed')(e.message))
-      })
-    },
-    [pid],
-  )
+  // 형광펜·메모 고치기: 화면은 바로 바꾸고 저장은 marksave.ts가 맡는다(못 보내면 다시 보내고, 화면을 떠나도 이어서)
+  useEffect(() => {
+    markSaves.watch({
+      tell: flash,
+      mark: (m) => {
+        setMarks((ms) => ms.map((x) => (x.id === m.id ? forOutLang([m])[0] : x)))
+        pdfRef.current?.setMemoText(m.id, m.note) // 쓰는 칸에 내 글이 남아 있으면 이어 쓸 때 다른 창의 글을 덮는다
+      },
+    })
+    const closing = () => markSaves.flushAll(true)
+    window.addEventListener('pagehide', closing)
+    return () => {
+      window.removeEventListener('pagehide', closing)
+      markSaves.watch(null)
+      markSaves.flushAll()
+    }
+  }, [markSaves])
   const updateMark = useCallback(
     (id: number, fields: Partial<Mark>) => {
       if (!marksRef.current.some((m) => m.id === id)) return
       setMarks((ms) => ms.map((m) => (m.id === id ? { ...m, ...fields } : m)))
-      const p = markSaves.current.get(id) || { timer: null, fields: {} }
-      Object.assign(p.fields, fields)
-      clearTimeout(p.timer)
-      p.timer = setTimeout(() => flushMark(id), 'note' in fields ? 700 : 0)
-      markSaves.current.set(id, p)
+      markSaves.edit(id, fields)
     },
-    [flushMark],
+    [markSaves],
   )
   // ----- 레이아웃 신고 -----
   useEffect(() => {
     get<{ reports: Report[] }>(`/api/papers/${pid}/reports`).then((r) => setReports(r.reports), () => {})
   }, [pid])
   useEffect(() => setReportNote(null), [regionTool])
+  const byPage = (a: Report, b: Report) => a.page - b.page || a.id - b.id
   const addReport = async (region: Region, note: string) => {
     try {
       const r = await send<{ report: Report }>('POST', `/api/papers/${pid}/reports`, { page: region.page, bbox: region.bbox, note })
-      setReports((rs) => [...rs, r.report].sort((a, b) => a.page - b.page || a.id - b.id))
+      setReports((rs) => [...rs, r.report].sort(byPage))
       flash(t('rd.reported')(region.page))
     } catch (e: any) {
       flash(t('rd.reportFailed')(e.message))
@@ -769,27 +844,27 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     setRegionMode(false)
   }
   const deleteReport = (id: number) => {
+    const gone = reports.filter((r) => r.id === id)
     setReports((rs) => rs.filter((r) => r.id !== id))
-    send('DELETE', `/api/papers/${pid}/reports/${id}`).catch((e) => {
-      if (!(e instanceof ApiError && e.status === 404)) flash(t('rd.deleteFailed')(e.message))
+    send('DELETE', `/api/papers/${pid}/reports/${id}`, undefined, true).catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return
+      setReports((rs) => [...rs, ...gone].sort(byPage))
+      flash(t('rd.deleteFailed')(e.message))
     })
   }
 
   const deleteMark = useCallback(
     (id: number) => {
-      const p = markSaves.current.get(id)
-      if (p) {
-        clearTimeout(p.timer)
-        markSaves.current.delete(id)
-      }
+      const gone = marksRef.current.filter((m) => m.id === id)
       setMarks((ms) => ms.filter((m) => m.id !== id))
       setMarkTool((t) => (t?.id === id ? null : t))
       setEditMemo((e) => (e === id ? null : e))
-      send('DELETE', `/api/papers/${pid}/marks/${id}`).catch((e) => {
-        if (!(e instanceof ApiError && e.status === 404)) flash(t('rd.deleteFailed')(e.message))
+      markSaves.remove(id).catch((e) => {
+        setMarks((ms) => [...ms.filter((m) => m.id !== id), ...markSaves.overlay(gone)])
+        flash(t('rd.deleteFailed')(e.message))
       })
     },
-    [pid],
+    [markSaves],
   )
   // 짝 찾기를 이미 물은 것(한 화면 세션에 한 번): 짝인 번역 글은 '표시|그 문단들의 번역 글'(다시 번역하면 다시), 짝인 원문 자리는 표시마다(원문은 바뀌지 않는다)
   const pairAsked = useRef(new Set<string>())
@@ -804,7 +879,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       const key = `ko|${id}|${segsUnder(structure, m.rects).map((s) => trRef.current[s]?.ko || '').join('\n')}`
       if (pairAsked.current.has(key)) return
       pairAsked.current.add(key)
-      send<{ mark: Mark }>('POST', `/api/papers/${pid}/marks/${id}/ko-pair`)
+      send<{ mark: Mark }>('POST', `/api/papers/${pid}/marks/${id}/ko-pair${inLang(pid)}`)
         .then((r) => setMarks((ms) => ms.map((x) => (x.id === id ? { ...x, koPair: r.mark.koPair || [] } : x))))
         .catch(() => {})
     },
@@ -844,27 +919,19 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     (id: number) => {
       const m = marksRef.current.find((x) => x.id === id)
       if (m?.kind === 'memo' && !m.note.trim()) deleteMark(id)
-      else flushMark(id)
+      else markSaves.flush(id)
     },
-    [deleteMark, flushMark],
+    [deleteMark, markSaves],
   )
-  // 다른 화면으로 가거나 창을 닫을 때 쓰던 메모를 마저 저장한다
-  useEffect(() => {
-    const flushAll = () => Array.from(markSaves.current.keys()).forEach((id) => flushMark(id, true))
-    window.addEventListener('pagehide', flushAll)
-    return () => {
-      window.removeEventListener('pagehide', flushAll)
-      flushAll()
-    }
-  }, [flushMark])
 
   // 원문 나란히 보기의 왼쪽(원문) 칸에는 형광펜·밑줄만: 메모·질문 카드는 대화·저장 함수가 있는 본 칸에만 둔다
   // (왼쪽 칸 카드는 답이 비고, 메모를 고쳐도 저장되지 않았다)
   const paintedMarks = useMemo(() => marks.filter(isPaint), [marks])
   const addMark = async (body: Record<string, unknown>) => {
     try {
-      const r = await send<{ mark: Mark }>('POST', `/api/papers/${pid}/marks`, body)
-      setMarks((ms) => [...ms, r.mark])
+      const r = await send<{ mark: Mark }>('POST', `/api/papers/${pid}/marks`, { ...body, lang: outLang() })
+      const made = markSaves.overlay([r.mark])
+      setMarks((ms) => [...ms, ...made])
       return r.mark
     } catch (e: any) {
       flash(t('rd.saveFailed')(e.message))
@@ -978,7 +1045,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       onOpenSettings('ai')
       return true
     }
-    if (streaming) {
+    if (streaming || waiting) {
       flash(t('rd.waitAnswer'))
       return true
     }
@@ -1028,14 +1095,16 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
           })
           .join('')
       const patch = (fn: (m: Message) => Message) => setMessages((ms) => ms.map((m) => (m.id === tmpA ? fn(m) : m)))
+      const fail = (why: string) => patch((m) => ({ ...m, content: cutAnswer(build(), why), streaming: false }))
       const ctrl = new AbortController()
-      abortRef.current = ctrl
+      asks.set(pid, ctrl)
       setStreaming(true)
       let userId: number | null = null
+      let over = false // 답이 끝났거나(done) 오류로 끝났다고(error) 서버가 알렸다
       try {
         await stream(
           `/api/papers/${pid}/ask`,
-          { action, selection: sel ? { text: sel.text, page: sel.page, segIds: sel.segIds } : undefined, region: region || undefined, question: opts.question || '', historyIds: opts.historyIds, answerQuote: opts.quote || undefined },
+          { lang: outLang(), action, selection: sel ? { text: sel.text, page: sel.page, segIds: sel.segIds } : undefined, region: region || undefined, question: opts.question || '', historyIds: opts.historyIds, answerQuote: opts.quote || undefined },
           (ev) => {
             if (ev.type === 'start') {
               const uid: number = ev.userMessageId
@@ -1070,29 +1139,39 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               if (!blocks[bi].cites.includes(c.n)) blocks[bi].cites.push(c.n)
               patch((m) => ({ ...m, content: build(), payload: { ...m.payload, citations: [...cites] } }))
             } else if (ev.type === 'done') {
+              over = true
               const msg = ev.message as Message
+              // 오류로 끝난 답의 글은 서버가 받은 글까지 넣어 준다(또 붙이지 않는다)
+              if (msg.payload?.error) msg.payload = { citations: [...cites], ...msg.payload }
               setMessages((ms) => ms.map((m) => (m.id === tmpA ? { ...msg, streaming: false } : m.id === tmpU && userId ? { ...m, id: userId } : m)))
             } else if (ev.type === 'error') {
-              patch((m) => ({ ...m, content: `⚠️ ${ev.message}`, streaming: false }))
+              over = true
+              fail(ev.message)
             }
           },
           ctrl.signal,
         )
+        if (!over) fail(t('rd.answerCut'))
       } catch (e: any) {
         if (e?.name === 'AbortError') {
-          patch((m) => ({ ...m, content: (build() || '') + '\n\n> (중단됨)', streaming: false }))
+          patch((m) => ({ ...m, content: hidePartialMarker(build()) + t('mc.aborted'), streaming: false }))
         } else {
-          const msg = e instanceof ApiError ? e.message : t('rd.error')(String(e?.message || e))
-          patch((m) => ({ ...m, content: `⚠️ ${msg}`, streaming: false }))
+          const msg = e instanceof ApiError ? e.message : userId ? t('rd.answerCut') : t('rd.error')(String(e?.message || e))
+          if (!over) fail(msg)
           if (opts.stay && !userId) flash(msg) // 카드가 붙기 전에 실패하면 닫힌 AI 패널에만 남아 안 보인다
+          // 서버가 질문을 받지 않았으면 쓴 글과 붙인 것을 질문 탭 입력 칸에 되돌린다(그사이 새로 쓴 것은 덮지 않는다)
+          if (!userId && opts.question) {
+            setKept(askDraft(pid), (d: string) => d || opts.question!)
+            setPending((p) => (p.sel || p.region || p.quote ? p : { sel, region, quote: opts.quote }))
+          }
         }
       } finally {
         patch((m) => ({ ...m, streaming: false }))
         setStreaming(false)
-        abortRef.current = null
+        asks.delete(pid)
       }
     },
-    [pid, keyConfigured, streaming, onOpenSettings, structure, marks],
+    [pid, keyConfigured, streaming, waiting, onOpenSettings, structure, marks],
   )
 
   /** 원문 위의 질문 표시를 누르면 AI 패널의 그 질문으로 */
@@ -1115,7 +1194,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       runAction(region ? 'region' : 'ask', { sel, region, question, historyIds: historyIds.filter((i) => i > 0), stay: true, quote })
       return true
     },
-    [streaming, keyConfigured, runAction, messages],
+    [streaming, waiting, keyConfigured, runAction, messages],
   )
 
   /** 그 자리 질문 상자에서 보내기: AI 패널은 열지 않는다. 답은 고른 글 옆에 붙는 질문 카드(펼친 채)에 이어진다.
@@ -1200,9 +1279,10 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
 
   const onSend = (question: string) => {
     const { sel, region, quote } = pending
-    if (askBlocked()) return // 쓰던 질문·인용은 남긴다
+    if (askBlocked()) return false // 쓰던 질문·인용은 남긴다
     setPending({ sel: null, region: null })
     runAction(region ? 'region' : 'ask', { sel: region ? null : sel, region, question, quote })
+    return true
   }
 
   // ----- 원문 검색 -----
@@ -1295,7 +1375,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   // ----- 번역·요약 작업 -----
   const startTranslate = async (opts: { force?: boolean } = {}) => {
     try {
-      const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/translate`, { force: !!opts.force })
+      const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/translate`, { force: !!opts.force, lang: outLang() })
       setTrans((t) => ({ ...t, job: r.job }))
       setJobs((j) => [...j.filter((x) => x.id !== r.job.id), r.job])
     } catch (e: any) {
@@ -1313,7 +1393,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   }
   const makeSummary = async (force: boolean) => {
     try {
-      const r = await send<{ job?: Job; summary?: Summary }>('POST', `/api/papers/${pid}/summary`, { force })
+      const r = await send<{ job?: Job; summary?: Summary }>('POST', `/api/papers/${pid}/summary`, { force, lang: outLang() })
       if (r.summary) setSummary(r.summary)
       if (r.job) {
         setSummaryJob(r.job)
@@ -1412,15 +1492,32 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const ov = view === 'overlay'
   const peekOn = ov && peek
   const pdfLabel = pdfReady ? t('rd.pdfGet') : exporting || t('rd.pdfSave')
+  // 칸을 떠날 때(Enter도): 범위 밖이면 가장 가까운 쪽으로, 빈칸·글자면 지금 쪽 번호로 되돌린다
+  const goDraft = () => {
+    if (pageDraft === null) return
+    setPageDraft(null)
+    if (!/^\d+$/.test(pageDraft.trim())) return
+    const n = Math.min(Math.max(Number(pageDraft), 1), pages || paper.pages || 1)
+    setPage(n)
+    pdfRef.current?.goToPage(n)
+  }
   const pager = (cls: string) => (
     <div className={'dock-pager ' + cls}>
       <input
         className="page-input"
         aria-label={t('rd.pageNumber')}
         inputMode="numeric"
-        value={page}
-        onChange={(e) => setPage(Number(e.target.value.replace(/\D/g, '')) || 1)}
-        onKeyDown={(e) => e.key === 'Enter' && pdfRef.current?.goToPage(page)}
+        value={pageDraft ?? page}
+        onChange={(e) => setPageDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== 'Escape') return
+          if (e.key === 'Escape') {
+            e.stopPropagation() // 메모 넣기·떠 있는 막대 등을 닫는 Esc가 함께 돌지 않게
+            flushSync(() => setPageDraft(null)) // 칸을 떠날 때(onBlur) 옮기지 않게 먼저 지운다
+          }
+          e.currentTarget.blur() // Enter는 떠나면서 옮긴다. 칸에 남으면 다음에 눌러도 글이 골라지지 않아 뒤에 이어 써진다
+        }}
+        onBlur={goDraft}
         onFocus={(e) => e.target.select()}
       />
       <span className="of">/ {pages || paper.pages || '–'}</span>
@@ -1670,7 +1767,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               onEnPair={findEnPair}
               onCite={onCite}
               segLookup={segLookup}
-              messages={messages}
+              messages={shownMessages}
               onSelectText={onSelectText}
               onRegion={(region, anchor) => {
                 setSelTool(null)
@@ -1775,6 +1872,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               }}
             />
             <AiPanel
+              pid={pid}
               tab={tab}
               setTab={setTab}
               structure={structure}
@@ -1784,17 +1882,29 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               summaryJob={summaryJob}
               onMakeSummary={makeSummary}
               onCancelJob={cancelJob}
-              messages={messages}
-              streaming={streaming}
+              messages={shownMessages}
+              streaming={streaming || waiting}
               pending={pending}
               clearPending={() => setPending((p) => ({ ...p, sel: null, region: null }))}
               clearQuote={() => setPending((p) => ({ ...p, quote: null }))}
               onSend={onSend}
-              onStop={() => abortRef.current?.abort()}
+              onStop={() => {
+                const req = asks.get(pid)
+                if (req) req.abort()
+                // 받을 요청이 없다: 답이 방금 저장됐거나 다른 창·기기에서 물은 것(멈추지 못한다). 한 번 더 읽고 기다리기를 그만둔다
+                else
+                  get<{ messages: Message[] }>(`/api/papers/${pid}/messages`)
+                    .then((r) => setMessages(r.messages), () => {})
+                    .finally(() => setWaiting(false))
+              }}
               onClearChat={async () => {
-                await send('DELETE', `/api/papers/${pid}/messages`)
-                setMessages([])
-                setMarks((ms) => ms.filter((m) => m.kind !== 'ask')) // 서버도 질문 표시를 함께 지운다
+                try {
+                  await send('DELETE', `/api/papers/${pid}/messages`)
+                  setMessages([])
+                  setMarks((ms) => ms.filter((m) => m.kind !== 'ask')) // 서버도 질문 표시를 함께 지운다
+                } catch (e: any) {
+                  flash(t('rd.deleteFailed')(e.message))
+                }
               }}
               focusMsg={focusMsg}
               usage={usage}
@@ -1804,9 +1914,13 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
                 isSample
                   ? undefined
                   : async () => {
-                      await send('DELETE', `/api/papers/${pid}/translations`)
-                      const t2 = await get<TransState>(`/api/papers/${pid}/translations`)
-                      setTrans(t2)
+                      try {
+                        await send('DELETE', `/api/papers/${pid}/translations${inLang(pid)}`)
+                        const t2 = await get<TransState>(`/api/papers/${pid}/translations${inLang(pid)}`)
+                        setTrans(t2)
+                      } catch (e: any) {
+                        flash(t('rd.deleteFailed')(e.message))
+                      }
                     }
               }
               reports={reports}
@@ -1841,6 +1955,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
                   reveal={noteReveal}
                   onReveal={setNoteReveal}
                   onJump={jumpToFigure}
+                  onCopyFail={() => flash(t('rd.copyFailed'))}
                 />
               }
               multi={

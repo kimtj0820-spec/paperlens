@@ -49,7 +49,7 @@ Leave out: names of people, places, datasets and software; numbers and units; cr
 
 ## Output
 One entry per line in the form: English term => Korean form
-Write the English term as it appears in the paper (singular). Write nothing else: no numbering, no headings, no explanations, no code fences."""
+Write the English term as it appears in the paper (singular). Write nothing else: no numbering, no headings, no explanations, no code fences. If there are no such terms, write only NONE on one line."""
 
 TRANSLATE_RULES = TRANSLATE_SYSTEM.split("## Output")[0].rstrip()
 
@@ -322,7 +322,7 @@ Leave out: names of people, places, datasets and software; numbers and units; cr
 
 ## Output
 One entry per line in the form: term as written in the paper => <<L>> form
-Write nothing else: no numbering, no headings, no explanations, no code fences."""
+Write nothing else: no numbering, no headings, no explanations, no code fences. If there are no such terms, write only NONE on one line."""
 
 _CC_OUTPUT_G = """## Output format
 For every input segment, in the input order, write a line containing only <<<ID>>> (for example <<<s12>>>), then the <<L>> translation of that segment on the following line(s).

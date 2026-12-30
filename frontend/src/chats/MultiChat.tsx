@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get, send } from '../shared/api'
 import { folderCounts, folderTree, inView, visibleRows } from '../library/folders'
+import { setKept, useKept } from '../library/kept'
 import { t } from '../i18n'
 import { IconBack, IconDown, IconFolder, IconList, IconPencil, IconTrash } from '../shared/icons'
 import type { Chat, ChatMessage, Folder, Job, Paper } from '../shared/types'
 import { ChatList } from './ChatList'
 import { ChatRoom } from './ChatRoom'
-import { remember, savedChat, type Filter } from './common'
+import { draftKey, remember, savedChat, type Filter } from './common'
 import { Composer } from './Composer'
 import { DeleteDialog } from './DeleteDialog'
 import { PaperPicker } from './PaperPicker'
@@ -19,6 +20,8 @@ import { PopMenu } from './PopMenu'
 
 type Props = {
   papers: Paper[] | null
+  /** 서재를 읽지 못했다(까닭과 '다시 읽기'는 status 줄에 있다) */
+  readFailed: boolean
   folders: Folder[]
   /** 서재에서 보고 있던 범위(새 대화에서 논문을 고를 때 처음 보여 줄 폴더) */
   view: 'all' | 'none' | number
@@ -39,6 +42,10 @@ type Props = {
   sideBottom: ReactNode
   /** 대화 머리 맨 앞: 접은 사이드바 열기(서재 위 막대와 같은 것) */
   topStart: ReactNode
+  /** 휴대폰 너비 */
+  narrow: boolean
+  /** 서재의 진행·오류·알림 줄(PDF는 이 화면에 놓아도 올라간다). showBatch: 요약 묶음의 진행도 */
+  status: (showBatch: boolean) => ReactNode
   /** '‹ 서재': 사이드바를 서재 것으로 되돌린다 */
   onLibrary: () => void
 }
@@ -59,15 +66,17 @@ export function MultiChat(p: Props) {
   const [delAsk, setDelAsk] = useState<Chat | null>(null)
   const [renameId, setRenameId] = useState<number | null>(null)
   const [firstQ, setFirstQ] = useState<{ id: number; q: string } | null>(null)
-  // 시작 화면: 폴더 하나, 또는 고른 논문들. 첫 질문을 보내면 대화를 만든다
-  const [mode, setMode] = useState<'folder' | 'papers'>('folder')
-  const [folder, setFolder] = useState<number | null>(null)
-  const [picked, setPicked] = useState<string[]>([])
+  // 시작 화면: 폴더 하나, 또는 고른 논문들. 첫 질문을 보내면 대화를 만든다. 고른 것과 쓰던 글은 다른 화면에 갔다 와도 남고, 그사이 지운 폴더·논문은 뺀다
+  const [mode, setMode] = useKept<'folder' | 'papers'>('chat-new-mode', 'folder')
+  const [keptFolder, setFolder] = useKept<number | null>('chat-new-folder', null)
+  const folder = p.folders.some((f) => f.id === keptFolder) ? keptFolder : null
+  const [keptPicked, setPicked] = useKept<string[]>('chat-new-picked', [])
+  const picked = keptPicked.filter((id) => p.papers?.some((x) => x.id === id))
   const [filter, setFilter] = useState<Filter>(p.view)
   const [folded, setFolded] = useState<Set<number>>(() => new Set())
-  const [text, setText] = useState('')
+  const [text, setText] = useKept('chat-new-text', '')
   const [starting, setStarting] = useState(false)
-  const [startError, setStartError] = useState<string | null>(null)
+  const [startError, setStartError] = useKept<string | null>('chat-new-error', null) // 첫 질문이 거절되는 사이 다른 화면에 있었어도 글과 함께 까닭이 보이게
   const made = useRef<{ id: number; mode: 'folder' | 'papers'; folder: number | null; picked: string[]; text: string } | null>(null) // 마지막으로 시작 화면에서 만든 대화와 그때 고른 것
 
   const loadChats = () =>
@@ -76,7 +85,7 @@ export function MultiChat(p: Props) {
         setChats(r.chats)
         setError(null)
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(t('mc.readFailed')(e.message)))
 
   useEffect(() => {
     loadChats()
@@ -109,6 +118,7 @@ export function MultiChat(p: Props) {
   const removeChat = async (c: Chat) => {
     try {
       await send('DELETE', `/api/chats/${c.id}`)
+      setKept(draftKey(c.id), '')
       if (c.id === cid) {
         setCid(null)
         setPhone('list')
@@ -218,7 +228,7 @@ export function MultiChat(p: Props) {
               </button>
             </div>
             {!p.papers ? (
-              <p className="muted small mc-st-note">{t('c.loading')}</p>
+              p.readFailed ? null : <p className="muted small mc-st-note">{t('c.loading')}</p>
             ) : mode === 'folder' ? (
               p.folders.length ? (
                 <>
@@ -304,11 +314,16 @@ export function MultiChat(p: Props) {
     </div>
   )
 
+  // 휴대폰은 목록과 대화를 번갈아 보이므로 보이는 쪽에 하나만
+  const onList = p.narrow && phone === 'list'
+  const status = <div className="mc-status">{p.status(onList || cid == null)}</div>
+
   // -- 사이드바: 대화 목록(날짜로 묶음) --
   const side = (
     <ChatList
       sideTop={p.sideTop}
       sideBottom={p.sideBottom}
+      status={onList ? status : null}
       onLibrary={p.onLibrary}
       phone={phone}
       chats={chats}
@@ -316,6 +331,7 @@ export function MultiChat(p: Props) {
       open={open}
       busy={busy}
       error={error}
+      reread={loadChats}
       rowMenu={rowMenu}
       setRowMenu={setRowMenu}
     />
@@ -325,6 +341,7 @@ export function MultiChat(p: Props) {
     <>
       {side}
       <main className={'lib-main chatting' + (phone === 'list' ? ' ph-off' : '')}>
+        {onList ? null : status}
         {cid == null ? (
           startView
         ) : (

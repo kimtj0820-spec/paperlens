@@ -1,5 +1,6 @@
 // AI 패널의 질문 탭: 대화와 입력 칸
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useKept } from '../../library/kept'
 import { flashEl, quotePreview, revealQuote } from '../answerquote'
 import { fmtUsd } from '../../shared/api'
 import { IconBack, IconClose } from '../../shared/icons'
@@ -8,7 +9,7 @@ import type { Message } from '../../shared/types'
 import { IS_WEB } from '../../release'
 import { t } from '../../i18n'
 import { Answer } from './Answer'
-import type { Props } from './props'
+import { askDraft, type Props } from './props'
 
 const actionLabel = (k: string): string | undefined =>
   ({ translate: t('ai.action.translate'), explain: t('ai.action.explain'), ask: t('ai.action.ask'), region: t('ai.action.region') })[k]
@@ -35,7 +36,7 @@ function QuotedAnswer({ text, onJump }: { text: string; onJump?: () => void }) {
 }
 
 export function ChatTab(p: Props) {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useKept(askDraft(p.pid), '') // 쓰던 질문(다른 탭·논문·서재에 갔다 오거나 패널을 닫아도 남게)
   const listRef = useRef<HTMLDivElement>(null)
   // 맨 아래를 보고 있을 때만 새로 쓰이는 답을 따라 내려간다. 위로 올려 읽는 중이면 그 자리에 둔다(맨 아래로 내리면 다시 따라감)
   const follow = useRef(true)
@@ -81,8 +82,7 @@ export function ChatTab(p: Props) {
   const send = () => {
     const text = q.trim()
     if (!text && !p.pending.region) return
-    p.onSend(text)
-    setQ('')
+    if (p.onSend(text)) setQ('')
   }
 
   return (

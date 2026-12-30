@@ -19,6 +19,7 @@ import httpx2
 
 from .. import config
 from ..i18n import msg as _msg
+from .cc_engine import REFUSED
 
 log = logging.getLogger("paperlens.gemini")
 
@@ -158,7 +159,7 @@ async def stream(
                         raise _error(int(ev["error"].get("code") or 500), json.dumps(ev))
                     block = (ev.get("promptFeedback") or {}).get("blockReason")
                     if block:
-                        raise GeminiError(_msg("ai.demo.blocked", reason=block))
+                        raise GeminiError(_msg("ai.demo.blocked", reason=block), code=REFUSED)
                     meta = ev.get("usageMetadata") or meta
                     for c in (ev.get("candidates") or [])[:1]:
                         for p in (c.get("content") or {}).get("parts") or []:
@@ -175,7 +176,7 @@ async def stream(
                 continue
             raise GeminiError(_msg("ai.demo.busy"))
     if not texts and finish not in ("", "STOP", "MAX_TOKENS"):
-        raise GeminiError(_msg("ai.demo.blocked", reason=finish))  # SAFETY, RECITATION 등으로 답이 막힘
+        raise GeminiError(_msg("ai.demo.blocked", reason=finish), code=REFUSED)  # SAFETY, RECITATION 등으로 답이 막힘
     yield {"type": "_final", "text": "".join(texts), "usage": usage_of(meta, model), "model": model, "stop": STOPS.get(finish, finish.lower() or "end_turn")}
 
 

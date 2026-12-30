@@ -1,7 +1,7 @@
 // 서재 폴더·보기·정렬(src/library/folders.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { folderCounts, folderTree, inView, moveTargets, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/library/folders.ts'
+import { folderCounts, folderTree, inView, moveTargets, pickRows, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/library/folders.ts'
 import type { Folder, Paper } from '../src/shared/types.ts'
 
 const p = (id: string, x: Partial<Paper>) => ({ id, title: id, addedAt: 0, folderIds: [], mustRead: false, ...x }) as Paper
@@ -67,4 +67,16 @@ test('정렬: 최근 연 순은 서버 차례 그대로, 연도는 같으면 서
   assert.deepEqual(ids('added'), ['y', 'w', 'x', 'z'])
   assert.deepEqual(ids('year'), ['z', 'x', 'w', 'y'])
   assert.deepEqual(ids('title'), ['y', 'w', 'x', 'z'])
+})
+
+test('여러 편 고르기: Shift는 앞에 누른 줄부터, 그 줄이 없거나 고른 것이 없으면 누른 줄 하나', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const pick = (picked: string, from: string | null, id: string, range = true) => [...pickRows(new Set(picked), ids, from, id, range)].sort().join('')
+  assert.equal(pick('b', 'b', 'd'), 'bcd')
+  assert.equal(pick('acde', 'b', 'd'), 'ae') // 앞에 뺀 줄부터면 이어서 뺀다
+  assert.equal(pick('', 'b', 'd'), 'd') // 끝낸 고르기의 기준점
+  assert.equal(pick('z', 'b', 'd'), 'dz') // 고른 것이 모두 숨어 있음
+  assert.equal(pick('dz', 'z', 'd'), 'dz') // 기준점이 숨음: 이미 고른 줄을 빼지 않는다
+  assert.equal(pick('a', null, 'd'), 'ad')
+  assert.equal(pick('ad', 'a', 'd', false), 'a')
 })

@@ -23,7 +23,7 @@ import { SponsorLink } from '../shared/SponsorLink'
 import { isTouch } from '../shared/touch'
 import type { Folder, Paper } from '../shared/types'
 import { under, type At } from './menu'
-import { NameInput } from './NameInput'
+import { NameInput } from '../shared/NameInput'
 import type { Tab } from './prefs'
 
 /** 사이드바의 폴더를 끌어 차례를 바꿀 때의 자료 종류 */

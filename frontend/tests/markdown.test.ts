@@ -1,7 +1,7 @@
 // 여러 논문 대화의 근거 칩(src/shared/markdown.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hidePartialMarker, renderAnswer, type MultiLookup } from '../src/shared/markdown.ts'
+import { cutAnswer, hidePartialMarker, renderAnswer, splitCut, type MultiLookup } from '../src/shared/markdown.ts'
 
 const pages: Record<string, number> = { '1:s3': 2, '1:s4': 2, '1:s9': 5, '2:s1': 7 }
 const lookup: MultiLookup = (n, seg) => {
@@ -74,4 +74,12 @@ test('답을 쓰는 중 끝에 덜 온 근거 표시는 감춘다', () => {
   for (let i = '문장이다 [['.length; i < whole.length; i++) assert.equal(hidePartialMarker(whole.slice(0, i)), '문장이다 ', whole.slice(0, i))
   assert.equal(hidePartialMarker(whole), whole)
   assert.equal(hidePartialMarker(whole + ' 다음 글'), whole + ' 다음 글')
+})
+
+test('도중에 끊긴 답은 받은 글 뒤에 까닭을 붙이고, 다시 나눌 수 있다', () => {
+  assert.equal(cutAnswer('받은 글 [[P1:s', '한도 초과'), '받은 글\n\n⚠️ 한도 초과')
+  assert.equal(cutAnswer('', '한도 초과'), '⚠️ 한도 초과')
+  assert.deepEqual(splitCut('둘째\n\n줄\n\n⚠️ 한도 초과\n\n자세히'), ['둘째\n\n줄', '한도 초과\n\n자세히'])
+  assert.deepEqual(splitCut('⚠️ 한도 초과'), ['', '한도 초과'])
+  assert.deepEqual(splitCut('표시 없는 옛 오류'), ['', '표시 없는 옛 오류'])
 })

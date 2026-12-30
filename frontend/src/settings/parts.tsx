@@ -1,6 +1,7 @@
 // 설정 창의 탭들이 함께 쓰는 작은 부품: 한 줄(Row), 자세히, 결과, 확인, 글 쓰는 칸, 복사, 명령, 한도 막대
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { locale, t } from '../i18n'
+import { copyText } from '../shared/clipboard'
 import { IconAlert, IconCheck, IconClock, IconCopy, IconDown } from '../shared/icons'
 import type { RateLimit, RateWindow } from '../shared/types'
 
@@ -8,20 +9,20 @@ import type { RateLimit, RateWindow } from '../shared/types'
 export const B = (s: string) => <strong key={s}>{s}</strong>
 
 export function CopyBtn({ text, label = t('c.copy') }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<boolean | null>(null) // 방금 누른 결과: true 복사됨, false 실패
   return (
     <button
       type="button"
       className="btn small"
       onClick={() =>
-        navigator.clipboard?.writeText(text).then(() => {
-          setDone(true)
-          setTimeout(() => setDone(false), 1500)
+        copyText(text).then((ok) => {
+          setDone(ok)
+          setTimeout(() => setDone(null), ok ? 1500 : 3000)
         })
       }
     >
-      {done ? <IconCheck /> : <IconCopy />}
-      {done ? t('set.copied') : label}
+      {done ? <IconCheck /> : done === false ? <IconAlert /> : <IconCopy />}
+      {done ? t('set.copied') : done === false ? t('rd.copyFailed') : label}
     </button>
   )
 }
@@ -69,6 +70,20 @@ export function Result({ r }: { r: Res | null }) {
       {r.kind === 'ok' ? <IconCheck /> : r.kind === 'info' ? <IconClock /> : <IconAlert />}
       <span>{r.text}</span>
     </p>
+  )
+}
+
+/** 읽지 못했을 때: 까닭과 '다시 읽기' */
+export function ReadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <>
+      <Result r={{ kind: 'err', text }} />
+      <p className="st-foot">
+        <button type="button" className="btn small" onClick={onRetry}>
+          {t('set.reread')}
+        </button>
+      </p>
+    </>
   )
 }
 

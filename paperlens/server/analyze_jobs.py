@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from typing import Optional
 
 from .. import i18n
 from ..ai import texts
 from ..analysis import analyze, common, migrate, reanalyze
+from ..jobs import in_thread
 from . import state
 
 log = logging.getLogger("paperlens.server")
@@ -18,9 +20,28 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
     """latest: 처음 쓴 모델·판 대신 지금 기본 모델로(예전 논문을 새 모델로 옮기기). force가 아니면 다시 번역할 문단이나
     버려질 번역이 있을 때 바꾸지 않고 개수만 돌려준다({"latest", "lost", "stale"})."""
     paper = state.storage.get_paper(pid)
+    for j in state.jobs.active(pid, "layout"):  # 켤 때의 자동 갱신은 이 분석이 대신한다(함께 돌면 나중에 끝난 쪽이 앞의 결과를 덮는다)
+        state.jobs.cancel(j.id)
 
     async def work(job):
         state.storage.update_paper(pid, status="analyzing", error=None)
+        try:
+            return await analyze_and_save(job)
+        # 어디에서 멈추든(차례를 기다리다가, 분석 스레드에서, 저장하다가) '분석 중'으로 갇히지 않게 한다
+        except (asyncio.CancelledError, common.AnalysisCancelled):
+            if job.cancelled:  # 앱을 끄는 중이면 '분석 중'으로 남겨 다음에 켤 때 이어서 분석한다(main.startup)
+                _give_up(pid, i18n.msg("analyze.cancelled"))
+            raise asyncio.CancelledError()
+        except ValueError as e:
+            _give_up(pid, str(e))
+            raise
+        except Exception as e:
+            log.exception("analysis failed")
+            msg = i18n.msg("analyze.failed", error=e)
+            _give_up(pid, msg)
+            raise RuntimeError(msg)
+
+    async def analyze_and_save(job):
         path = str(state.storage.pdf_path(pid))
 
         def progress(done, total):
@@ -28,23 +49,15 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
 
         async with state._analysis_lock:
             job.progress(0, 0, i18n.msg("analyze.preparing"))
-            try:
-                # 엔진은 이 논문을 처음 분석한 모델 그대로(새 논문은 기본 엔진, analyze.engine_for). latest면 새 논문처럼 기본 모델로
-                # to_thread: 요청의 언어(config.REQ_LANG)가 진행 문구를 쓰는 스레드까지 간다
-                result = await asyncio.to_thread(lambda: analyze.analyze_for(path, None if latest else state.storage.load_structure(pid), progress, lambda: job.cancelled))
-            except common.AnalysisCancelled:
-                state.storage.update_paper(pid, status="error", error=i18n.msg("analyze.cancelled"))
-                raise asyncio.CancelledError()
-            except ValueError as e:
-                state.storage.update_paper(pid, status="error", error=str(e))
-                raise
-            except Exception as e:
-                log.exception("analysis failed")
-                state.storage.update_paper(pid, status="error", error=i18n.msg("analyze.failed", error=e))
-                raise RuntimeError(i18n.msg("analyze.failed", error=e))
+            # 엔진은 이 논문을 처음 분석한 모델 그대로(새 논문은 기본 엔진, analyze.engine_for). latest면 새 논문처럼 기본 모델로
+            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, None if latest else state.storage.load_structure(pid), progress, stop))
         if result is None:  # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 분석 결과·번역을 그대로 둔다
             state.storage.update_paper(pid, status="ready", error=None)
             return {"skipped": "layout"}
+        # 새 번역·요약·질문은 이 작업이 막지만(state.structure_for_ai_or_409), 앞서 시작된 것이 옛 번호로 저장하고 끝나기를 기다린다.
+        # 이 뒤로 끝까지 await가 없어 그사이에 다른 것이 끼지 않는다
+        while state.ai_busy(pid):
+            await asyncio.sleep(0.2)
         old = state.storage.load_structure(pid)
         _keep_user_title(old, result)
         plan = None
@@ -63,10 +76,8 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
                 log.info("re-analysis not applied for %s: %d translations would be lost", pid, lost)
                 state.storage.update_paper(pid, status="ready", error=None)
                 return {"lost": lost}
-        state.storage.save_structure(pid, result)
-        if plan and _needs_remap(plan):
-            stats = state.storage.remap_segments(pid, plan["mapping"], plan["rows"], _remap_args(plan))
-            log.info("re-analysis remapped segment ids for %s: %s", pid, stats)
+        _save(pid, result, plan)
+        state.storage.forget_empty(pid)
         title = result.get("title") or paper["title"]
         state.storage.update_paper(pid, status="ready", error=None, pages=result["pageCount"], title=title[:300], analysis_version=result["version"])
         job.progress(result["pageCount"], result["pageCount"], i18n.msg("analyze.done", seconds=result["stats"]["seconds"]))
@@ -74,6 +85,31 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
         return {"pages": result["pageCount"], "stale": plan["stale"] if plan else 0}
 
     return state.jobs.start("analyze", pid, i18n.msg("analyze.title"), work)
+
+
+async def _in_thread(job, fn):
+    """PDF를 여는 일을 스레드에서(fn은 그만둘지 묻는 함수를 받는다). 취소되어도 스레드가 PDF를 놓을 때까지 잠금을 쥔 채 기다린다:
+    다음 분석과 겹치지 않고, 논문 지우기가 열린 파일에 막히지 않는다"""
+    gone = threading.Event()  # 앱이 꺼질 때의 취소는 job.cancelled가 아니다
+    return await in_thread(fn, lambda: gone.is_set() or job.cancelled, on_cancel=gone.set)
+
+
+def _give_up(pid: str, error: str) -> None:
+    """분석을 못 마쳤을 때: 전의 분석 결과가 있으면 그것으로 다시 쓸 수 있게, 처음 분석이면 오류로"""
+    try:
+        usable = bool(state.storage.load_structure(pid))
+    except Exception:
+        usable = False
+    state.storage.update_paper(pid, status="ready" if usable else "error", error=None if usable else error)
+
+
+def _save(pid: str, result: dict, plan: Optional[dict]) -> None:
+    """새 분석 결과와, 바뀐 문단 번호로 옮긴 번역·요약·대화를 함께 저장한다(하나가 안 되면 둘 다 그대로)"""
+    if plan and _needs_remap(plan):
+        stats = state.storage.remap_segments(pid, plan["mapping"], plan["rows"], _remap_args(plan), structure=result)
+        log.info("re-analysis remapped segment ids for %s: %s", pid, stats)
+    else:
+        state.storage.save_structure(pid, result)
 
 
 def _keep_user_title(old: Optional[dict], new: dict) -> None:
@@ -140,17 +176,16 @@ def start_layout_upgrade(pid: str):
 
     async def work(job):
         path = str(state.storage.pdf_path(pid))
-        loop = asyncio.get_running_loop()
         async with state._analysis_lock:
             job.progress(0, 0, i18n.msg("layout.progress"))
-            result = await loop.run_in_executor(None, lambda: analyze.analyze_for(path, state.storage.load_structure(pid), None, lambda: job.cancelled))
+            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, state.storage.load_structure(pid), None, stop))
         cur = state.storage.load_structure(pid)
         if result is None:  # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 그대로 두고 다음에 켤 때 다시 해 본다
             return {"skipped": "layout"}
         if not cur:
             return {"matched": 0}
         # 번역·요약 같은 다른 작업이 진행 중이면 문단 번호를 바꾸지 않는다(다음에 앱을 켤 때 다시 해 본다)
-        busy = [j for j in state.jobs.active(pid) if j.kind != "layout"]
+        busy = state.ai_busy(pid)
         if not busy:
             mapping = reanalyze.segment_mapping(cur, result)
             # 번역이 하나도 버려지지 않고('이전 번역' 포함), 다시 번역해야 할 문단('이전 번역')이 아주 적을 때만 새 결과로 바꾼다.
@@ -159,10 +194,7 @@ def start_layout_upgrade(pid: str):
             lost = _lost_translations(pid, plan)
             if not lost and migrate.acceptable(plan, _translated_count(pid, cur)):
                 _keep_user_title(cur, result)
-                state.storage.save_structure(pid, result)
-                if _needs_remap(plan):
-                    stats = state.storage.remap_segments(pid, plan["mapping"], plan["rows"], _remap_args(plan))
-                    log.info("upgrade remapped segment ids for %s: %s", pid, stats)
+                _save(pid, result, plan)
                 # 서재 제목이 분석으로 정한 것 그대로였으면(사용자가 고치지 않음) 새 분석의 제목으로('2022-01-0951 Published …'가 붙던 SAE 제목)
                 paper = state.storage.get_paper(pid) or {}
                 retitle = {"title": result["title"][:300]} if result.get("title") and cur.get("title") and paper.get("title") == cur["title"] != result["title"] else {}
@@ -174,7 +206,7 @@ def start_layout_upgrade(pid: str):
                 )
                 return {"adopted": True, "stale": plan["stale"]}
             log.info("re-analysis not adopted for %s (lost %d, to retranslate %d)", pid, max(lost, plan["lost"]), plan["stale"])
-        n = await loop.run_in_executor(None, lambda: reanalyze.merge_layout(cur, result, path))
+        n = await _in_thread(job, lambda _: reanalyze.merge_layout(cur, result, path))
         if not busy:
             cur["upgradeTried"] = common.ANALYSIS_VERSION
         state.storage.save_structure(pid, cur)

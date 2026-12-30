@@ -12,16 +12,15 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import Request
-from fastapi.responses import StreamingResponse
 
-from ... import demo, i18n
-from ...ai import client, questions
+from ... import demo, i18n, segmarks
+from ...ai import client, questions, texts
 from ...analysis import migrate, rich_text
 from .. import crops, state
 from ..common import lang_settings, _sse
 from ..errors import err, _sse_error
 from ..router import new_router
-from ..state import get_paper_or_404, get_structure_or_409
+from ..state import get_paper_or_404, structure_for_ai_or_409
 
 log = logging.getLogger("paperlens.server")
 
@@ -143,7 +142,6 @@ def _render_math_target(pid: str, structure: dict, t: dict) -> bytes:
 @router.post("/api/papers/{pid}/ask")
 async def ask(pid: str, body: dict, request: Request):
     paper = get_paper_or_404(pid)
-    structure = get_structure_or_409(pid)
     action = str(body.get("action") or "ask")
     if action not in ("ask", "explain", "translate", "region"):
         err(400, i18n.msg("ask.unknown_action"))
@@ -156,7 +154,6 @@ async def ask(pid: str, body: dict, request: Request):
         err(400, i18n.msg("ask.select_text"))
     settings = lang_settings(body.get("lang"))
     await asyncio.to_thread(client.ensure_ready, settings)  # 로그인/키 확인
-    event = demo.charge(state.storage, request, "ask")
 
     image_png: Optional[bytes] = None
     crop_url = None
@@ -167,6 +164,9 @@ async def ask(pid: str, body: dict, request: Request):
         except Exception:
             err(400, i18n.msg("ask.bad_region"))
         image_png = await asyncio.to_thread(crops.render_crop, pid, pg, tuple(bb), 200, 1568)
+    structure = structure_for_ai_or_409(pid)
+    event = demo.charge(state.storage, request, "ask")
+    if action == "region":
         crop_url = f"/api/papers/{pid}/crop?page={pg}&x0={bb[0]}&y0={bb[1]}&x1={bb[2]}&y1={bb[3]}&dpi=200"
         # 영역과 겹치는 세그먼트를 문맥으로
         sel = dict(sel)
@@ -191,6 +191,7 @@ async def ask(pid: str, body: dict, request: Request):
 
     async def gen():
         md_parts: list[str] = []
+        builder = None  # API 키 방식: 받은 글과 근거
         final = None
         error = None
         req = dict(body)
@@ -215,7 +216,7 @@ async def ask(pid: str, body: dict, request: Request):
                             texs, usage, used_model = await questions.recognize_math_latex(imgs, [t["hint"] for t in todo], settings, pid)
                             if usage:
                                 state.storage.log_usage(pid, "qa", used_model or settings["models"]["qa"], usage, usage.get("costUsd") or 0.0)
-                            got = {t["key"]: tex for t, tex in zip(todo, texs) if tex}
+                            got = {t["key"]: tex for t, tex in zip(todo, texs) if tex is not None}  # 못 읽은 것("")도 적어 다시 묻지 않는다(다시 분석하면 storage.forget_empty)
                             if got:
                                 known.update(got)
                                 await asyncio.to_thread(_mathtex_update, pid, got)
@@ -238,14 +239,19 @@ async def ask(pid: str, body: dict, request: Request):
                 if ev["type"] == "_final":
                     final = ev
                     continue
+                if ev["type"] == "_builder":
+                    builder = ev["builder"]
+                    continue
                 if ev["type"] == "text":
                     md_parts.append(ev["text"])
                 yield _sse(ev)
+            if final and not texts.strip_seg_markers(final.get("markdown") or "".join(md_parts)).strip():  # 근거 표시뿐인 것도 빈 답
+                final = None
+                raise client.AIError(i18n.msg("ai.empty"))
         except client.AIError as e:
-            error = str(e)
-            yield _sse(_sse_error(e))
-        except asyncio.CancelledError:
-            # 사용자가 중단: 부분 답변만 저장
+            error, told = str(e), _sse_error(e)
+        except (asyncio.CancelledError, GeneratorExit):
+            # 사용자가 중단하거나 연결이 끊김: 부분 답변만 저장(GeneratorExit는 AnswerStream이 닫을 때. 여기서 yield·await 금지)
             partial = "".join(md_parts)
             stopped = i18n.msg("ask.stopped")
             state.storage.add_message(pid, "assistant", action, (partial + "\n\n> " + stopped) if partial else stopped, {"model": settings["models"][model_task], "stopped": True})
@@ -253,7 +259,7 @@ async def ask(pid: str, body: dict, request: Request):
         except Exception as e:  # 예상 못 한 오류
             log.exception("ask failed")
             error = i18n.msg("ask.error", error=e)
-            yield _sse({"type": "error", "message": error})
+            told = {"type": "error", "message": error}
         if final is not None:
             md = final.get("markdown") or "".join(md_parts)
             payload = {
@@ -268,12 +274,15 @@ async def ask(pid: str, body: dict, request: Request):
             if final.get("llmText"):
                 state.storage.update_message_payload(user_id, {"llmText": final["llmText"]})
             yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "action": action, "content": md, "payload": payload, "createdAt": time.time()}})
-        elif error:
+        elif error is not None:  # 저장부터 하고 알린다(알리다가 연결이 끊겨도 까닭이 남고 횟수를 돌려주게)
             demo.refund(state.storage, event)  # 체험판: 답을 못 받은 질문은 세지 않는다(멈춘 것은 센다)
-            mid = state.storage.add_message(pid, "assistant", action, f"⚠️ {error}", {"error": True, "model": settings["models"][model_task]})
-            yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "action": action, "content": f"⚠️ {error}", "payload": {"error": True}, "createdAt": time.time()}})
+            md = segmarks.cut_answer(builder.markdown() if builder else "".join(md_parts), error)
+            payload = {"error": True, "model": settings["models"][model_task], "citations": builder.citations if builder else []}
+            mid = state.storage.add_message(pid, "assistant", action, md, payload)
+            yield _sse(told)
+            yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "action": action, "content": md, "payload": payload, "createdAt": time.time()}})
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return state.AnswerStream([pid], gen())
 
 
 ASK_ACTION_LABEL = {"ask": "질문", "explain": "쉽게 설명", "translate": "번역", "region": "영역 질문"}

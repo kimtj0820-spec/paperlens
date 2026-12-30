@@ -23,6 +23,8 @@ type Props = {
   /** 서재 사이드바와 같은 맨 위·맨 아래, '‹ 서재' */
   sideTop: ReactNode
   sideBottom: ReactNode
+  /** 휴대폰에서 목록을 볼 때의 진행·오류·알림 줄 */
+  status: ReactNode
   onLibrary: () => void
   phone: 'list' | 'chat'
   chats: Chat[] | null
@@ -30,6 +32,8 @@ type Props = {
   open: (id: number | null) => void
   busy: boolean
   error: string | null
+  /** 목록을 다시 읽는다 */
+  reread: () => void
   /** 줄의 ⋯ 메뉴를 연 대화(메뉴는 MultiChat이 띄운다) */
   rowMenu: { chat: Chat; el: HTMLElement } | null
   setRowMenu: (m: { chat: Chat; el: HTMLElement } | null) => void
@@ -54,13 +58,26 @@ export function ChatList(p: Props) {
           <span className="nm">{t('mc.new')}</span>
         </button>
       </div>
+      {p.status}
       <nav className="side-scroll mc-side-scroll" aria-label={t('mc.past')}>
         {error ? (
           <p className="side-hint error-text" role="alert">
             {error}
           </p>
         ) : null}
-        {chats === null ? <p className="side-hint">{t('c.loading')}</p> : !chats.length ? <p className="side-hint">{t('mc.noChats')}</p> : null}
+        {chats === null ? (
+          error ? (
+            <p className="side-hint">
+              <button type="button" className="btn small" onClick={p.reread}>
+                {t('set.reread')}
+              </button>
+            </p>
+          ) : (
+            <p className="side-hint">{t('c.loading')}</p>
+          )
+        ) : !chats.length ? (
+          <p className="side-hint">{t('mc.noChats')}</p>
+        ) : null}
         {groups.map((g, gi) =>
           g.length ? (
             <div className="side-group" key={gi}>

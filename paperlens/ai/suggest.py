@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Optional
 
@@ -27,7 +28,7 @@ def _folder_answer(got: dict, valid: set) -> dict:
 
 async def _folder_call(system: str, user_text: str, settings: dict, timeout: float) -> tuple[Optional[dict], dict, str]:
     try:
-        exe = cc.require_ready((settings.get("claudeCode") or {}).get("path", ""))
+        exe = await asyncio.to_thread(cc.require_ready, (settings.get("claudeCode") or {}).get("path", ""))
         text, usage, model = await cc.run(exe, FOLDER_MODEL, "", system, user_text, timeout=timeout)
     except Exception as e:
         raise client._cc_err(e)

@@ -134,8 +134,9 @@ export const koLibrary = {
   // -- 올리기·지우기·알림 --
   'lib.uploading': (prefix: string, name: string) => `${prefix}'${name}' 올리는 중…`,
   'lib.pdfOnly': 'PDF 파일만 올릴 수 있습니다.',
+  'lib.readFailed': (msg: string) => `서재를 읽지 못했습니다: ${msg}`,
   'lib.uploadFailed': (n: number, list: string) => `${n}편을 올리지 못했습니다. ${list}`,
-  'lib.uploaded': (n: number) => `논문 ${n}편을 올렸습니다. PDF 분석은 한 편씩 차례로 합니다.`,
+  'lib.uploaded': (n: number, into: string) => `논문 ${n}편을 ${into ? `'${into}'에 ` : ''}올렸습니다. PDF 분석은 한 편씩 차례로 합니다.`,
   'lib.alreadyIn': (n: number) => `${n}편은 이미 서재에 있습니다.`,
   'lib.confirmDelete': (n: number, title: string) => `${n === 1 ? `'${title}'을(를)` : `논문 ${n}편을`} 삭제할까요?\nPDF, 번역, 요약, 대화 기록이 모두 지워집니다.`,
   'lib.delFolder.ask': (name: string) => `'${name}' 폴더를 지울까요?`,
@@ -224,6 +225,7 @@ export const koLibrary = {
   'lib.bulk.end': '고르기 끝내기',
   'lib.bulk.endEsc': '고르기 끝내기(Esc)',
   'lib.dropVeil': 'PDF를 놓으면 서재에 추가하고 바로 엽니다',
+  'lib.dropVeilChats': 'PDF를 놓으면 서재에 추가합니다',
 
   // -- 여러 논문 대화 --
   'mc.noSumTip': '요약이 없는 논문은 요약 대신 본문을 봐요. 논문이 많거나 길면 초록과 중요한 절만 들어가요. 서재에서 요약을 만들어 두면 더 정확하고 빨라요',
@@ -339,6 +341,7 @@ export const koLibrary = {
   'mc.backTitle': '서재로 돌아가기',
   'mc.past': '지난 대화',
   'mc.noChats': '아직 대화가 없어요. ‘새 대화’에서 폴더나 논문을 골라 첫 질문을 해 보세요.',
+  'mc.readFailed': (msg: string) => `대화 목록을 읽지 못했습니다: ${msg}`,
   'mc.busyTitle': '답이 끝난 뒤에 다른 대화를 열 수 있어요',
   'mc.ciSub': (n: number, q: number, date: string) => `논문 ${n}편 · 질문 ${q} · ${date}`,
   'mc.writing': '답을 쓰는 중',

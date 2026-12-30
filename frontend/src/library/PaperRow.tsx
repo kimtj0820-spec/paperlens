@@ -6,7 +6,7 @@ import { IS_WEB } from '../release'
 import type { Folder, Paper } from '../shared/types'
 import { READ_ICON, readName } from './labels'
 import type { Menu } from './menu'
-import { NameInput } from './NameInput'
+import { NameInput } from '../shared/NameInput'
 
 /** 찾은 낱말에 형광펜(대소문자 무시).
  *  shortcut: 검색이 무시하는 줄표·마침표·합자 차이로 맞은 곳은 칠하지 못한다, 그런 낱말을 칠해 달라고 하면 search.ts의 norm과 같은 자리 맞추기로 */

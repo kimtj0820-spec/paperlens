@@ -205,19 +205,6 @@
   min-height: 92px;
   margin: 12px auto 0;
 }
-.ad-library-footer {
-  max-width: 728px;
-  min-height: 90px;
-  margin: 20px auto 8px;
-}
-.ad-ai-waiting {
-  min-height: 100px;
-  margin-top: 14px;
-}
-.ad-limit-modal {
-  min-height: 76px;
-  margin-top: 14px;
-}
 .ad-inner {
   padding: 10px 14px;
   display: flex;

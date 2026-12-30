@@ -17,7 +17,7 @@ async def _pair_call(storage, pid: str, system: str, user: str, settings: dict) 
     model = PAIR_MODELS[client.engine_of(settings)]
     async with _PAIR_SEM:
         if client.engine_of(settings) == "claude_code":
-            exe = client.ensure_ready(settings)
+            exe = await asyncio.to_thread(client.ensure_ready, settings)
             try:
                 # 문단 하나에서 맞는 조각을 고르는 일이라 effort low로 충분(기본 effort면 밑줄이 옮겨 가는 데 오래 걸린다)
                 text, usage, used = await cc.run(exe, model, "low", system, user, timeout=120, tag=pid)

@@ -1,14 +1,15 @@
 // 대화창 하나: 질문과 답, 묻기·다시 보내기, 대화의 논문 더하기·빼기. 서재와 읽기 화면이 함께 쓴다
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { ApiError, get, send, stream } from '../shared/api'
+import { NameInput } from '../shared/NameInput'
 import { t } from '../i18n'
 import { IconAlert, IconClose, IconDown, IconMore, IconPencil, IconPlus, IconRetry, IconSearch, IconSettings, IconTrash } from '../shared/icons'
-import { hidePartialMarker } from '../shared/markdown'
+import { useKept } from '../library/kept'
+import { cutAnswer, hidePartialMarker, splitCut } from '../shared/markdown'
 import type { Chat, ChatMessage, ChatPaper, Folder, FoundPaper, Job, Paper, RelatedPaper } from '../shared/types'
 import { Answer, ContextNote } from './Answer'
-import { batchText, citeNames, openChatInLibrary, paperHash, type Filter } from './common'
+import { batchText, citeNames, draftKey, openChatInLibrary, paperHash, type Filter } from './common'
 import { Composer } from './Composer'
-import { NameInput } from './NameInput'
 import { PaperPicker } from './PaperPicker'
 import { PopMenu } from './PopMenu'
 import { RelatedPanel } from './RelatedPanel'
@@ -60,7 +61,7 @@ export function ChatRoom(p: RoomProps) {
   const id = p.chatId
   const [chat, setChat] = useState<Chat | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [text, setText] = useState('')
+  const [text, setText] = useKept(draftKey(id), '') // 쓰던 질문(다른 대화·논문·서재에 갔다 와도 남게)
   const [streaming, setStreaming] = useState(false)
   const [elsewhere, setElsewhere] = useState(false) // 다른 화면에서 보낸 질문의 답을 기다리는 중
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +81,6 @@ export function ChatRoom(p: RoomProps) {
   const [searchError, setSearchError] = useState<string | null>(null)
   const [imported, setImported] = useState<Record<string, { busy?: boolean; pid?: string; error?: string }>>({}) // 바깥 논문 가져오기(주소별)
   const abortRef = useRef<AbortController | null>(null)
-  const livePages = useRef<Record<string, Record<string, number>>>({}) // 쓰는 중인 답의 근거 쪽 번호(start 때 받음)
   const listRef = useRef<HTMLDivElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -119,8 +119,10 @@ export function ChatRoom(p: RoomProps) {
       })
       .catch((e) => {
         if (!alive) return
-        if (e instanceof ApiError && e.status === 404) p.onGone?.()
-        else setError(e.message)
+        if (e instanceof ApiError && e.status === 404) {
+          setText('')
+          p.onGone?.()
+        } else setError(e.message)
       })
     return () => {
       alive = false
@@ -256,23 +258,30 @@ export function ChatRoom(p: RoomProps) {
   // -- 묻기 --
   /** fromBox: 질문 칸의 글(보내면 칸을 비운다). 다시 보내기·첫 질문은 false.
    *  retry: 다시 보내기. 실패한 질문과 그 오류 칸(마지막 둘)을 빼고 다시 쓴다(서버도 저장된 같은 짝이면 지운다).
-   *  서버가 질문을 받기 전에 거절하면(HTTP 오류, 저장된 것 없음) 그 까닭을 돌려준다 */
+   *  서버가 질문을 받지 못했으면 글을 질문 칸에 되돌린다. 받기 전에 거절하면(HTTP 오류, 저장된 것 없음) 그 까닭을 돌려준다 */
   const ask = async (question: string, fromBox: boolean, retry = false): Promise<string | undefined> => {
     const q = question.trim()
     if (!q || !chat || busy || !p.ready) return
+    // 되돌린 글을 칸에서 그대로 다시 보내도 '다시 보내기'다(같은 질문이 두 번 쌓이지 않게)
+    if (messages.at(-1)?.payload?.error && messages.at(-2)?.content === q) retry = true
     const tmpU = -Date.now()
     const tmpA = tmpU - 1
     const now = Date.now() / 1000
     setMessages((m) => [...(retry ? m.slice(0, -2) : m), { id: tmpU, role: 'user', content: q, payload: {}, createdAt: now }, { id: tmpA, role: 'assistant', content: '', payload: {}, createdAt: now, streaming: true, status: 'reading' }])
-    if (fromBox) setText('')
+    if (fromBox || text.trim() === q) setText('')
     setError(null)
-    livePages.current = {}
     follow.current = true
     let acc = ''
     let userId: number | null = null
     let refused: string | undefined
+    let over = false // 답이 끝났거나(done) 오류로 끝났다고(error) 서버가 알렸다
     const patch = (fn: (m: ChatMessage) => ChatMessage) => setMessages((ms) => ms.map((m) => (m.id === tmpA ? fn(m) : m)))
-    const fail = (msg: string) => patch((m) => ({ ...m, content: `⚠️ ${msg}`, payload: { ...m.payload, error: true }, streaming: false }))
+    const fail = (msg: string) => patch((m) => ({ ...m, content: cutAnswer(acc, msg), payload: { ...m.payload, error: true }, streaming: false }))
+    /** 답을 끝까지 받지 못했다. 서버가 질문을 받지 않았으면 글을 칸에 되돌린다(그사이 새로 쓴 것은 덮지 않는다). 첫 질문의 거절은 시작 화면이 되돌린다 */
+    const lost = (msg: string) => {
+      fail(msg)
+      if (!userId && (fromBox || retry || !refused)) setText((d) => d || question)
+    }
     const ctrl = new AbortController()
     abortRef.current = ctrl
     setStreaming(true)
@@ -283,24 +292,28 @@ export function ChatRoom(p: RoomProps) {
         (ev) => {
           if (ev.type === 'start') {
             userId = ev.userMessageId
-            livePages.current = ev.pages || {}
-            patch((m) => ({ ...m, status: 'thinking', payload: { ...m.payload, context: ev.context } }))
+            patch((m) => ({ ...m, status: 'thinking', payload: { ...m.payload, context: ev.context, pages: ev.pages } }))
           } else if (ev.type === 'status') patch((m) => ({ ...m, status: ev.status }))
           else if (ev.type === 'text') {
             acc += ev.text
             patch((m) => ({ ...m, content: acc }))
           } else if (ev.type === 'done') {
+            over = true
             const msg = ev.message as ChatMessage
-            setMessages((ms) => ms.map((m) => (m.id === tmpA ? { ...msg, streaming: false } : m.id === tmpU && userId ? { ...m, id: userId } : m)))
-          } else if (ev.type === 'error') fail(ev.message)
+            setMessages((ms) => ms.map((m) => (m.id === tmpA ? { ...msg, payload: { ...m.payload, ...msg.payload }, streaming: false } : m.id === tmpU && userId ? { ...m, id: userId } : m)))
+          } else if (ev.type === 'error') {
+            over = true
+            fail(ev.message)
+          }
         },
         ctrl.signal,
       )
+      if (!over) lost(t('rd.answerCut'))
     } catch (e: any) {
-      if (e?.name === 'AbortError') patch((m) => ({ ...m, content: (acc || '') + t('mc.aborted'), streaming: false }))
+      if (e?.name === 'AbortError') patch((m) => ({ ...m, content: hidePartialMarker(acc) + t('mc.aborted'), streaming: false }))
       else {
         if (e instanceof ApiError) refused = e.message
-        fail(refused ?? t('mc.error')(String(e?.message || e)))
+        if (!over) lost(refused ?? (userId ? t('rd.answerCut') : t('mc.error')(String(e?.message || e))))
       }
     } finally {
       patch((m) => ({ ...m, streaming: false }))
@@ -512,7 +525,7 @@ export function ChatRoom(p: RoomProps) {
       <header className="mc-head">
         {p.head}
         {renaming && !p.compact ? (
-          <NameInput initial={chat.titleAuto ? '' : chat.title} onDone={rename} />
+          <NameInput className="mc-name" max={80} label={t('mc.nameAria')} placeholder={t('mc.namePh')} spellCheck={false} initial={chat.titleAuto ? '' : chat.title} onDone={rename} />
         ) : p.compact ? (
           <h2 className="mc-h1">
             <span className="mc-title static" title={chat.title}>
@@ -611,11 +624,12 @@ export function ChatRoom(p: RoomProps) {
                 .slice(0, i)
                 .reverse()
                 .find((x) => x.role === 'user')?.content
-              return (
-                <div key={m.id} className="mc-a-err" role="alert" data-msg={m.id}>
+              const [got, why] = splitCut(m.content)
+              const card = (
+                <div key={m.id} className="mc-a-err" role="alert" data-msg={got ? undefined : m.id}>
                   <IconAlert className="mc-a-err-ic" />
                   <div>
-                    <b>{t('mc.err.title')}</b> {m.content.replace(/^⚠️\s*/, '')}
+                    <b>{t('mc.err.title')}</b> {why}
                     {i === lastIdx && q && !busy ? (
                       <div className="mc-a-err-acts">
                         <button type="button" className="btn small" onClick={() => ask(q, false, true)} disabled={!p.ready}>
@@ -629,6 +643,14 @@ export function ChatRoom(p: RoomProps) {
                   </div>
                 </div>
               )
+              return got ? (
+                <article key={m.id} className="mc-a" data-msg={m.id}>
+                  <Answer md={got} payload={m.payload} chat={chat} pages={m.payload?.pages || NO_PAGES} names={names} />
+                  {card}
+                </article>
+              ) : (
+                card
+              )
             }
             return (
               <article key={m.id} className="mc-a" data-msg={m.id}>
@@ -639,7 +661,7 @@ export function ChatRoom(p: RoomProps) {
                     <span className="muted tiny">{t('mc.wait.long')}</span>
                   </div>
                 ) : null}
-                <Answer md={m.streaming ? hidePartialMarker(m.content) : m.content} payload={m.payload} chat={chat} pages={m.streaming ? livePages.current : NO_PAGES} names={names} />
+                <Answer md={m.streaming ? hidePartialMarker(m.content) : m.content} payload={m.payload} chat={chat} pages={m.payload?.pages || NO_PAGES} names={names} />
                 {!m.streaming ? (
                   <div className="mc-a-meta">
                     {m.payload?.model ? <span>{m.payload.model}</span> : null}

@@ -1604,6 +1604,10 @@ export const PdfPane = forwardRef<PdfHandle, Props>(function PdfPane(props, ref)
       }
       if (el) startEdit(el)
     },
+    setMemoText(id: number, note: string) {
+      const ta = viewerRef.current?.querySelector(`.pl-memo[data-memo="${id}"] > .pl-memo-edit`) as HTMLTextAreaElement | null
+      if (ta && ta.value !== note) ta.value = note
+    },
     preview,
     showCards,
     flashQuote(seg: string, quote: string) {

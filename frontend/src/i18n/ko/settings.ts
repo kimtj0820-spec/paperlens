@@ -47,6 +47,7 @@ export const koSettings = {
   'set.more': '자세히',
   'set.checking': '확인 중…',
   'set.recheck': '다시 확인',
+  'set.reread': '다시 읽기',
   'set.advanced': '고급',
   'set.undone': '되돌렸습니다',
   'set.dateTime': (d: Date, hm: string) => `${d.getMonth() + 1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]}) ${hm}`,
@@ -59,6 +60,7 @@ export const koSettings = {
   'set.meter.overage': '지금 추가 사용(초과 요금)으로 처리되고 있습니다. Claude 앱 설정에서 확인해 주세요.',
   'set.meter.overageOff': '추가 사용(초과 요금)은 꺼져 있어, 한도에 닿으면 요금 없이 작업이 멈춥니다.',
 
+  'set.readFailed': (msg: string) => `설정을 읽지 못했습니다: ${msg}`,
   'set.saveFailed': (msg: string) => `저장하지 못했습니다: ${msg}`,
   'set.docTitle': '설정 · PaperLens',
   'set.closeAria': '설정 닫기',
@@ -167,6 +169,7 @@ export const koSettings = {
   'set.usage.setupAi': 'AI 연결 설정하기',
   'set.usage.byTask': '작업별 사용량',
   'set.usage.byTaskNote': '처음 쓴 날부터, 토큰',
+  'set.usage.readFailed': (msg: string) => `사용량을 읽지 못했습니다: ${msg}`,
   'set.usage.none': '아직 사용한 기록이 없습니다.',
   'set.usage.colTask': '작업',
   'set.usage.colModel': '모델',

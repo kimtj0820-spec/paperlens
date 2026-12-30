@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import AsyncIterator
 
@@ -67,7 +68,7 @@ def multi_model(settings: dict) -> tuple[str, str]:
 
 async def stream_multi_ask(storage, papers_text: str, valid: dict[int, set], user_text: str, settings: dict, tag: str) -> AsyncIterator[dict]:
     """여러 논문을 근거로 답한다. 이벤트: status / text / notice / _final(markdown: 근거 표시를 고친 답)"""
-    exe = client.ensure_subscription(settings)
+    exe = await asyncio.to_thread(client.ensure_subscription, settings)
     model, effort = multi_model(settings)
     system = prompts.get("MULTI_QA_CC_SYSTEM", langs.output_lang(settings)) + "\n\n" + prompts.MULTI_CITE_RULES + "\n\n" + papers_text
     final = None
@@ -86,6 +87,6 @@ async def stream_multi_ask(storage, papers_text: str, valid: dict[int, set], use
     if usage:
         storage.log_usage("", "chat", (final or {}).get("model") or model, usage, 0.0)  # 여러 논문에 걸친 질문이라 논문 하나에 붙이지 않는다
     md = normalize_multi_markers((final or {}).get("text") or "", valid)
-    if (final or {}).get("stop") == "max_tokens":
+    if md.strip() and (final or {}).get("stop") == "max_tokens":
         md += "\n\n> " + _msg("ask.truncated")
     yield {"type": "_final", "usage": usage, "stop": (final or {}).get("stop"), "markdown": md, "model": (final or {}).get("model") or model}

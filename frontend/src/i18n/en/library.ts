@@ -136,8 +136,9 @@ export const enLibrary: typeof koLibrary = {
   // -- Upload, delete, notices --
   'lib.uploading': (prefix, name) => `${prefix}Uploading '${name}'…`,
   'lib.pdfOnly': 'Only PDF files can be uploaded.',
+  'lib.readFailed': (msg) => `Couldn't load the library: ${msg}`,
   'lib.uploadFailed': (n, list) => `Couldn't upload ${papers(n)}. ${list}`,
-  'lib.uploaded': (n) => `Uploaded ${papers(n)}. PDFs are analyzed one at a time.`,
+  'lib.uploaded': (n, into) => `Uploaded ${papers(n)}${into ? ` to '${into}'` : ''}. PDFs are analyzed one at a time.`,
   'lib.alreadyIn': (n) => `${papers(n)} already in the library.`,
   'lib.confirmDelete': (n, title) => `Delete ${n === 1 ? `'${title}'` : papers(n)}?\nThe PDF, translations, summaries and chat history will all be deleted.`,
   'lib.delFolder.ask': (name) => `Delete the folder '${name}'?`,
@@ -225,6 +226,7 @@ export const enLibrary: typeof koLibrary = {
   'lib.bulk.end': 'Done selecting',
   'lib.bulk.endEsc': 'Done selecting (Esc)',
   'lib.dropVeil': 'Drop the PDF to add it to the library and open it',
+  'lib.dropVeilChats': 'Drop the PDF to add it to the library',
 
   // -- Multi-paper chat --
   'mc.noSumTip': 'For papers without a summary, the full text is used instead. With many or long papers, only the abstract and key sections fit. Making summaries in the library gives more accurate, faster answers',
@@ -340,6 +342,7 @@ export const enLibrary: typeof koLibrary = {
   'mc.backTitle': 'Back to library',
   'mc.past': 'Past chats',
   'mc.noChats': 'No chats yet. Choose a folder or papers in ‘New chat’ and ask your first question.',
+  'mc.readFailed': (msg) => `Couldn't load your chats: ${msg}`,
   'mc.busyTitle': 'You can open another chat once the answer is finished',
   'mc.ciSub': (n, q, date) => `${papers(n)} · ${q} question${s(q)} · ${date}`,
   'mc.writing': 'Writing the answer',

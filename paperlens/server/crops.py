@@ -5,7 +5,8 @@ from __future__ import annotations
 import collections
 import hashlib
 import threading
-from typing import Optional
+from pathlib import Path
+from typing import Callable, Optional
 
 import pymupdf
 
@@ -157,8 +158,23 @@ def render_crop(pid: str, page: int, nb: tuple, dpi: int = 160, max_side: int = 
     cp = cdir / f"{key}.png"
     if cp.exists():
         return cp.read_bytes()
-    png = _docs.render(pid, page, (x0, y0, x1, y1), dpi, max_side, fit)
+    draw = lambda: _docs.render(pid, page, (x0, y0, x1, y1), dpi, max_side, fit)  # noqa: E731
+    if config.DEMO:
+        return _in_memory(f"{pid}:{key}", lambda: _save_if_room(cp, draw()))
+    png = draw()
     cp.write_bytes(png)
+    return png
+
+
+_save_lock = threading.Lock()
+
+
+def _save_if_room(cp: Path, png: bytes) -> bytes:
+    """웹 체험판: 좌표만 조금씩 바꿔 불러 디스크를 채우지 못하게, 논문 하나의 조각은 PDF 상한만큼만 둔다. 넘으면 그려만 준다
+    (같은 것을 또 물으면 _in_memory가 준다). 작은 파일도 디스크 한 칸(4KB)으로 센다"""
+    with _save_lock:
+        if sum(max(f.stat().st_size, 4096) for f in cp.parent.iterdir()) + max(len(png), 4096) <= config.DEMO_MAX_MB * 2**20:
+            cp.write_bytes(png)
     return png
 
 
@@ -168,23 +184,27 @@ _mclip_bytes = 0
 _mclip_lock = threading.Lock()
 
 
-def render_mclip(pid: str, page: int, nb: tuple, dpi: int) -> bytes:
+def _in_memory(key: str, draw: Callable[[], bytes]) -> bytes:
     global _mclip_bytes
-    x0, y0, x1, y1 = [min(1.0, max(0.0, float(v))) for v in nb]
-    if x1 - x0 <= 0 or y1 - y0 <= 0:
-        err(400, i18n.msg("crop.too_small"))
-    dpi = max(72, min(800, int(dpi)))
-    key = f"{pid}:{page}:{x0:.4f}:{y0:.4f}:{x1:.4f}:{y1:.4f}:{dpi}"
     with _mclip_lock:
         png = _mclip_cache.get(key)
         if png is not None:
             _mclip_cache.move_to_end(key)
             return png
-    png = _docs.render(pid, page, (x0, y0, x1, y1), dpi, 1600)
+    png = draw()
     with _mclip_lock:
+        _mclip_bytes += len(png) - len(_mclip_cache.get(key, b""))  # 그 사이 같은 것을 함께 그렸을 수 있다
         _mclip_cache[key] = png
-        _mclip_bytes += len(png)
         while _mclip_bytes > 48 * 1024 * 1024 and _mclip_cache:
             _, old = _mclip_cache.popitem(last=False)
             _mclip_bytes -= len(old)
     return png
+
+
+def render_mclip(pid: str, page: int, nb: tuple, dpi: int) -> bytes:
+    x0, y0, x1, y1 = [min(1.0, max(0.0, float(v))) for v in nb]
+    if x1 - x0 <= 0 or y1 - y0 <= 0:
+        err(400, i18n.msg("crop.too_small"))
+    dpi = max(72, min(800, int(dpi)))
+    key = f"{pid}:{page}:{x0:.4f}:{y0:.4f}:{x1:.4f}:{y1:.4f}:{dpi}"
+    return _in_memory(key, lambda: _docs.render(pid, page, (x0, y0, x1, y1), dpi, 1600))

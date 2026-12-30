@@ -31,7 +31,7 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 | [`src/settings/`](src/settings/README.md) | 설정 창 |
 | [`src/feedback/`](src/feedback/README.md) | 피드백 게시판: 앱의 작은 창과 웹의 `/feedback` |
 | `src/welcome/` | 웹 체험판 공개 페이지(아래), 샘플 논문, 첫 사용 안내 |
-| `src/shared/` | 서버 API(`api.ts`), 아이콘, 마크다운, 단축키, 밝기, 터치, 공통 형식 |
+| `src/shared/` | 서버 API(`api.ts`), 아이콘, 마크다운, 단축키, 밝기, 터치, 복사(`clipboard.ts`), 이름 고치는 칸(`NameInput.tsx`), 탭 제목(`title.ts`), 공통 형식 |
 | `src/i18n/` | 화면 말(ko·en). 서버 쪽 말은 `paperlens/i18n.py`. 언어 목록은 `config.LANGS`와 같이 고친다 |
 | `src/styles/` | CSS. `index.css`가 불러오는 차례를 바꾸지 않는다(뒤에 온 규칙이 이긴다) |
 | `src/App.tsx`, `src/routes.ts` | 해시 주소 라우팅 |
@@ -72,7 +72,10 @@ React 19 + TypeScript + Vite + pdf.js. 브라우저에서 도는 화면 전부�
 
 ## 지킬 규칙
 
+- 뒤 화면을 막는 안내 창은 `shared/ModalDialog.tsx`로 그린다(초점 가두기, 닫으면 연 단추로 초점, 뒤 화면 단축키 막기). Esc 키를 따로 듣지 않는다.
 - 서버를 바꾸는 요청에는 `X-PaperLens` 헤더가 있어야 한다. `shared/api.ts`를 거쳐 부른다.
+- 서버에 닿지 못한 오류는 `shared/api.ts`가 우리말로 바꾸고 `status`가 없다. 거절(`ApiError`, `status` 있음)과 이것으로 가른다(못 닿은 저장만 다시 보낸다).
+- 클립보드 복사는 `shared/clipboard.ts`의 `copyText`로 하고, `false`면 알린다(실패했는데 '복사했습니다'를 띄우지 않는다).
 - 브라우저에 기억하는 값은 `shared/theme.ts`의 `pref`/`setPref`(못 쓰면 기본값).
 - prettier 같은 자동 서식 도구를 돌리지 않는다(기존 파일 서식이 크게 바뀐다).
 - `?:`로 된 선택 값을 빠뜨리면 타입 검사가 못 잡는다. 컴포넌트를 다른 컴포넌트 안에서 정의하지 않는다

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { demoUploadDecision, libraryHash, parseRoute, parseSettingsTab } from '../src/routes.ts'
 
@@ -24,6 +25,18 @@ test('설정 해시 파싱', () => {
   assert.equal(parseSettingsTab('#/settings'), '')
   assert.equal(parseSettingsTab('#/settings/shortcuts'), 'shortcuts')
   assert.equal(parseSettingsTab('#/app'), null)
+})
+
+test('코드가 여는 설정 탭 이름은 모두 있는 탭', () => {
+  const src = new URL('../src/', import.meta.url)
+  const read = (f: string) => readFileSync(new URL(f, src), 'utf8')
+  const tabs = [...read('settings/Settings.tsx').matchAll(/\{ id: '(\w+)', Icon/g)].map((m) => m[1])
+  assert.ok(tabs.includes('keys'))
+  for (const f of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.tsx?$/.test(f)) continue
+    for (const m of read(f.replace(/\\/g, '/')).matchAll(/(?:onOpenSettings|openSettings|onTab)\('(\w+)'\)|#\/settings\/(\w+)/g))
+      assert.ok(tabs.includes(m[1] || m[2]), `${f}: ${m[1] || m[2]}`)
+  }
 })
 
 test('웹 체험판 논문 수 제한 판단', () => {

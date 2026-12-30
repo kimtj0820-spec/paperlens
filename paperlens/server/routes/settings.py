@@ -165,8 +165,7 @@ async def usage_all():
 
 @router.delete("/api/data")
 async def delete_all_data(includeKey: bool = False, includeSettings: bool = False):
-    for j in list(state.jobs.jobs.values()):
-        state.jobs.cancel(j.id)
+    await state.jobs.stop(None)  # 도는 작업이 연 PDF를 놓고, 지운 뒤에 다시 저장하지 않게
     crops._docs.drop_all()
     state.storage.delete_all()
     cc_engine.delete_prompts()
@@ -175,7 +174,7 @@ async def delete_all_data(includeKey: bool = False, includeSettings: bool = Fals
         client.reset_client()
     if includeSettings and config.SETTINGS_PATH.exists():
         config.SETTINGS_PATH.unlink()
-    return settings_view()
+    return await asyncio.to_thread(settings_view)
 
 
 # ---------------------------------------------------------------------------

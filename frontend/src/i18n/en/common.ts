@@ -26,4 +26,5 @@ export const enCommon: typeof koCommon = {
   'c.pages': (n) => `${n} page${n === 1 ? '' : 's'}`,
   'c.papers': (n) => `${n} paper${n === 1 ? '' : 's'}`,
   'c.requestFailed': (status) => `Request failed (${status})`,
+  'c.offline': "Couldn't connect to PaperLens. The app may be closed, or you may be offline.",
 }

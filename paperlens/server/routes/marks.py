@@ -175,6 +175,9 @@ async def mark_ko_pair(pid: str, mid: int, lang: Optional[str] = None):
         got = await asyncio.gather(*(pairs.find_ko_pair(state.storage, pid, s.get("plain") or "", texts.visible_ko(s, ko, True), m["quote"], settings) for s, ko in todo))
     except client.AIError as e:
         err(502, str(e), e.code)
+    now = state.storage.get_translations(pid, lang)
+    if any((now.get(s["id"]) or {}).get("ko") != ko for s, ko in todo):  # 기다리는 사이 다시 분석(번호가 밀림)했거나 다시 번역함: 저장하지 않는다
+        return {"mark": state.storage.get_mark(pid, mid)}
     parts = []
     for (s, ko), phrase in zip(todo, got):
         q = texts.KO_SKIP_RE.sub("", phrase)

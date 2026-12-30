@@ -1,5 +1,6 @@
 // AI 답에서 글을 고르면 뜨는 막대: 인용해 질문하기·복사
 import { t } from '../../i18n'
+import { copyText } from '../../shared/clipboard'
 import type { AnswerQuote } from '../answerquote'
 import { FloatingBar } from './FloatingBar'
 
@@ -18,7 +19,7 @@ export function QuoteBar({ quoteTool, quoteAnswer, flash, setQuoteTool }: {
         className="sub"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          navigator.clipboard?.writeText(quoteTool.quote.text).then(() => flash(t('rd.copied')), () => {})
+          copyText(quoteTool.quote.text).then((ok) => flash(t(ok ? 'rd.copied' : 'rd.copyFailed')))
           setQuoteTool(null)
         }}
       >

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from .. import langs
 from ..i18n import msg as _msg
 from . import api_stream, client, prompts, texts
@@ -59,6 +61,8 @@ async def run_summary(job, storage, paper: dict, structure: dict, settings: dict
         "promptVersion": prompts.PROMPT_VERSION,
         "usage": usage,
     }
+    if not texts.strip_seg_markers(content["markdown"]).strip():  # 있던 요약을 빈 글(근거 표시뿐인 것도)로 덮지 않는다
+        raise client.AIError(_msg("ai.empty"))
     if stop == "max_tokens":
         content["markdown"] += "\n\n> " + _msg("summary.truncated")
     storage.save_summary(pid, params["model"], content, lang)
@@ -69,7 +73,7 @@ async def run_summary(job, storage, paper: dict, structure: dict, settings: dict
 
 async def _cc_run_summary(job, storage, paper: dict, structure: dict, settings: dict) -> dict:
     pid = paper["id"]
-    exe = client.ensure_ready(settings)
+    exe = await asyncio.to_thread(client.ensure_ready, settings)
     paper_text, ids = texts.paper_with_ids(structure, include_refs=False)
     if not ids:
         raise client.AIError(_msg("summary.no_text"))
@@ -97,6 +101,8 @@ async def _cc_run_summary(job, storage, paper: dict, structure: dict, settings: 
         job.add_usage(usage)
         storage.log_usage(pid, "summary", model, usage, usage.get("costUsd", 0.0))  # 구독은 늘 0
     md = texts.normalize_markers((final or {}).get("text") or "".join(acc), ids)
+    if not texts.strip_seg_markers(md).strip():
+        raise client.AIError(_msg("ai.empty"))
     content = {"markdown": md, "citations": [], "stopReason": (final or {}).get("stop"), "promptVersion": prompts.PROMPT_VERSION, "usage": usage, "engine": client.engine_of(settings)}
     storage.save_summary(pid, (final or {}).get("model") or model, content, lang)
     job.partial = None

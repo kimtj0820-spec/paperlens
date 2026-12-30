@@ -7,9 +7,7 @@ import logging
 import re
 import time
 
-from fastapi.responses import StreamingResponse
-
-from ... import config, i18n, langs
+from ... import config, i18n, langs, segmarks
 from ...ai import cc_engine, client, multi_chat, texts
 from ...library import chats, keywords
 from .. import state
@@ -162,9 +160,13 @@ async def chat_ask(cid: int, body: dict):
     settings = config.load_settings()
     await asyncio.to_thread(client.ensure_subscription, settings)  # 로그인이 안 되어 있으면 시작 전에 알린다
     model, _effort = multi_chat.multi_model(settings)
-    if body.get("retry"):  # '다시 보내기': 마지막 둘이 이 질문과 실패한 답이면 그 둘을 지우고 다시 묻는다(질문이 겹쳐 쌓이지 않게)
+    if body.get("retry"):  # '다시 보내기': 마지막이 이 질문과 실패했거나 끊긴 답(또는 답 없는 이 질문)이면 지우고 다시 묻는다(질문이 겹쳐 쌓이지 않게)
         last = state.storage.get_chat_messages(cid, limit=2)
-        if len(last) == 2 and last[0]["role"] == "user" and last[0]["content"] == question and last[1]["role"] == "assistant" and last[1]["payload"].get("error"):
+        if last and last[-1]["role"] == "user":
+            last = last[-1:]
+        elif last and not (last[-1]["payload"].get("error") or last[-1]["payload"].get("stopped")):
+            last = []
+        if last and last[0]["role"] == "user" and last[0]["content"] == question:
             state.storage.delete_chat_messages(cid, [m["id"] for m in last])
     lang = langs.output_lang(settings)
     history = multi_chat.multi_history_text(state.storage.get_chat_messages(cid, limit=24), lang=lang)
@@ -175,6 +177,7 @@ async def chat_ask(cid: int, body: dict):
         final = None
         error = None
         info: list[dict] = []
+        mats: list[dict] = []
         try:
             mats = await asyncio.to_thread(_chat_materials, ready, lang)
             text, info = chats.build_context(mats)
@@ -189,10 +192,12 @@ async def chat_ask(cid: int, body: dict):
                 if ev["type"] == "text":
                     parts.append(ev["text"])
                 yield _sse(ev)
+            if final and not (final.get("markdown") or "".join(parts)).strip():
+                final = None
+                raise client.AIError(i18n.msg("ai.empty"))
         except client.AIError as e:
-            error = str(e)
-            yield _sse(_sse_error(e))
-        except asyncio.CancelledError:
+            error, told = str(e), _sse_error(e)
+        except (asyncio.CancelledError, GeneratorExit):  # 멈춤, 연결 끊김(AnswerStream이 닫음). 여기서 yield·await 금지
             partial = "".join(parts)
             stopped = i18n.msg("ask.stopped")
             state.storage.add_chat_message(cid, "assistant", (partial + "\n\n> " + stopped) if partial else stopped, {"model": model, "stopped": True, "context": info})
@@ -200,17 +205,20 @@ async def chat_ask(cid: int, body: dict):
         except Exception as e:  # 예상 못 한 오류
             log.exception("chat ask failed")
             error = i18n.msg("ask.error", error=e)
-            yield _sse({"type": "error", "message": error})
+            told = {"type": "error", "message": error}
         if final is not None:
             md = final.get("markdown") or "".join(parts)
             payload = {"model": final.get("model") or model, "engine": "claude_code", "usage": final.get("usage"), "stop": final.get("stop"), "context": info, "cites": final["cites"]}
             mid = state.storage.add_chat_message(cid, "assistant", md, payload)
             yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "content": md, "payload": payload, "createdAt": time.time()}})
-        elif error:
-            mid = state.storage.add_chat_message(cid, "assistant", f"⚠️ {error}", {"error": True, "model": model})
-            yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "content": f"⚠️ {error}", "payload": {"error": True}, "createdAt": time.time()}})
+        elif error is not None:  # 저장부터 하고 알린다(ask.py와 같다)
+            md = segmarks.cut_answer(multi_chat.normalize_multi_markers("".join(parts), {m["n"]: m["ids"] for m in mats}), error)
+            payload = {"error": True, "model": model, "context": info, "cites": _chat_cites(md, mats)}
+            mid = state.storage.add_chat_message(cid, "assistant", md, payload)
+            yield _sse(told)
+            yield _sse({"type": "done", "message": {"id": mid, "role": "assistant", "content": md, "payload": payload, "createdAt": time.time()}})
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return state.AnswerStream([p["id"] for p in ready], gen())
 
 
 @router.get("/api/chats/{cid}/related")

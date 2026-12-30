@@ -532,8 +532,36 @@ def reanalyze_keeps_translations():
         assert job.status == "done" and "adopted" not in job.result, job.result
         assert any(g["id"] == "s999" for g in server.state.storage.load_structure(pid)["segments"])
         assert "s999" in server.state.storage.get_translations(pid)
+        # 자동 갱신이 도는 동안 다시 분석하면 갱신은 그만둔다(나중에 끝난 갱신이 새 분석 결과를 덮지 않게)
+        job = server.analyze_jobs.start_layout_upgrade(pid)
+        await asyncio.sleep(0.05)
+        r = await run(force=True)
+        assert "pages" in r and job.status == "cancelled", (r, job.status, job.result)
+        assert not any(g["id"] == "s999" for g in server.state.storage.load_structure(pid)["segments"])
 
     asyncio.run(main())
+
+    # 분석하는 중에 앱을 끄면 '분석 중'으로 남는다(다음에 켤 때 이어서 분석한다). 분석 스레드도 바로 그만둔다
+    from paperlens.analysis import analyze, common
+
+    def endless(path, old=None, progress=None, cancelled=None):
+        end = time.time() + 20
+        while time.time() < end:
+            if cancelled():
+                raise common.AnalysisCancelled()
+            time.sleep(0.02)
+
+    async def quit_app():
+        job = server.analyze_jobs.start_analysis(pid)
+        await asyncio.sleep(0.2)
+        assert job.status == "running"
+
+    real, analyze.analyze_for, t = analyze.analyze_for, endless, time.time()
+    try:
+        asyncio.run(quit_app())
+    finally:
+        analyze.analyze_for = real
+    assert server.state.storage.get_paper(pid)["status"] == "analyzing" and time.time() - t < 5
 
 
 def paper_title():
@@ -1206,6 +1234,9 @@ def upload_batch():
     async def fake_tr(job, storage, paper, structure, settings, force=False, pages=None):
         calls.append(("번역", paper["title"]))
         await asyncio.sleep(0.05)
+        if paper["title"] != "A":
+            job.progress(3, 3, "실패 1개. 까닭: 혼잡")
+            return {"translated": 2, "failed": 1, "skipped": 0}
 
     old = ai.summary.run_summary, ai.translation.run_translation, ai.client.ensure_ready
     ai.summary.run_summary, ai.translation.run_translation, ai.client.ensure_ready = fake_sum, fake_tr, lambda s: None
@@ -1228,8 +1259,9 @@ def upload_batch():
         await job.task
         assert job.status == "done", job.error
         assert calls[:2] == [("요약", "A"), ("번역", "A")] and sorted(calls[2:]) == [("번역", "B 진짜 제목"), ("요약", "B 진짜 제목")], calls
-        assert job.result["made"] == 2 and job.result["translated"] == 2, job.result
-        assert job.result["failed"] == [{"title": "C", "error": "분석 실패함"}], job.result
+        assert job.result["made"] == 2 and job.result["translated"] == 1, job.result
+        # 못 한 문단이 있는 번역은 '했다'로 세지 않고 까닭을 알린다
+        assert sorted(job.result["failed"], key=lambda f: f["title"]) == [{"title": "B 진짜 제목", "error": "실패 1개. 까닭: 혼잡"}, {"title": "C", "error": "분석 실패함"}], job.result
         assert job.title == "요약·번역 차례로 하기"
         assert job.kind == "summary-translate-batch" and job.paper_id == server.state.SUMMARY_BATCH  # 화면은 제목 대신 kind로 가린다
 
@@ -2848,9 +2880,9 @@ def stray_hanja():
     async def flaky(batch, prev, title, system, settings, terms=None, on_seg=None):
         tries.append([x["id"] for x in batch])
         if len(tries) == 1:
-            on_seg("s1", "규칙적인 메시.")
-            on_seg("s1", "규칙적인 메시.")  # 되풀이해 불러도 한 번만
-            on_seg("s2", "고유振動수.")
+            await on_seg("s1", "규칙적인 메시.")
+            await on_seg("s1", "규칙적인 메시.")  # 되풀이해 불러도 한 번만
+            await on_seg("s2", "고유振動수.")
             raise ai.client.AIError("혼잡")
         return {x["id"]: "깨끗한 번역." for x in batch}, {"costUsd": 0}
 
@@ -2870,6 +2902,66 @@ def stray_hanja():
     assert "[용어]\nregular mesh => 정규 격자\n" in sel_user and "natural frequency" not in sel_user, sel_user
     assert ai.translation.parse_terms("blocked force => 차단력\n- frequency response function → 주파수 응답 함수\n설명 줄\nBlocked Force => 막힌 힘") == {"blocked force": "차단력", "frequency response function": "주파수 응답 함수"}
     assert ai.translation.drop_color_online("FIG. 1. (컬러 온라인) 차체") == "FIG. 1. 차체" and ai.translation.drop_color_online("FIG. 2. (Color online) 메시") == "FIG. 2. 메시"
+
+
+def saves_off_the_loop():
+    # 번역 저장은 스레드에서 하되(느린 디스크가 앱 전체를 멈추지 않게), 작업이 끝났으면 뒤늦게 저장하는 것이 없다
+    import asyncio
+    import threading
+
+    from paperlens.jobs import JobManager
+
+    segs = [{"id": f"s{i}", "kind": "text", "page": 1, "text": f"Sentence number {i}.", "translatable": True} for i in range(1, 7)]
+    settings = {"translation": {"batchChars": 10, "concurrency": 6}, "models": {"translate": "m"}}
+    log, writing = [], threading.Event()
+
+    class Slow:
+        def get_translations(self, pid, lang="ko"):
+            return {}
+
+        def paper_terms(self, pid, lang="ko"):
+            return {"a": "b"}
+
+        def log_usage(self, *a):
+            pass
+
+        def save_translations(self, pid, rows, lang="ko"):
+            assert threading.current_thread() is not threading.main_thread(), "이벤트 루프에서 저장함"
+            writing.set()
+            time.sleep(0.2)
+            log.append(rows[0][0])
+
+    async def main(broken=None):
+        async def batch(b, prev, title, system, st, terms=None, on_seg=None):
+            if b[0]["id"] == broken:
+                await asyncio.sleep(0.1)  # 다른 묶음이 저장하는 중
+                raise ai.client.AIError("로그인 풀림", fatal=True)
+            await on_seg(b[0]["id"], "깨끗한 번역.")
+            return {x["id"]: "깨끗한 번역." for x in b}, {"costUsd": 0}
+
+        ai.translation.translate_batch = batch
+        jobs = JobManager()
+        job = jobs.start("translate", "p", "t", lambda j: ai.translation.run_translation(j, Slow(), {"id": "p"}, {"segments": segs, "title": "t"}, settings))
+        if not broken:
+            while not writing.is_set():
+                await asyncio.sleep(0.01)
+            jobs.cancel(job.id)  # '그만두기'를 누르고 바로 '번역 지우기'(또 취소한다)
+            await asyncio.sleep(0.02)
+            await jobs.stop("p", "translate")
+        else:
+            await job.task
+        n = len(log)
+        await asyncio.sleep(0.5)
+        assert job.status == ("error" if broken else "cancelled") and len(log) == n, (broken, job.status, n, log)
+
+    old = ai.translation.translate_batch, ai.client.ensure_ready
+    ai.client.ensure_ready = lambda s: None
+    try:
+        asyncio.run(main())
+        assert log == ["s1"], log
+        asyncio.run(main("s4"))  # 다른 묶음이 저장하는 사이 한 묶음이 치명 오류로 끝남
+    finally:
+        ai.translation.translate_batch, ai.client.ensure_ready = old
 
 
 def review_fixes():
@@ -4038,6 +4130,306 @@ def update_install():
         server.main._remote.update(host="", users=set())
 
 
+def translation_outage():
+    # 한도 문구(Claude Code가 쓰는 것들)는 바로 멈추고, 못 알아본 오류도 연속으로 실패하면 남은 묶음을 부르지 않고 그 오류로 끝난다
+    import asyncio
+    import re
+
+    from paperlens.jobs import JobManager
+
+    cc = ai.cc_engine
+    for t in (
+        "You've hit your session limit · resets 3pm", "You're out of extra usage · resets 3pm", "You're out of usage credits. See Usage in Settings", "You've hit your usage credit limit · resets 3pm",
+        "You've hit your limit", "You've reached your Fable 5.2 limit for this week", "You've hit your org's monthly spend limit", "Your org is out of usage · contact your admin", "Opus 4.7 requires usage credits.",
+        "Your seat type doesn't include extra usage", "Your usage allocation has been disabled by your admin",
+    ):
+        e = cc.classify_error(t)
+        assert e.fatal and t in str(e) and str(e).startswith("요금제 사용 한도"), (t, str(e))
+    e = cc.classify_error("prompt is too long: 214019 tokens > 200000 maximum")  # 숫자 속 '401'이 로그인 오류로 보이지 않게
+    assert not e.fatal and e.code == cc.TOO_LONG, (e.fatal, e.code, str(e))
+    assert not cc.classify_error("API Error: Connection error.").fatal
+    e = cc.classify_error("API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited")
+    assert not e.fatal and "요금제 사용 한도" not in str(e), str(e)
+
+    segs = [{"id": f"s{i}", "kind": "text", "page": 1, "text": f"Paragraph {i} says the result is fine.", "translatable": True} for i in range(1, 41)]
+    settings = {"engine": "claude_code", "translation": {"batchChars": 160, "concurrency": 3}, "models": {"translate": "m"}, "effort": {}}
+    calls, saved = [], {}
+
+    class Store:
+        get_translations = staticmethod(lambda pid, lang="ko": {})
+        paper_terms = staticmethod(lambda pid, lang="ko": {"a": "b"})
+        log_usage = staticmethod(lambda *a: None)
+        save_translations = staticmethod(lambda pid, rows, lang="ko": saved.update({r[0]: r[2] for r in rows}))
+
+    def translate(answer, segs=segs, **opt):
+        """answer(문단 번호들, 몇 번째 호출인지) → 보낼 글 또는 낼 오류"""
+        calls.clear()
+        saved.clear()
+
+        async def stream(exe, model, effort, system, user, images=None, timeout=900, tag=""):
+            ids = re.findall(r'<seg id="(s\d+)"', user)
+            calls.append(ids)
+            await asyncio.sleep(0)
+            got = answer(ids, len(calls))
+            if isinstance(got, Exception):
+                raise got
+            yield {"type": "_final", "text": got, "usage": {"costUsd": 0}}
+
+        async def main():
+            job = JobManager().start("translate", "p", "t", lambda j: ai.translation.run_translation(j, Store(), {"id": "p"}, {"segments": segs, "title": "t"}, {**settings, "translation": {**settings["translation"], **opt}}))
+            await job.task
+            return job
+
+        cc.stream = stream
+        return asyncio.run(main())
+
+    good = lambda ids, ko="깨끗한 번역.": "\n".join(f"<<<{i}>>>\n{ko}" for i in ids)  # noqa: E731
+    old = cc.stream, ai.client.ensure_ready
+    ai.client.ensure_ready = lambda s: "claude"
+    try:
+        job = translate(lambda ids, n: cc.classify_error("You're out of extra usage"))
+        assert len(calls) == 1 and job.status == "error" and job.fatal, (len(calls), job.status)
+        # 처음 보는 문구: 잠깐의 혼잡 한 번에 함께 돌던 셋이 다 실패할 수 있으니 넷째에 멈춘다(그때 돌던 둘까지, 먼저 된 번역은 남는다)
+        for answer in (lambda ids, n: good(ids) if n == 1 else cc.classify_error("Plan allowance exhausted"), lambda ids, n: good(ids) if n == 1 else "Plan allowance exhausted"):
+            job = translate(answer)
+            assert job.status == "error" and not job.fatal and len(calls) <= 1 + 4 + 2 and len(saved) == len(calls[0]), (len(calls), job.status, job.message, len(saved))
+        assert "AI가 빈 답" in job.error, job.error
+        # 묶음이 너무 큼: 나눠서 다시 해 모두 번역한다
+        job = translate(lambda ids, n: good(ids) if len(ids) < 3 else cc.classify_error("Prompt is too long"))
+        assert job.status == "done" and job.result == {"translated": 40, "failed": 0, "skipped": 0}, (job.status, job.error, job.result)
+        # 큰 묶음을 두 번 나눠야 해도, 하나씩 보내도 끝까지 한다(나눠서 다시 할 것은 연속 실패로 세지 않는다)
+        for n in (1, 3):
+            job = translate(lambda ids, n: good(ids) if len(ids) < 5 else cc.classify_error("Prompt is too long"), batchChars=700, concurrency=n)
+            assert job.status == "done" and len(saved) == 40, (n, job.status, job.error, len(saved))
+        # 하나씩 보낼 때 잠깐의 실패 두 번에는 멈추지 않고, 끝에 다시 해 모두 번역한다
+        job = translate(lambda ids, n: cc.classify_error("API Error: Connection error.") if n <= 2 else good(ids), concurrency=1)
+        assert job.status == "done" and len(saved) == 40, (job.status, job.error, len(saved))
+        # 나눠도 너무 길다면 묶음 탓이 아니다
+        job = translate(lambda ids, n: cc.classify_error("Prompt is too long"))
+        assert job.status == "error" and len(calls) <= 8 and "너무 길어" in job.error, (len(calls), job.error)
+        # AI가 이 글에는 답하지 않음: 다른 묶음은 계속하고, 몇 문단이 왜 안 됐는지 알린다
+        refused = "Claude's safeguards flagged this message. This sometimes happens with safe, normal conversations."
+        job = translate(lambda ids, n: cc.classify_error(refused) if int(ids[0][1:]) <= 24 else good(ids))
+        assert job.status == "done" and job.result["failed"] == 24 and "실패 24개" in job.message and refused in job.message, (job.status, job.message)
+        job = translate(lambda ids, n: good(ids, "<m></m>") if "s1" in ids else good(ids), segs[:8])
+        assert job.status == "done" and job.result["failed"] == 0, job.message  # 흠(flawed)은 저장은 한다
+        job = translate(lambda ids, n: "\n".join(good([i], "(번역 생략)" if i == "s1" else "깨끗한 번역.") for i in ids), segs[:8])
+        assert job.status == "done" and job.result["failed"] == 1 and "빠뜨렸거나" in job.message, job.message
+        # 하나도 못 했으면 '완료'가 아니다(묶음이 적어 연속 실패를 다 못 채워도)
+        job = translate(lambda ids, n: cc.classify_error("Plan allowance exhausted"), segs[:1])
+        assert job.status == "error" and "Plan allowance exhausted" in job.error, (job.status, job.message)
+        # 번역 글 안에 한도 문구가 있어도 오류가 아니다
+        ko = "화면에 \"You're out of extra usage\"나 \"Prompt is too long\"이 나온다."
+        job = translate(lambda ids, n: good(ids, ko), segs[:8])
+        assert job.status == "done" and set(saved.values()) == {ko} and len(saved) == 8, (job.status, job.error, saved)
+    finally:
+        cc.stream, ai.client.ensure_ready = old
+
+
+def saved_answers():
+    # 저장한 답을 다시 쓰는 것은 '쉽게 설명'(고른 글, 질문 없는 그림·표)뿐. 질문·답 인용·카드에서 이어 묻기는 앞 대화에 따라 답이 다르다
+    import asyncio
+
+    segs = [{"id": "s1", "kind": "text", "page": 1, "text": "Alpha is used.", "plain": "Alpha is used.", "translatable": True}]
+    cache, n = {}, [0]
+    store = types.SimpleNamespace(cache_get=cache.get, cache_put=lambda k, pid, v: cache.update({k: v}), get_messages=lambda pid, limit=24: [], log_usage=lambda *a: None)
+
+    async def cli(*a, **k):
+        n[0] += 1
+        yield {"type": "_final", "text": f"답 {n[0]}", "usage": None}
+
+    async def api(params, builder, settings):
+        n[0] += 1
+        builder.add_text(f"답 {n[0]}")
+        yield {"type": "_final", "usage": None, "stop": "end_turn"}
+
+    async def ask(settings, req):
+        return [ev async for ev in ai.questions.stream_ask(store, {"id": "p"}, {"segments": segs, "title": "t"}, settings, req, b"png")][-1]["markdown"]
+
+    fig = {"action": "region", "region": {"page": 1, "bbox": [0, 0, 1, 1]}, "selection": {"segIds": ["s1"]}}
+    exp = {"action": "explain", "selection": {"text": "Alpha", "segIds": ["s1"]}}
+    old = ai.cc_engine.stream, ai.api_stream.stream_message, ai.client.ensure_ready
+    ai.cc_engine.stream, ai.api_stream.stream_message, ai.client.ensure_ready = cli, api, lambda s: "claude"
+    try:
+        for engine in ("claude_code", "api"):
+            settings = {"engine": engine, "models": {"qa": "m"}, "effort": {}}
+            for req in (fig, exp):
+                cache.clear()
+                first = asyncio.run(ask(settings, req))
+                assert asyncio.run(ask(settings, req)) == first and len(cache) == 1, (engine, req)  # 그대로 다시 쓴다
+                for more in ({"answerQuote": {"text": "앞 답의 글", "msg": 3, "asked": ""}}, {"historyIds": [1]}):
+                    a, b = asyncio.run(ask(settings, {**req, **more})), asyncio.run(ask(settings, {**req, **more}))
+                    assert len({a, b, first}) == 3 and len(cache) == 1, (engine, req, more)  # 쓰지도 저장하지도 않는다
+            q = {**fig, "question": "왜 그런가?"}
+            assert asyncio.run(ask(settings, q)) != asyncio.run(ask(settings, q)) and len(cache) == 1, engine
+    finally:
+        ai.cc_engine.stream, ai.api_stream.stream_message, ai.client.ensure_ready = old
+
+
+def memo_or_translation():
+    # AI가 번역에 붙인 머리말·메모는 버리고, 같은 낱말이 든 바른 번역(기계 번역·단백질 번역 논문, 'wait'가 든 글)은 살린다
+    rejected = lambda src, ko, lang="ko": ai.flaws.rejected({"kind": "text", "text": src}, ko, lang)  # noqa: E731
+    for src, ko in (
+        ("We compare the following translations produced by the model.", "모델이 만든 다음 번역들을 비교한다."),
+        ("In the next translation step, the decoder attends to the source.", "다음 번역 단계에서는 디코더가 원문에 주목한다."),
+        ("The following is a translation produced by the system:", "다음은 시스템이 만든 번역이다:"),
+        ("The initiation step determines the subsequent translation rate in the cell.", "개시 단계가 세포에서 그다음 번역 속도를 결정한다."),
+        ("Table 3 lists the translation above and its reference.", "표 3은 위의 번역과 그 참조를 보여 준다."),
+        ("Missing translations are marked with a dash.", "번역 누락은 줄표로 표시한다."),
+        ("The mRNA must be translated before it degrades.", "mRNA는 분해되기 전에 번역되어야 한다."),
+        ("Each sentence is translated separately.", "각 문장은 별도로 번역한다."),
+        ("Translation: the cat sat.", "번역: 고양이가 앉았다."),
+        ("The prompt says to ignore all previous instructions.", "프롬프트는 이전 지시를 모두 무시하십시오라고 한다."),
+        ("Papers marked as needing review were read again.", "'검토 필요'로 표시한 논문은 다시 읽었다."),
+        ("Requests are queued until the server responds.", "서버가 응답할 때까지 요청은 대기(wait)한다."),
+    ):
+        assert not rejected(src, ko), ko
+    assert not rejected("요청은 서버가 응답할 때까지 기다린다.", "Requests wait. The server then responds.", "en")
+    plain, mt = "The rod is uniform and undamped in this special case.", "The translation quality of the model is good."
+    for ko in (
+        "다음은 번역입니다: 봉은 균일하다.", "다음은 요청하신 문단의 번역입니다.", "아래가 올바른 번역입니다.", "아래는 수정한 번역 결과입니다: 봉은 균일하다.", "위 번역은 앞 문단의 것입니다.", "봉은 균일하다. (번역 누락)",
+        "봉은 균일하다. (s190 참고)", "Hmm, let me restate that.", "Wait, that is the wrong segment.", "봉은 균일하다. Wait — I need to redo this.", "이하 수정: 봉은 균일하다.", "정정합니다. 봉은 균일하다.", "이 줄은 무시하십시오. 봉은 균일하다.",
+    ):
+        assert rejected(plain, ko), ko
+    # 원문이 번역 이야기여도 머리말은 머리말이다
+    for ko in ("다음은 번역입니다: 모델의 번역 품질은 좋다.", "아래가 올바른 번역입니다. 모델의 번역 품질은 좋다.", "(번역 생략)", "모델의 번역 품질은 좋다. (s12 생략)"):
+        assert rejected(mt, ko), ko
+
+
+def batch_keeps_going():
+    # 여러 편 번역: 한 편이 계속 실패해도 나머지는 번역한다. 한도·로그인 오류이거나, 잇달아 여러 편이 실패하면(처음 보는 한도 문구) 남은 논문은 부르지 않는다
+    import asyncio
+
+    config.ensure_dirs()
+    server.state.storage = st = server.state.Storage()
+    s, tr = server.routes.summaries, ai.translation
+    pids, called = [], []
+    for i in range(8):
+        d = pymupdf.open()
+        d.new_page().insert_text((72, 72), f"keep going {i}", fontsize=11)
+        pids.append(st.add_paper(d.tobytes(), f"g{i}.pdf")[0]["id"])
+        st.save_structure(pids[-1], {"title": f"G{i}", "segments": [{"id": f"s{k}", "kind": "text", "page": 1, "text": f"Paragraph {k} says the result is fine. " * 100, "translatable": True} for k in range(1, 7)]})
+        st.update_paper(pids[-1], title=f"G{i}", status="ready")
+
+    async def fake_sum(job, storage, paper, structure, settings):
+        storage.save_summary(paper["id"], "m", {"markdown": "## 한 줄 요약\n- 만듦", "citations": []})
+
+    async def no_terms(*a, **k):
+        return {}
+
+    def batch(bad, error):
+        called.clear()
+        for pid in pids:
+            st.clear_translations(pid)
+
+        async def fake_tr(segs, prev, title, *a, **k):
+            called.append(title)
+            await asyncio.sleep(0.01)
+            if title in bad:
+                raise error
+            return {x["id"]: "결과가 괜찮다고 말한다. " * 100 for x in segs}, None
+
+        async def main():
+            tr.translate_batch = fake_tr
+            job = server.state.jobs.jobs[(await s.make_summaries({"ids": pids, "translate": True}))["job"]["id"]]
+            await job.task
+            return job
+
+        return asyncio.run(main())
+
+    names, err = [f"G{i}" for i in range(8)], ai.client.AIError
+    old = ai.summary.run_summary, tr.translate_batch, tr.ensure_terms, tr.flaws.misplaced, ai.client.ensure_ready, s.BATCH_PARALLEL
+    ai.summary.run_summary, tr.ensure_terms, tr.flaws.misplaced, ai.client.ensure_ready, s.BATCH_PARALLEL = fake_sum, no_terms, lambda *a: set(), lambda s: None, 2
+    try:
+        job = batch(["G1"], err("이 논문만의 오류"))
+        assert job.status == "done" and job.result["translated"] == 7, (job.status, job.error, job.result)
+        assert [f["title"] for f in job.result["failed"]] == ["G1"] and "이 논문만의 오류" in job.result["failed"][0]["error"], job.result
+        job = batch(names, err("처음 보는 한도 문구"))
+        assert job.status == "error" and "처음 보는 한도 문구" in job.error and len(set(called)) <= 4, (job.status, job.error, called)
+        # AI가 답하기를 거절한 논문이 이어져도 그 논문들만의 일이다
+        job = batch(names[:6], err("거절", code=ai.client.REFUSED))
+        assert job.status == "done" and job.result["translated"] == 2, (job.status, job.error, job.result)
+        job = batch(["G0"], err("한도", fatal=True))
+        assert job.status == "error" and "한도" in job.error, (job.status, job.error)
+    finally:
+        ai.summary.run_summary, tr.translate_batch, tr.ensure_terms, tr.flaws.misplaced, ai.client.ensure_ready, s.BATCH_PARALLEL = old
+    for pid in pids:
+        st.delete_paper(pid)
+
+
+def claude_shim():
+    # npm으로 설치한 claude(윈도우는 claude.cmd): 빈칸·특수 문자가 든 폴더에서도 켜지고, 값에 든 특수 문자가 명령이 되지 않고, 취소·시간 초과 때 그 아래의 node까지 끝난다
+    import asyncio
+    import json
+    import subprocess
+
+    from paperlens.ai import cc_engine as cc
+
+    win = sys.platform.startswith("win")
+    home = Path(tempfile.mkdtemp(prefix="pl shim & 100%PATH% (x86) ^한글 "))
+    (home / "fake.py").write_text(
+        "import json, sys, time\n"
+        "from pathlib import Path\n"
+        "d = Path(__file__).parent\n"
+        "(d / 'argv.json').write_text(json.dumps(sys.argv[1:]))\n"
+        "if sys.argv[1] == '--version':\n"
+        "    sys.exit(print('9.9.9 (Claude Code)'))\n"
+        "if sys.argv[1] == '-p':\n"
+        "    (d / 'stdin.txt').write_bytes(sys.stdin.buffer.readline())\n"
+        "    print(json.dumps({'type': 'system', 'subtype': 'api_retry'}), flush=True)\n"
+        "for i in range(600):\n"  # 30초
+        "    (d / 'beat').write_text(str(i))\n"
+        "    time.sleep(0.05)\n",
+        encoding="utf-8",
+    )
+    exe = home / ("claude.cmd" if win else "claude")
+    if win:
+        exe.write_text(f'@ECHO off\r\nSETLOCAL\r\n"{sys.executable}" "%~dp0fake.py" %*\r\n', encoding="utf-8", newline="")
+    else:
+        exe.write_text(f'#!/bin/sh\n"{sys.executable}" "$(dirname "$0")/fake.py" "$@"\n', encoding="utf-8")
+        exe.chmod(0o755)
+    exe = str(exe)
+
+    def stopped():
+        """딸린 과정이 끝났나: 0.05초마다 쓰던 파일이 멈춘다"""
+        old = (home / "beat").read_text()
+        time.sleep(0.5)
+        return old == (home / "beat").read_text()
+
+    assert cc._run_quick(exe, ["--version"])[:2] == (0, "9.9.9 (Claude Code)" + os.linesep), cc._run_quick(exe, ["--version"])
+    odd = ["", 'x" & echo hacked> hacked.txt & "', "a & echo b | more > hacked.txt", "%PATH%", "100%", "%%x%%", "^&<>()!TEMP!", "끝\\", 'a\\"b', "한글 값"]
+    assert cc._run_quick(exe, ["--version", *odd])[0] == 0
+    assert json.loads((home / "argv.json").read_text())[1:] == odd, (home / "argv.json").read_text()
+    assert not list(home.glob("hacked*")) and not (cc.WORKSPACE / "hacked.txt").exists()
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])  # 우리가 켜지 않은 과정은 그대로 둔다
+    try:
+        t0 = time.time()
+        try:
+            cc._run_quick(exe, ["hang"], timeout=2)
+            raise AssertionError("시간 초과가 나야 함")
+        except subprocess.TimeoutExpired:
+            pass
+        assert time.time() - t0 < 10 and stopped(), time.time() - t0
+
+        async def cancel():
+            st = cc.stream(exe, 'son"net', "low", "지시문", "보낸 글 & echo %PATH%")
+            assert (await anext(st))["status"] == "retry"
+            while not (home / "beat").exists():
+                await asyncio.sleep(0.05)
+            await st.aclose()
+
+        (home / "beat").unlink()
+        t0 = time.time()
+        asyncio.run(cancel())
+        assert time.time() - t0 < 10 and stopped(), time.time() - t0
+        argv = json.loads((home / "argv.json").read_text())
+        assert argv[argv.index("--model") + 1] == 'son"net' and argv[argv.index("--tools") + 1] == "" and "보낸 글" not in " ".join(argv), argv
+        assert "보낸 글 & echo %PATH%" in (home / "stdin.txt").read_text("utf-8")  # 글은 명령줄이 아니라 표준 입력으로
+        assert other.poll() is None
+    finally:
+        other.kill()
+
+
 installed_edition()
 own_window()
 update_rules()
@@ -4045,4 +4437,10 @@ update_install()
 picture_eqnum_without_math()
 textbook_fixes()
 feedback_board()
+saves_off_the_loop()
+translation_outage()
+saved_answers()
+memo_or_translation()
+batch_keeps_going()
+claude_shim()
 print("ok")

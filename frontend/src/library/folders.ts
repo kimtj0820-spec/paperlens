@@ -124,3 +124,15 @@ export const SORT_FN: Record<Sort, (a: Paper, b: Paper) => number> = {
   year: (a, b) => (Number(b.year) || 0) - (Number(a.year) || 0),
   title: (a, b) => a.title.localeCompare(b.title, 'ko', { sensitivity: 'base' }),
 }
+
+/** 여러 편 고르기에서 id를 누른 뒤 고른 것. range(Shift)면 앞에 누른 from부터 id까지(ids: 보이는 차례)를 from과 같은 상태로.
+ *  from이 보이지 않거나 보이는 것 가운데 고른 것이 없으면(고르기를 새로 시작함) 이을 곳이 없으니 id 하나를 고른다 */
+export function pickRows(picked: Set<string>, ids: string[], from: string | null, id: string, range: boolean): Set<string> {
+  const next = new Set(picked)
+  const a = from === null ? -1 : ids.indexOf(from)
+  const b = ids.indexOf(id)
+  if (range && (a < 0 || !ids.some((x) => picked.has(x)))) next.add(id)
+  else if (range && a !== b) for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) picked.has(from!) ? next.add(x) : next.delete(x)
+  else if (!next.delete(id)) next.add(id)
+  return next
+}

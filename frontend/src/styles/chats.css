@@ -102,6 +102,22 @@
   }
 }
 
+/* 서재의 진행·오류·알림 줄(올리는 중, 못 올린 까닭): 대화 위에 붙는다 */
+.mc-status {
+  flex: none;
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 0 16px 0 28px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.mc-status:empty {
+  display: none;
+}
+.mc-status .icon-btn {
+  margin-left: auto;
+}
+
 /* 본문 자리: 대화 화면이 채운다(대화 화면 안의 떠 있는 것이 본문에 갇히지 않게 container는 끈다) */
 .lib-main.chatting {
   display: flex;
@@ -1265,6 +1281,13 @@ button.mc-found-title:hover {
   }
   .mc-ph-back {
     display: inline-flex !important;
+  }
+  .mc-status {
+    padding: 0 10px 0 16px;
+  }
+  /* '요약·번역도 할까요?': 단추 둘이 옆에 서면 글이 좁고 길어져 단추가 가려진다 */
+  .mc-status .shelf-status:has(.btn + .btn) {
+    flex-wrap: wrap;
   }
   .mc-head {
     gap: 4px;

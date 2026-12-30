@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { fmtUsd, get } from '../shared/api'
 import { locale, t } from '../i18n'
 import type { Ctx } from './ctx'
-import { Meters } from './parts'
+import { Meters, ReadFailed } from './parts'
 import { TASK_ORDER, taskName } from './tasks'
 
 type UsageItem = { task: string; model: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; calls: number }
@@ -20,11 +20,12 @@ const fmtN = (n: number) => n.toLocaleString(locale())
 export function UsageTab({ c }: { c: Ctx }) {
   const { view } = c
   const [usage, setUsage] = useState<{ items: UsageItem[]; totalCostUsd: number } | null>(null)
-  useEffect(() => {
-    get('/api/usage')
-      .then(setUsage)
-      .catch(() => setUsage({ items: [], totalCostUsd: 0 }))
-  }, [])
+  const [readErr, setReadErr] = useState('')
+  const read = () => {
+    setReadErr('')
+    get('/api/usage').then(setUsage, (e) => setReadErr(e.message))
+  }
+  useEffect(read, [])
   const cc = view.settings.engine !== 'api'
   const rl = view.engineStatus?.rateLimit
   const ready = !!view.engineStatus?.ready
@@ -46,7 +47,7 @@ export function UsageTab({ c }: { c: Ctx }) {
           {cc ? t('set.usage.subLimit') : t('set.usage.apiCost')}
         </h2>
         {!cc ? (
-          <p className="st-foot flush">{t('set.usage.apiCostNote')(<b key="b">{fmtUsd(usage?.totalCostUsd || 0)}</b>)}</p>
+          <p className="st-foot flush">{t('set.usage.apiCostNote')(<b key="b">{usage ? fmtUsd(usage.totalCostUsd) : '…'}</b>)}</p>
         ) : rl && (rl.fiveHour || rl.sevenDay) ? (
           <Meters rl={rl} flat />
         ) : (
@@ -70,12 +71,15 @@ export function UsageTab({ c }: { c: Ctx }) {
         <h2 className="st-h" id="h-tbl">
           {t('set.usage.byTask')}<span className="st-h-end st-h-note">{t('set.usage.byTaskNote')}</span>
         </h2>
-        {!usage ? (
+        {readErr ? (
+          <ReadFailed text={t('set.usage.readFailed')(readErr)} onRetry={read} />
+        ) : !usage ? (
           <p className="st-foot flush">{t('c.loading')}</p>
         ) : !items.length ? (
           <p className="st-foot flush">{t('set.usage.none')}</p>
         ) : (
           <>
+            <div className="st-usage-wrap">
             <table className="st-usage">
               <thead>
                 <tr>
@@ -116,6 +120,7 @@ export function UsageTab({ c }: { c: Ctx }) {
                 </tr>
               </tfoot>
             </table>
+            </div>
             <p className="st-foot">
               {anyCost ? t('set.usage.footCost') : t('set.usage.footSub')}
               {t('set.usage.footInput')}

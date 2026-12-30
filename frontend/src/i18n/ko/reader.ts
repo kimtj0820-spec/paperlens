@@ -26,6 +26,8 @@ export const koReader = {
     `최신 레이아웃 모델로 다시 분석했습니다. 새 결과를 쓰면:\n- 다시 번역해야 할 문단: ${stale}개 ('이전 번역'으로 남습니다)\n- 옮길 문단이 없어 버려지는 번역: ${gone}개\n\n새 결과를 쓸까요? 취소하면 지금 문단과 번역을 그대로 둡니다.`,
   'rd.lostConfirm': (lost: number) =>
     `다시 분석한 결과에서 번역 ${lost}개는 옮길 문단을 찾지 못했습니다. 새 분석 결과를 쓰면 이 번역은 버려집니다.\n\n그래도 새 분석 결과를 쓸까요? 취소하면 지금 문단과 번역을 그대로 둡니다.`,
+  'rd.reanalyzeFailed': (msg: string) => `다시 분석하지 못했습니다: ${msg}`,
+  'rd.reanalyzeSkipped': '이 논문을 분석한 레이아웃 모델을 쓸 수 없어 다시 분석하지 못했습니다. 문단과 번역은 그대로입니다.',
   // 읽던 곳으로
   'rd.backGroup': '읽던 곳으로 돌아가기',
   'rd.backAria': (label: number | string) => `읽던 곳으로 (p.${label})`,
@@ -49,6 +51,9 @@ export const koReader = {
   'rd.noteAlready': '이미 노트에 넣은 것이라 그 자리를 보여 줍니다.',
   'rd.noteJoinFailed': '저장된 노트를 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
   'rd.memoSaveFailed': (msg: string) => `메모를 저장하지 못했습니다: ${msg}`,
+  'rd.markRetry': '아직 저장하지 못했습니다. 연결되면 저절로 다시 저장합니다.',
+  'rd.markSaved': '저장하지 못했던 것을 저장했습니다.',
+  'rd.markNewer': '다른 창이나 기기에서 고친 것이 있어 그것을 남겼습니다.',
   'rd.reported': (page: number) => `${page}쪽을 신고했습니다. 분석 정보 탭에서 볼 수 있습니다.`,
   'rd.reportFailed': (msg: string) => `신고하지 못했습니다: ${msg}`,
   'rd.deleteFailed': (msg: string) => `지우지 못했습니다: ${msg}`,
@@ -58,7 +63,9 @@ export const koReader = {
   'rd.needClaudeCode': 'Claude Code 설치와 구독 로그인을 먼저 해 주세요.',
   'rd.waitAnswer': '이전 답변이 끝난 뒤에 다시 시도해 주세요.',
   'rd.error': (msg: string) => `오류: ${msg}`,
+  'rd.answerCut': '답을 끝까지 받지 못했습니다(연결이 끊김).',
   'rd.copied': '복사했습니다.',
+  'rd.copyFailed': '복사하지 못했습니다.',
   'rd.barHiddenTouch': '도구 막대를 숨겼습니다. 화면을 누르거나 위로 올리면 다시 나옵니다.',
   'rd.barHiddenMouse': '도구 막대를 숨겼습니다. 아래 가운데로 마우스를 가져가거나 📌 버튼으로 고정할 수 있어요.',
   'rd.feedback': '피드백',

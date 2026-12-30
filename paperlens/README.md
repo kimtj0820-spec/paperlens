@@ -14,7 +14,7 @@ Python 3.13, FastAPI + SQLite + PyMuPDF. `python -m paperlens`로 켠다. 앱은
 | `jobs.py` | 오래 걸리는 작업(분석·번역·요약)의 진행과 취소 |
 | `i18n.py` | 서버가 사용자에게 보여 주는 말(ko·en). AI에게 보내는 말은 `ai/prompts.py` |
 | `langs.py` | AI 출력 언어, 논문 원문 언어 |
-| `segmarks.py` | AI 글의 근거 표시 `[[s12:"…"]]` 읽기(정리·엑셀·대화·다시 분석이 함께 씀). 화면의 `shared/markdown.ts`와 같은 규칙이라 함께 고친다 |
+| `segmarks.py` | AI 글의 근거 표시 `[[s12:"…"]]` 읽기와 도중에 끊긴 답의 모양 `cut_answer`(정리·엑셀·대화·다시 분석이 함께 씀). 화면의 `shared/markdown.ts`와 같은 규칙이라 함께 고친다 |
 | `secret_store.py` | API 키 보관(윈도우 DPAPI) |
 | `claude_setup.py` | 켤 때 Claude Code 설치·로그인 도움. 설치판은 설정의 단추가 새 콘솔로 띄운다 |
 | `app_window.py` | 주소 열기(`open_url`): 설치판은 `window.py`, 그 밖은 크롬·엣지에 설치한 앱 창이나 브라우저. 메시지 상자 |

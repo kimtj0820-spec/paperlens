@@ -62,6 +62,7 @@ async def fake_ask(*a, **k):
 
 
 server.analyze_jobs.start_analysis = fake_analysis
+real_run_summary = ai.summary.run_summary
 ai.translation.run_translation = ai.summary.run_summary = fake_job
 ai.questions.stream_ask = fake_ask
 real_ensure_ready = ai.client.ensure_ready
@@ -136,7 +137,11 @@ def gemini_path():
     two = [{"candidates": [{"content": {"parts": [{"text": t}]}}]} for t in ("<<<s1>>>\n안녕", "\n<<<s", "2>>>\n둘째")]
     reply[1] = "".join(f"data: {json.dumps(e, ensure_ascii=False)}\n\n" for e in two)
     live = []
-    out, _ = asyncio.run(ai.translation.translate_batch([seg, dict(seg, id="s2")], "", "T", "", s, on_seg=lambda *a: live.append(a)))
+
+    async def on_seg(*a):
+        live.append(a)
+
+    out, _ = asyncio.run(ai.translation.translate_batch([seg, dict(seg, id="s2")], "", "T", "", s, on_seg=on_seg))
     assert live == [("s1", "안녕")] and out == {"s1": "안녕", "s2": "둘째"}, (live, out)
     # 분당 한도(429)는 구글이 알려 준 시간만큼 기다렸다가 다시, 하루 한도는 바로 멈춘다
     quota = lambda per: json.dumps({"error": {"code": 429, "message": "quota", "details": [{"quotaId": f"GenerateRequestsPer{per}PerProject"}, {"retryDelay": "0.2s"}]}})  # noqa: E731
@@ -182,6 +187,34 @@ def visitors(c):
     assert upload(c, pdf(31)).status_code == 413  # 31쪽은 한도에 세지 않고 거절
     assert upload(c).status_code == 200
     return pa
+
+
+def replacing(c):
+    """'논문 교체'(replace): 새 파일을 받아들인 뒤에만 옛 논문을 지운다. 남의 논문은 지우지 못하고, 한도도 그대로 센다"""
+    st = server.state.storage
+    swap = lambda pid, data: c.post("/api/papers", files={"file": ("p.pdf", data, "application/pdf")}, data={"replace": pid})  # noqa: E731
+    mine = lambda: [p["id"] for p in c.get("/api/papers").json()["papers"]]  # noqa: E731
+    who(c, "7" * 32, "9.9.8.9")
+    other = upload(c).json()["paper"]["id"]
+    who(c, "6" * 32, "9.9.8.8")
+    first = pdf()  # 만들 때마다 바이트가 다르다
+    old = upload(c, first).json()["paper"]["id"]
+    st.save_translations(old, [("s1", "h", "번역", "m", "")])
+    locked = pymupdf.open(stream=pdf()).tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x", owner_pw="y")
+    for bad, code in ((b"not a pdf", 400), (locked, 400), (pdf(31), 413), (b"%PDF" + b"0" * (config.DEMO_MAX_MB * 2**20), 413)):
+        r = swap(old, bad)
+        assert r.status_code == code and mine() == [old] and st.get_translations(old), (r.status_code, r.text, mine())
+    for pid in (other, "0" * 20, "../x"):  # 남의 논문이든 없는 논문이든 똑같이 보통 올리기로 본다(한도에 걸린다)
+        limit(swap(pid, pdf(text="new")), "upload")
+    assert st.get_paper(other) and mine() == [old]
+    r = swap(old, first)  # 같은 파일이면 번호가 같다: 지우지 않고 그대로
+    assert r.status_code == 200 and not r.json()["created"] and mine() == [old] and st.get_translations(old), r.text
+    r = swap(old, pdf(text="new"))
+    new = r.json()["paper"]["id"]
+    assert r.json()["created"] and mine() == [new] and not st.get_translations(old) and not st.paper_dir(old).exists(), (r.text, mine())
+    assert c.get("/api/demo").json()["used"]["upload"] == 1
+    limit(swap(new, pdf(text="third")), "ip")  # 바꾸기도 올리기 한 번으로 센다(한 IP에서 하루 3번)
+    assert mine() == [new]
 
 
 def ai_limits(c, pa):
@@ -234,12 +267,38 @@ def refunds(c):
     ai.questions.stream_ask = broken_ask
     r = c.post(f"/api/papers/{pf}/ask", json={"action": "ask", "question": "q"})
     assert r.status_code == 200 and "API 오류" in r.text and used("ask") == 0
+    # AI가 빈 답을 준 것도 실패다: 저장하지 않고 횟수를 돌려준다
+    async def empty(*a, **k):
+        yield {"type": "_final", "text": "", "markdown": "", "usage": None, "stop": "STOP"}
+
+    real, ai.gemini.stream = ai.gemini.stream, empty
+    ai.summary.run_summary, ai.questions.stream_ask = real_run_summary, empty
+    server.state.storage.save_structure(pf, {**server.state.storage.load_structure(pf), "segments": [{"id": "s1", "kind": "text", "page": 1, "text": "Hi", "plain": "Hi", "translatable": True, "blocks": []}]})
+    j = c.post(f"/api/papers/{pf}/summary", json={}).json()["job"]
+    time.sleep(0.3)
+    assert server.state.jobs.jobs[j["id"]].error == i18n.msg("ai.empty") and used("summary") == 0 and not server.state.storage.get_summary(pf, "ko")
+    r = c.post(f"/api/papers/{pf}/ask", json={"action": "ask", "question": "q"})
+    assert i18n.msg("ai.empty") in r.text and used("ask") == 0, r.text
+    ai.gemini.stream = real
     ai.translation.run_translation = ai.summary.run_summary = fake_job
     ai.questions.stream_ask = fake_ask
 
 
 def languages(c):
     """언어는 요청마다 화면이 보낸 것으로(설정 하나를 모두가 쓰므로). 시작한 작업·진행 문구도 그 언어, 다른 방문자에게는 영향이 없다"""
+    # 스레드에서 하는 연결 확인의 오류도 그 요청의 언어로
+    async def no_key():
+        config.REQ_LANG.set({"uiLanguage": "en", "outputLanguage": "en"})
+        await ai.translation._cc_translate_batch([], "", "T", "", config.load_settings())
+
+    fake, key, ai.client.ensure_ready = ai.client.ensure_ready, os.environ.pop("GEMINI_API_KEY"), real_ensure_ready
+    try:
+        asyncio.run(no_key())
+        raise AssertionError("키가 없는데 통과")
+    except ai.client.AIError as e:
+        assert str(e) == i18n.MESSAGES["en"]["ai.demo.unavailable"], e
+    finally:
+        ai.client.ensure_ready, os.environ["GEMINI_API_KEY"] = fake, key
     en, ko_out = {"x-pl-lang": "en", "x-pl-out": "auto"}, {"x-pl-lang": "en", "x-pl-out": "ko"}
 
     async def job(job, storage, paper, structure, settings, **k):
@@ -758,11 +817,51 @@ def cleanup_repeats(c):
     assert waits == [60, 60] and not server.state.storage.get_paper(pid), waits
 
 
+def crop_space(c):
+    """좌표를 조금씩 바꿔 부르면 그림 조각이 끝없이 쌓였다: 논문 하나의 조각은 PDF 상한까지만 디스크에 두고, 넘으면 그려만 준다"""
+    who(c, "8" * 32, "8.8.8.8")
+    pid = upload(c).json()["paper"]["id"]
+    cdir = server.state.storage.paper_dir(pid) / "crops"
+    crop = lambda i: c.get(f"/api/papers/{pid}/crop", params={"page": 1, "x0": 0, "y0": 0, "x1": 0.1, "y1": 0.1 + i / 1000, "dpi": 50})  # noqa: E731
+    drawn, real, limit_mb = [], server.crops._docs.render, config.DEMO_MAX_MB
+    server.crops._docs.render = lambda *a, **k: (drawn.append(a), real(*a, **k))[1]
+    try:
+        config.DEMO_MAX_MB = 1
+        got = [crop(i) for i in range(300)]
+        assert all(r.status_code == 200 and r.content.startswith(b"\x89PNG") for r in got) and len(drawn) == 300
+        n = len(list(cdir.iterdir()))
+        assert n == 256, n  # 작은 파일도 디스크에서는 4KB씩 차지한다
+        # 다시 물으면 저장한 것도, 저장하지 못한 것(메모리)도 다시 그리지 않는다
+        assert crop(0).content == got[0].content and crop(299).content == got[299].content and len(drawn) == 300, len(drawn)
+        config.DEMO = False  # 설치판은 상한이 없다
+        server.crops.render_crop(pid, 1, (0, 0, 0.5, 0.5))
+        assert len(list(cdir.iterdir())) == n + 1
+    finally:
+        server.crops._docs.render, config.DEMO_MAX_MB, config.DEMO = real, limit_mb, True
+
+
+def lost_page(c):
+    """없는 화면 주소를 브라우저로 열면 404 상태로 첫 화면을 보인다. API와 파일은 그대로 404 JSON"""
+    html = {"accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+    home = c.get("/").text
+    for path in ("/contact", "/en/about", "/features/x", "/a/b/?q=1"):
+        r = c.get(path, headers=html)
+        assert r.status_code == 404 and r.text == home and r.headers["content-type"].startswith("text/html") and r.headers["cache-control"] == "no-cache", (path, r.text)
+        assert c.head(path, headers=html).status_code == 404
+        assert c.get(path).json() == {"detail": "Not Found"}, path  # 화면을 달라고 한 것이 아니다
+    for path in ("/assets/old-1234.js", "/icons/none.png", "/none.html"):
+        r = c.get(path, headers=html)
+        assert r.status_code == 404 and r.json() == {"detail": "Not Found"}, path
+    r = c.get("/api/none", headers=html)
+    assert r.status_code == 403 and r.json()["code"] == "demo_locked", r.text
+
+
 if __name__ == "__main__":
     with TestClient(server.app, base_url="https://demo.example", headers={"origin": "https://demo.example", "x-paperlens": "1"}) as c:
         guard(c)
         gemini_path()
         pa = visitors(c)
+        replacing(c)
         ai_limits(c, pa)
         refunds(c)
         languages(c)
@@ -775,4 +874,6 @@ if __name__ == "__main__":
         feedback_abuse(c)
         cleanup(pa)
         cleanup_repeats(c)
+        crop_space(c)
+        lost_page(c)
     print("ok")

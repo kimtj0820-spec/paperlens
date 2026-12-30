@@ -25,4 +25,5 @@ export const koCommon = {
   'c.pages': (n: number) => `${n}쪽`,
   'c.papers': (n: number) => `${n}편`,
   'c.requestFailed': (status: number) => `요청 실패 (${status})`,
+  'c.offline': 'PaperLens에 연결하지 못했습니다. 앱이 꺼졌거나 인터넷이 끊겼을 수 있습니다.',
 }

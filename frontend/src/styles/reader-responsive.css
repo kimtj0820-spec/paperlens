@@ -30,6 +30,9 @@
   }
 }
 @media (max-width: 900px) {
+  .r3-status:has(> .btn.primary) .r3-meter {
+    display: none;
+  }
   .col-ai {
     position: absolute;
     right: 0;
@@ -179,6 +182,60 @@
   }
   .add {
     width: 100%;
+  }
+}
+/* 휴대폰 세로: 제목이 보이게(110px쯤) 위 띠를 그림 단추만 남기고 좁힌다. 숨긴 글의 이름은 단추의 aria-label·title에 있다 */
+@media (max-width: 480px) {
+  .r3-head {
+    gap: 1px;
+    padding-right: 2px;
+  }
+  .r3-hsep,
+  .r3-head .r3-hbtn > span,
+  .r3-head .r3-out .lang-sel-name {
+    display: none;
+  }
+  .r3-title {
+    margin-left: 4px;
+  }
+  .r3-grow {
+    min-width: 0;
+  }
+  .r3-head .r3-hbtn,
+  .r3-head .r3-out {
+    width: 30px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .r3-status {
+    gap: 4px;
+    padding: 3px 2px;
+  }
+  .r3-status > .btn {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  /* 번역 단추가 보일 때는 전체 문단 수('/350')를 접는다(화면 읽기 프로그램은 그대로 읽는다). 번역 중의 %에는 안 쓴다 */
+  .r3-status:not(:has(.spinner)):has(> .btn) > .r3-st-short {
+    font-size: 0;
+  }
+  .r3-status:not(:has(.spinner)):has(> .btn) > .r3-st-short b {
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .r3-head .r3-logo {
+    width: 38px;
+  }
+  .r3-head .r3-hbtn,
+  .r3-head .r3-out {
+    width: 28px;
+  }
+  .r3-status > .btn {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 11.5px;
   }
 }
 
