@@ -124,6 +124,33 @@ def fault_levels():
     finally:
         lm.detect = real
 
+    # 띠 28장으로 쪼갠 스캔(가장 큰 이미지는 쪽의 몇 %뿐)과 그 위에 옛 OCR이 넣은 숨은 글자(render mode 3)
+    src = pymupdf.open()
+    draw(src.new_page())
+    w0, h0 = src[0].rect.width, src[0].rect.height
+    strips = [pymupdf.Rect(0, h0 * i / 28, w0, h0 * (i + 1) / 28) for i in range(28)]
+    strips = [(r, src[0].get_pixmap(dpi=100, clip=r)) for r in strips]
+    full = [(src[0].rect, src[0].get_pixmap(dpi=100))]
+    stamp = "Downloaded from library.example.edu by guest"
+    for name, want, images, hidden, shown in (
+        ("ocr", "ocr", strips, SENT * 6, ""), ("ocr+stamp", "ocr", strips, SENT * 6, stamp),
+        ("strips, no text", "scan", strips, "", ""), ("little hidden text", None, full, SENT, SENT * 6),
+    ):
+        d = pymupdf.open()
+        for _ in range(2):
+            pg = d.new_page()
+            for r, im in images:
+                pg.insert_image(r, pixmap=im, keep_proportion=False)
+            if hidden:
+                assert pg.insert_textbox(pymupdf.Rect(40, 40, 560, 500), hidden, fontsize=9, render_mode=3) > 0
+            if shown:
+                assert pg.insert_textbox(pymupdf.Rect(40, 520, 560, 830), shown, fontsize=9) > 0
+        path = TMP / "ocr.pdf"
+        d.save(path)
+        w = [w for w in pa.analyze_pdf(str(path), engine="own")["warnings"] if w["code"] == "bad_text"]
+        assert [(x["level"], x["detail"]) for x in w] == ([("warn", {"1": want, "2": want})] if want else []), (name, w)
+        assert not w or ("자동으로 읽어 넣은 글자" in w[0]["message"]) == (want == "ocr"), (name, w)
+
 
 def open_scripts():
     """AI가 </sub>를 빠뜨려도 첨자는 수식 끝에서 닫힌다"""

@@ -273,9 +273,10 @@ export const koReader = {
   'nt.viewInPaper': '논문에서 보기',
   // Vision LLM 모드 띠
   'vn.ask': '스캔/인코딩 깨짐 PDF로 감지되었습니다. Vision LLM 모드로 처리할까요?',
+  'vn.askOcr': '스캔본에 붙어 있는 글자가 부정확할 수 있습니다. Vision LLM 모드로 다시 읽을까요?',
   'vn.what': '쪽 그림을 AI가 읽어 원문을 되살리고 이어서 번역합니다.',
   'vn.cost': (pages: number, minutes: number, tokens: number) =>
-    `읽지 못하는 쪽 ${pages}쪽 · 약 ${Math.max(1, Math.round(minutes))}분 · 구독 사용량 약 ${Math.max(1, Math.round(tokens / 10000))}만 토큰 (번역은 따로)`,
+    `그림에서 읽을 쪽 ${pages}쪽 · 약 ${Math.max(1, Math.round(minutes))}분 · 구독 사용량 약 ${Math.max(1, Math.round(tokens / 10000))}만 토큰 (번역은 따로)`,
   'vn.translate': '이어서 번역까지',
   'vn.go': 'Vision 모드로 처리',
   'vn.later': '나중에',

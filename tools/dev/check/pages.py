@@ -16,7 +16,7 @@ SITE = "https://paperlens-ai.com"  # canonical·og:url·hreflang은 어느 주�
 MIN_FAQ = 7  # 첫 화면(/, /en)의 FAQ 수. 질문을 더하면 올린다
 MIN_TEXT = 300  # <main> 안의 글자 수
 MIN_TEXT_OF = {"/feedback": 80, "/en/feedback": 150}  # MIN_TEXT보다 적어도 되는 페이지(피드백은 제목과 소개만 찍고 글은 브라우저에서 받는다)
-FEATURES = 34  # 기능 페이지의 기능 수
+FEATURES = 35  # 기능 페이지의 기능 수
 
 NAVER = "naver2cebd1bc01e3e9ee9b388fa92ff8005c.html"  # 네이버 소유 확인 파일(frontend/public). 공개 페이지 목록에는 없다
 

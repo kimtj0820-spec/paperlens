@@ -117,6 +117,7 @@
 
 `vision` 작업은 쪽을 읽어 `vision.json`에 저장하고, 분석 작업을 시켜 기다린 뒤(`asyncio.shield`), 번역 작업을 켠다.
 `analyze_for`를 부르는 곳은 모두 `storage.restored_pages(pid)`를 함께 넘긴다(빠뜨리면 되살린 글이 말없이 사라진다).
+새로 읽은 쪽(`pending`)을 처음 넣는 분석에서는 원문이 달라진 문단에 옮겨 담는 번역을 '이전 번역'으로 둔다(`_keep_as_previous`, 글자만 바꿔 끼우면 깨진 글의 찌꺼기가 남는다).
 
 | `vision`이 도는 동안 | 어떻게 |
 |---|---|

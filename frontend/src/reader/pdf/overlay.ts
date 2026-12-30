@@ -90,10 +90,11 @@ function mathLocated(sg: Segment): boolean {
   return located >= 0.9 * n
 }
 /** 겹쳐 그릴 문단인가: 번역 대상이고 수식이 대부분인 문단(원문 그대로 둔다)이 아니다. 한 줄짜리 문단('where X = (…) and θᵀ = (…)')은
- *  줄 구조가 없어, 수식이 대부분이어도 수식 위치를 다 알고 영어 낱말이 있으면 수식 그림을 넣어 덮는다(원문 영어가 그대로 보이던 것) */
-export function overlaid(sg: Segment, bmap: Map<string, Block>): boolean {
+ *  줄 구조가 없어, 수식이 대부분이어도 수식 위치를 다 알고 영어 낱말이 있으면 수식 그림을 넣어 덮는다(원문 영어가 그대로 보이던 것).
+ *  되살린 쪽(restored)은 수식 위치가 늘 없지만 읽은 수식이 온전한 글자라 글로 그려도 되므로 위치를 아는 것으로 본다 */
+export function overlaid(sg: Segment, bmap: Map<string, Block>, restored = false): boolean {
   if (!sg.translatable) return false
-  const located = mathLocated(sg)
+  const located = restored || mathLocated(sg)
   if (!mathHeavy(sg.text, located)) return true
   const oneLine = sg.blocks.every((id) => (bmap.get(id)?.lay?.nl ?? 2) <= 1)
   return oneLine && located &&/[A-Za-z]{3,}/.test(sg.text.replace(/<m>[\s\S]*?<\/m>/g, ' ').replace(/<[^>]+>/g, ' '))
@@ -906,7 +907,7 @@ export class OverlayEngine {
     if (!s) return
     const bmap = new Map(s.blocks.map((b) => [b.id, b]))
     for (const sg of s.segments) {
-      if (!overlaid(sg, bmap)) continue
+      if (!overlaid(sg, bmap, s.pages[sg.page - 1]?.restored)) continue
       this.segById.set(sg.id, sg)
       const pages = new Set<number>()
       for (const bid of sg.blocks) {

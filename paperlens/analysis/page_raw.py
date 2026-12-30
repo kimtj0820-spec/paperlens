@@ -340,7 +340,8 @@ def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None
         image_cover=img_cover,
         drawings=drawings if len(drawings) <= 5000 else [],
         restored=restored is not None,
-        fault=quality.page_fault(page, text_all, chars, img_cover, len(drawings)) if restored is None else None,
+        # 덮는 비율은 이미지 넓이의 합: 스캔 그림이 가는 띠 여러 장으로 쪼개진 PDF는 가장 큰 것이 쪽의 몇 %뿐이다
+        fault=quality.page_fault(page, text_all, chars, min(1.0, sum(map(_area, images)) / max(1.0, W * H)), len(drawings)) if restored is None else None,
     )
 
 

@@ -198,7 +198,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "batch.no_analysis": "논문 분석 결과가 없습니다.",
         "batch.prefix_translate": "번역: ",
         "batch.prefix_summary": "요약: ",
-        "batch.needs_vision": "글을 읽을 수 없는 쪽이 있습니다. 논문을 열어 Vision LLM 모드를 쓸지 먼저 골라 주세요.",
+        "batch.needs_vision": "글자가 없거나 부정확한 쪽이 있습니다. 논문을 열어 Vision LLM 모드를 쓸지 먼저 골라 주세요.",
         # Vision LLM 모드
         "vision.title": "Vision LLM 모드",
         "vision.broken": "읽어 둔 원문 파일(vision.json)이 깨져 있어 그대로 두었습니다. 논문 폴더에서 이 파일을 지우면 다시 읽을 수 있습니다.",
@@ -480,7 +480,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "batch.no_analysis": "The paper has no analysis result.",
         "batch.prefix_translate": "Translation: ",
         "batch.prefix_summary": "Summary: ",
-        "batch.needs_vision": "Some pages have no readable text. Open the paper and choose whether to use Vision LLM mode first.",
+        "batch.needs_vision": "Some pages have missing or inaccurate text. Open the paper and choose whether to use Vision LLM mode first.",
         # Vision LLM mode
         "vision.title": "Vision LLM mode",
         "vision.broken": "The saved page text (vision.json) is damaged and was left as is. Delete that file in the paper's folder to read the pages again.",

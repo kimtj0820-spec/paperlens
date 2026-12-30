@@ -69,4 +69,5 @@ test('한 줄짜리 수식 문단은 수식 위치를 다 알고 영어 낱말�
   assert.equal(overlaid(sg, at(1)), true)
   assert.equal(overlaid(sg, at(3)), false)
   assert.equal(overlaid({ ...(sg as object), mb: [null, null] } as never, at(1)), false)
+  assert.equal(overlaid({ ...(sg as object), mb: [null, null] } as never, at(1), true), true) // 되살린 쪽
 })

@@ -25,7 +25,8 @@ PDF를 블록·문단(segments) 구조 `data\papers\<id>\structure.json`으로 �
 
 ## 그림에서 되살린 쪽(Vision LLM 모드)
 
-- `quality.page_fault`가 스캔·글꼴 깨진 쪽을 찾아 `bad_text` 경고로만 알린다. 정상 쪽의 결과는 바이트까지 그대로여야 한다.
+- `quality.page_fault`가 스캔·글꼴 깨진 쪽, 스캔 그림 위의 옛 OCR 글자를 쓰는 쪽(`ocr`)을 찾아 `bad_text` 경고로만 알린다. 정상 쪽의 결과는 바이트까지 그대로여야 한다.
+- `ocr`은 그림이 쪽의 80% 넘게 덮고 숨은 글자(render mode 3)가 절반을 넘는 쪽. 덮는 비율은 이미지 넓이의 합으로 본다(띠로 쪼갠 스캔). `scanned` 경고와 `image_cover`는 전처럼 가장 큰 이미지다.
   먼저 물을지(`warn`)는 `quality.ask`가 정한다. 그림뿐인 쪽(`picture`)과 기능어만 적은 쪽(`words`: 표·코드·이름 목록)은 따로 센다.
 - 스캔과 그림 쪽은 글자 수로 못 가른다. 걸린 쪽에서만 레이아웃 모델을 한 번 더 불러 그림 속에 글 상자가 있는지 본다.
 - 기능어(`quality._COMMON`)는 언어마다 따로 센다. 한 묶음으로 합치면 깨진 글이 우연히 맞아 놓친다. 언어를 더할 때는 `vision-mode.md`의 '감지'대로 깨진 표본도 잰다.

@@ -14,5 +14,11 @@ export function visionBand(state: Paper['vision'], job: Job | undefined, open = 
   return state === 'ask' || open ? 'ask' : null
 }
 
+/** 불량 쪽이 모두 'ocr'(스캔 그림의 숨은 OCR 글자: 글은 있지만 부정확)인가. why: 쪽 번호 → 까닭. 물음과 경고의 말을 고른다 */
+export const onlyOcr = (why: Record<string, string> | undefined) => {
+  const all = Object.values(why ?? {})
+  return all.length > 0 && all.every((x) => x === 'ocr')
+}
+
 /** 물음 띠가 떠 있으면 같은 뜻의 분석 경고 띠는 번역 칸에서 숨긴다 */
 export const bandHides = (band: VisionBand | undefined, code: string) => band === 'ask' && ['scanned', 'no_text', 'bad_text'].includes(code)

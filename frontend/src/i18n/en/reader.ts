@@ -258,9 +258,10 @@ export const enReader: typeof koReader = {
   'nt.viewInPaper': 'View in paper',
   // Vision LLM mode band
   'vn.ask': 'This PDF looks scanned or has broken text encoding. Process it with Vision LLM mode?',
+  'vn.askOcr': 'The text attached to this scan may be inaccurate. Read it again with Vision LLM mode?',
   'vn.what': 'The AI reads the page images to restore the text, then translates it.',
   'vn.cost': (pages, minutes, tokens) =>
-    `${pages} unreadable page${pages === 1 ? '' : 's'} · about ${Math.max(1, Math.round(minutes))} min · about ${Math.max(1, Math.round(tokens / 1000))}k tokens of your subscription (translation not included)`,
+    `${pages} page${pages === 1 ? '' : 's'} to read · about ${Math.max(1, Math.round(minutes))} min · about ${Math.max(1, Math.round(tokens / 1000))}k tokens of your subscription (translation not included)`,
   'vn.translate': 'Translate afterwards',
   'vn.go': 'Process with Vision mode',
   'vn.later': 'Later',

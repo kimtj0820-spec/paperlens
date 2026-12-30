@@ -4,6 +4,7 @@
 import { getLang, type Lang } from '../i18n'
 import { IS_WEB } from '../release'
 import type { Warning } from '../shared/types'
+import { onlyOcr } from './vision'
 
 type Pack = {
   pages: (ps: number[]) => string
@@ -23,10 +24,13 @@ const PACKS: Partial<Record<Lang, Pack>> = {
             "Vision LLM mode can read the text from the page images so that translation and summary work. To look at just one part, use 'Ask about region' (asking the AI with an image)."
           : null,
       bad_text: (w) =>
-        w.pages?.length
-          ? `${w.pages.length} page${s(w.pages.length)} whose text can't be read properly (${PACKS.en!.pages(w.pages)}): the page is a scan or the PDF font's character information is broken, so translation and summary don't work properly as it is. ` +
-            'Vision LLM mode can restore the text by reading the page images.'
-          : null,
+        !w.pages?.length
+          ? null
+          : onlyOcr(w.detail)
+            ? `${w.pages.length} page${s(w.pages.length)} using text that was read automatically from the scanned images (${PACKS.en!.pages(w.pages)}): equations, symbols and reference numbers are wrong in places, so translation and summary may be wrong too. ` +
+              'Vision LLM mode can read the text again from the page images.'
+            : `${w.pages.length} page${s(w.pages.length)} whose text can't be read properly (${PACKS.en!.pages(w.pages)}): the page is a scan or the PDF font's character information is broken, so translation and summary don't work properly as it is. ` +
+              'Vision LLM mode can restore the text by reading the page images.',
       garbled: (w) =>
         w.pages?.length
           ? `${w.pages.length} page${s(w.pages.length)} with garbled text (${PACKS.en!.pages(w.pages)}): the PDF fonts lack character information, so some sentences may be translated wrongly. ` +

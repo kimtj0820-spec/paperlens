@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 import type { Job, VisionStatus } from '../shared/types'
-import type { VisionBand } from './vision'
+import { onlyOcr, type VisionBand } from './vision'
 
 type Props = {
   band: NonNullable<VisionBand>
@@ -36,7 +36,7 @@ export function VisionNotice({ band, job, info, canTranslate, onStart, onLater, 
     <div className={'notice' + (band === 'error' ? ' error' : '')} role={band === 'error' ? 'alert' : 'status'}>
       {band === 'ask' ? (
         <>
-          <strong style={line}>{t('vn.ask')}</strong>
+          <strong style={line}>{t(onlyOcr(info?.why) ? 'vn.askOcr' : 'vn.ask')}</strong>
           <span style={line}>{t('vn.what')}</span>
           {info && left > 0 ? <span style={line}>{t('vn.cost')(left, info.estimate.minutes, info.estimate.tokens)}</span> : null}
         </>

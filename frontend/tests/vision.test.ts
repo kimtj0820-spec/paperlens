@@ -1,7 +1,7 @@
 // Vision LLM 모드 띠의 상태(src/reader/vision.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bandHides, visionBand } from '../src/reader/vision.ts'
+import { bandHides, onlyOcr, visionBand } from '../src/reader/vision.ts'
 import type { Job } from '../src/shared/types.ts'
 
 const job = (status: Job['status']) => ({ id: 'j', kind: 'vision', status }) as Job
@@ -23,6 +23,13 @@ test('띠의 상태', () => {
   assert.equal(visionBand('done', job('done')), null)
   assert.equal(visionBand('declined', job('error')), null) // 오류 띠를 '나중에'로 닫은 뒤
   assert.equal(visionBand('declined', job('error'), true), 'ask')
+})
+
+test("불량 쪽이 모두 'ocr'일 때만 부정확한 글자를 묻는 말", () => {
+  assert.equal(onlyOcr({ '1': 'ocr', '2': 'ocr' }), true)
+  assert.equal(onlyOcr({ '1': 'ocr', '2': 'scan' }), false)
+  assert.equal(onlyOcr({}), false)
+  assert.equal(onlyOcr(undefined), false) // GET /vision의 답이 아직 없음
 })
 
 test('물음 띠가 뜨면 같은 뜻의 경고 띠를 숨긴다', () => {

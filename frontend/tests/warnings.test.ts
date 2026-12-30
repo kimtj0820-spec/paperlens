@@ -33,6 +33,12 @@ test('스캔·읽을 수 없는 쪽 경고의 영어판은 Vision 모드를 알�
   }
 })
 
+test("불량 쪽이 모두 'ocr'인 경고의 영어판은 다른 글, 섞이면 읽을 수 없는 쪽의 글", () => {
+  const en = (detail: Record<string, string>) => warnText(w('bad_text', '…', { level: 'warn', pages: [1, 2], detail }), 'en')
+  assert.match(en({ '1': 'ocr', '2': 'ocr' }), /^2 pages using text .*reference numbers.*Vision LLM mode/)
+  assert.match(en({ '1': 'ocr', '2': 'scan' }), /^2 pages whose text can't be read/)
+})
+
 test('체험판은 Vision 안내를 빼고, scanned와 쪽이 같은 bad_text는 숨긴다', () => {
   const ko = w('scanned', '스캔 1쪽: 번역이 되지 않습니다. Vision LLM 모드로 쪽 그림에서 원문을 읽으면 번역·요약을 할 수 있습니다. 한 부분만 볼 때는 영역 질문을 이용하세요.', { pages: [2] })
   assert.equal(warnText(ko, 'ko', true), '스캔 1쪽: 번역이 되지 않습니다. 한 부분만 볼 때는 영역 질문을 이용하세요.')

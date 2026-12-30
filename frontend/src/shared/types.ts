@@ -38,7 +38,7 @@ export type Paper = {
   keywordsFrom?: 'paper' | 'summary' | null
   questions?: number
   jobs?: Job[]
-  /** 글을 읽을 수 없는 PDF(스캔·글꼴 깨짐)의 Vision LLM 모드 상태. 정상 논문에는 없다.
+  /** 글자가 없거나 부정확한 PDF(스캔·글꼴 깨짐·옛 OCR 글자)의 Vision LLM 모드 상태. 정상 논문에는 없다.
    *  ask 물어볼 것, declined '나중에', partial 일부만 읽음(또는 아직 적용 안 함), done 다 됨, few 불량 쪽이 적어 분석 정보 탭의 단추만 */
   vision?: 'ask' | 'declined' | 'partial' | 'done' | 'few'
   /** 든 폴더들(폴더 차례, 비었으면 '폴더 없음') */

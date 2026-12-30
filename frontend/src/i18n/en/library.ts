@@ -112,7 +112,7 @@ export const enLibrary: typeof koLibrary = {
   'lib.analyzing': 'Analyzing',
   'lib.analyzeFailed': 'Analysis failed',
   'lib.summarizing': 'Summarizing',
-  'lib.visionAsk': "Text can't be read",
+  'lib.visionAsk': 'Text missing or inaccurate',
   'lib.visionRunning': 'Vision mode working',
   'lib.kwTitle': (fromSummary, list) => (fromSummary ? 'Key terms from AI summary: ' : 'Keywords listed in the paper: ') + list,
   'lib.methodTitle': (m) => `Key method (name given by AI): ${m}`,

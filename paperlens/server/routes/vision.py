@@ -121,8 +121,11 @@ def _start(pid: str, pages: list[int], why: dict, model, settings: dict, transla
 
         saved = state.storage.load_vision(pid)["pages"]
         records = [saved[str(n)] for n in pages if str(n) in saved]
-        # lost: 버려질 번역이 있어 새 결과를 쓰지 않았다. 화면이 묻고 다시 분석(force)한다. 번역은 거기서 멈춘다
+        # lost: 버려질 번역이 있어 새 결과를 쓰지 않았다. 화면이 묻고 다시 분석(force)한다. 번역은 여기서 멈추고,
+        # wanted(번역까지 골랐는가)면 화면이 그 분석 뒤에 잇는다
         out = {"pages": len(records), "failed": sum(u["st"] == "bad" for r in records for u in r["units"]), "lost": got.get("lost", 0), "translate": None}
+        if out["lost"]:
+            out["wanted"] = translate
         if translate and not out["lost"]:
             structure = state.storage.load_structure(pid)
             if state.storage.source_lang(pid) != settings["_lang"] and any(s.get("translatable") for s in structure["segments"]):

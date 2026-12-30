@@ -1682,9 +1682,38 @@ def vision_mode():
         assert paper(L)["vision"] == "ask" and meta(L)["badPages"] == {"1": "scan", "2": "scan", "3": "scan"} and meta(L)["translatableSegments"] == 1
         before = struct(L)
         got = job(start(L)["job"])
-        assert got["status"] == "done" and got["result"] == {"pages": 3, "failed": 0, "lost": 1, "translate": None}, got
+        assert got["status"] == "done" and got["result"] == {"pages": 3, "failed": 0, "lost": 1, "translate": None, "wanted": True}, got
         assert struct(L) == before and info(L)["state"] == "partial" and rows("SELECT ko FROM translations WHERE paper_id=?", L) == [("예전 번역",)]
+        assert job(start(L, translate=False)["job"])["result"]["wanted"] is False
         assert again(L)["status"] == "done" and "Piece" in struct(L) and info(L)["state"] == "done"
+
+        # 읽은 쪽을 처음 넣을 때(pending): 원문이 달라진 문단에 옮겨 담는 번역은 '이전 번역'(모든 언어), 글이 같은 문단은 그대로
+        R = add("Scan redo")
+        assert job(start(R)["job"])["status"] == "done"
+        until(lambda: not server.state.jobs.busy(), "번역")
+        tr = lambda: call("GET", f"{url(R)}/translations")  # noqa: E731
+        changed, same = [s for s in st.load_structure(R)["segments"] if s["translatable"]][:2]
+
+        def broken(pending: list):
+            """저장된 분석의 한 문단을 끝에 '(4)'가 붙은 깨진 원문으로 되돌린다(번역의 '(4)'만 떼면 옮겨 담을 수 있는 차이)"""
+            struct_ = st.load_structure(R)
+            seg = next(s for s in struct_["segments"] if s["id"] == changed["id"])
+            seg["text"] += " (4)"
+            st.save_structure(R, struct_)
+            for lang in ("ko", "ja"):
+                st.save_translations(R, [(seg["id"], ai.texts.src_hash(seg), "옛 번역 (4)", "sonnet", "")], lang)
+            st.save_vision(R, {**st.load_vision(R), "pending": pending})
+
+        state_of = lambda lang="ko": (st.get_translations(R, lang)[changed["id"]]["ko"], tr()["items"][changed["id"]]["stale"], tr()["items"][same["id"]]["stale"])  # noqa: E731
+        broken([])  # 보통 다시 분석은 전처럼 옮겨 담은 번역이 최신
+        got = again(R, "")
+        assert got["result"]["stale"] == 0 and state_of() == ("옛 번역", False, False), (got, state_of())
+        broken(["1", "2", "3"])
+        got = again(R, "")
+        assert got["result"]["stale"] == 2 and state_of() == ("옛 번역", True, False) and st.load_vision(R)["pending"] == [], (got, state_of())
+        assert st.get_translations(R, "ja")[changed["id"]]["hash"] == "" and tr()["translated"] == tr()["total"] - 1
+        assert again(R, "")["result"]["stale"] == 0 and state_of() == ("옛 번역", True, False)  # 두 번째 보통 다시 분석에서는 달라지지 않는다
+        assert job(call("POST", f"{url(R)}/translate", {})["job"])["status"] == "done" and tr()["translated"] == tr()["total"]  # 남은 문단 번역이 다시 한다
 
         # 읽는 중에 지워도 남지 않는다
         D = add("Scan gone")

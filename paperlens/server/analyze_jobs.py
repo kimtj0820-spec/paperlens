@@ -51,6 +51,7 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
             job.progress(0, 0, i18n.msg("analyze.preparing"))
             # 엔진은 이 논문을 처음 분석한 모델 그대로(새 논문은 기본 엔진, analyze.engine_for). latest면 새 논문처럼 기본 모델로
             restored = state.storage.restored_pages(pid)  # 그림에서 되살린 글: 다시 분석할 때마다 넣어야 남는다
+            first_read = bool(restored and state.storage.load_vision(pid)["pending"])  # 새로 읽은 쪽을 처음 넣는 분석
             result = await _in_thread(job, lambda stop: analyze.analyze_for(path, None if latest else state.storage.load_structure(pid), progress, stop, restored))
         # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 분석 결과·번역을 그대로 둔다.
         # 되살린 쪽이 있는데 옛 모델로 돌아간 결과(layout 기록이 없음)도 그 글이 빠진 것이라 쓰지 않는다
@@ -69,6 +70,8 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
             # 문단이 나뉘었거나(식이 떨어져 나옴) 수식 조각만 다시 묶인 문단의 번역은 새 문단에 옮겨 담는다.
             mapping = reanalyze.segment_mapping(old, result)
             plan = _plan_translations(pid, old, result, mapping)
+            if first_read:
+                _keep_as_previous(plan)
             lost = _lost_translations(pid, plan)
             if latest and not force and (lost or plan["stale"]):
                 # 새 모델로 옮기기: 바꾸기 전에 다시 번역할 문단과 버려질 번역 수를 알리고, 사용자가 고르면 force로 다시 한다
@@ -145,6 +148,16 @@ def _plan_translations(pid: str, old: dict, new: dict, mapping: dict) -> dict:
                 plan[k] = plan.get(k, 0) + pl.get(k, 0)
             plan["stale_ids"] = plan["stale_ids"] + [f"{lang}:{x}" for x in pl["stale_ids"]]
     return plan
+
+
+def _keep_as_previous(plan: dict) -> None:
+    """그림에서 읽은 글을 처음 넣을 때: 원문이 달라진 문단에 옮겨 담는 번역은 최신이 아니라 '이전 번역'(남은 문단 번역이 다시 한다)으로.
+    깨진 글로 만든 번역이라 수식 표기만 바꿔 끼우면 '[7, 16]]' 같은 찌꺼기가 남는다. 글이 같은 문단의 번역(kept)은 rows에 없다"""
+    for pl in [plan, *plan["by_lang"].values()]:
+        for sid, (ko, h, model) in pl["rows"].items():
+            if not h.startswith(migrate.STALE_PREFIX):  # (이미 '이전 번역'인 것은 세어져 있다)
+                pl["rows"][sid] = (ko, "", model)  # 빈 해시는 어느 원문과도 안 맞는다
+                plan["stale"] += 1
 
 
 def _remap_args(plan: dict) -> dict:

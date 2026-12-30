@@ -1,4 +1,5 @@
-"""뽑은 글을 믿을 수 있는 쪽인지 판정한다: 글자가 없는 스캔(scan), 글꼴 정보가 깨져 엉뚱한 글자로 뽑힌 쪽(garbled).
+"""뽑은 글을 믿을 수 있는 쪽인지 판정한다: 글자가 없는 스캔(scan), 글꼴 정보가 깨져 엉뚱한 글자로 뽑힌 쪽(garbled),
+스캔 그림 위에 옛 OCR이 넣은 숨은 글자를 쓰게 되는 쪽(ocr).
 이미 뽑은 글로만 보고, 더 드는 것(숨은 글자, 레이아웃 모델)은 다른 조건이 맞은 쪽에서만 한다: 정상 논문이 느려지지 않게."""
 
 from __future__ import annotations
@@ -50,14 +51,20 @@ def _text_in_picture(page: pymupdf.Page) -> bool:
 
 
 def page_fault(page: pymupdf.Page, text: str, chars: int, cover: float, vectors: int) -> Optional[str]:
-    """text: 글꼴별 고침(font_maps)까지 거친 쪽의 글, chars: 그 글자 수, cover: 가장 큰 이미지가 덮는 비율, vectors: 벡터 조각 수(비우기 전).
-    → scan / garbled / picture(글자가 거의 없지만 그림뿐인 듯) / words(기능어만 적음: 표·코드·이름 목록도 이렇다) / None. 뒤의 둘은 ask가 따로 센다."""
-    if chars < 40 and (cover > 0.45 or vectors > 500):  # (벡터 조각: 글자를 선 그림으로 바꿔 넣은 PDF)
-        return "scan" if _text_in_picture(page) else "picture"
-    if chars < 200 and cover > 0.8 and not any(t.get("type") == 3 for t in page.get_texttrace()) and _text_in_picture(page):
-        return "scan"  # 쪽 번호·도장만 글자로 있는 스캔. 숨은 글자(OCR 층)가 있으면 그 글을 쓴다
+    """text: 글꼴별 고침(font_maps)까지 거친 쪽의 글, chars: 그 글자 수, cover: 이미지 넓이의 합이 덮는 비율(최대 1), vectors: 벡터 조각 수(비우기 전).
+    → scan / ocr / garbled / picture(글자가 거의 없지만 그림뿐인 듯) / words(기능어만 적음: 표·코드·이름 목록도 이렇다) / None. 뒤의 둘은 ask가 따로 센다."""
     if chars < 40:
+        if cover > 0.45 or vectors > 500:  # (벡터 조각: 글자를 선 그림으로 바꿔 넣은 PDF)
+            return "scan" if _text_in_picture(page) else "picture"
         return None
+    if cover > 0.8:
+        trace = page.get_texttrace()  # 비싸서 그림이 쪽을 덮은 쪽에서만 한 번
+        hidden = sum(len(t["chars"]) for t in trace if t.get("type") == 3)  # 3: 안 보이게 그린 글자
+        # 스캔 그림 위의 옛 OCR 글자는 수식·참고문헌 번호가 틀린다. 보이는 내려받기 도장이 섞여도 걸리게 절반으로 본다
+        if hidden > 0.5 * sum(len(t["chars"]) for t in trace):
+            return "ocr"
+        if chars < 200 and not hidden and _text_in_picture(page):
+            return "scan"  # 쪽 번호·도장만 글자로 있는 스캔
     body = [c for c in text if not c.isspace()]
     if sum(c in "\ufffd□" or c < " " or 0xE000 <= ord(c) <= 0xF8FF for c in body) >= 0.25 * len(body):
         return "garbled"
@@ -74,6 +81,6 @@ def ask(pages: list) -> bool:
     """먼저 물을 만큼 불량인가(아니면 분석 정보 탭의 단추만). pages: PageRaw들.
     글꼴이 깨진 PDF는 거의 모든 쪽이 words로 걸리므로, 글이 있는 쪽의 절반을 넘을 때만 센다. 글자가 하나도 없는 문서는 모델이 글을 못 봤어도
     묻는다(손글씨·그림으로 내보낸 발표 자료: 잃을 번역이 없다)."""
-    n = {k: sum(p.fault == k for p in pages) for k in ("scan", "garbled", "words")}
-    bad = n["scan"] + n["garbled"] + (n["words"] if n["words"] > 0.5 * sum(p.chars >= 40 for p in pages) else 0)
+    n = {k: sum(p.fault == k for p in pages) for k in ("scan", "ocr", "garbled", "words")}
+    bad = n["scan"] + n["ocr"] + n["garbled"] + (n["words"] if n["words"] > 0.5 * sum(p.chars >= 40 for p in pages) else 0)
     return bad >= 5 or bad >= 0.2 * len(pages) or not any(p.chars for p in pages)

@@ -186,13 +186,17 @@ def analyze_pdf(
     faults = {str(pr.pno + 1): {"picture": "scan", "words": "garbled"}.get(pr.fault, pr.fault) for pr in pages if pr.fault}
     if faults:
         bad_pages = [int(p) for p in faults]
+        where = f"{len(faults)}쪽 ({pages_str(bad_pages)})"
         warnings.append(
             {
                 "code": "bad_text",
                 "level": "warn" if quality.ask(pages) else "info",  # warn이면 화면이 먼저 묻는다
                 "pages": bad_pages,
                 "message": (
-                    f"글을 제대로 읽을 수 없는 페이지 {len(faults)}쪽 ({pages_str(bad_pages)}): 스캔본이거나 글꼴의 문자 정보가 깨져 있어 그대로는 번역·요약이 제대로 되지 않습니다. "
+                    f"스캔 그림에서 자동으로 읽어 넣은 글자를 쓰는 페이지 {where}: 수식·기호·참고문헌 번호가 틀려 번역·요약도 틀릴 수 있습니다. "
+                    "Vision LLM 모드로 쪽 그림에서 원문을 다시 읽을 수 있습니다."
+                    if set(faults.values()) == {"ocr"} else
+                    f"글을 제대로 읽을 수 없는 페이지 {where}: 스캔본이거나 글꼴의 문자 정보가 깨져 있어 그대로는 번역·요약이 제대로 되지 않습니다. "
                     "Vision LLM 모드로 쪽 그림에서 원문을 읽어 되살릴 수 있습니다."
                 ),
                 "detail": faults,

@@ -352,6 +352,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const [visionDismissed, setVisionDismissed] = useState('') // '나중에'로 닫은 실패한 작업
   const visionSeen = useRef('') // 도는 것을 이 화면에서 본 vision 작업(끝을 한 번만 알린다)
   const visionAnalyze = useRef('') // vision이 돌린 분석 작업: 버려질 번역은 vision 결과로 한 번만 묻는다
+  const translateAfter = useRef<string | undefined>('') // 버려질 번역을 확인하고 켠 분석 작업: 끝나면 번역을 잇는다(vision에서 번역까지 골랐을 때)
   const visionJob = newest(jobs, 'vision')
   const visionRun = visionJob?.status === 'running' ? visionJob : undefined
   useEffect(() => {
@@ -408,6 +409,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       analyzeRunning.current = r.job.id
       setJobs((j) => [...j, r.job])
       setPaper((p) => (p ? { ...p, status: 'analyzing' } : p))
+      return r.job.id
     } catch (e: any) {
       flash(t('rd.reanalyzeFailed')(e.message))
     }
@@ -454,6 +456,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
             const { stale, lost: gone } = aj.result
             if (confirm(t('rd.latestConfirm')(stale, gone))) await reanalyze(true, true)
           } else if (lost && confirm(t('rd.lostConfirm')(lost))) await reanalyze(true)
+          else if (aj.status === 'done' && aj.id === translateAfter.current && !aj.result?.skipped) await startTranslate() // '이전 번역' 안내 대신 번역을 잇는다
           else if (aj.status === 'done' && aj.result?.stale) setStaleNotice(aj.result.stale)
           else if (aj.result?.skipped) flash(t('rd.reanalyzeSkipped'))
           else if (aj.status === 'error' && r.paper.status !== 'error') flash(aj.error || t('rd.analyzeFailed')) // 논문이 '오류'가 되면 안내 띠가 알린다
@@ -461,11 +464,17 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         // Vision 모드가 끝났다: 되살린 문단으로 다시 읽는다. 이어서 켠 번역은 아래 번역 진행이 이어받는다
         if (vj && vj.status !== 'running' && vj.id === visionSeen.current) {
           const res = vj.status === 'done' ? vj.result : null
-          if (res?.translate) watched.current.add(res.translate)
+          if (res?.translate) {
+            watched.current.add(res.translate)
+            setStaleNotice(0) // 번역이 이어지고 있으니 '남은 문단 번역'을 누르라는 안내는 띄우지 않는다
+          }
           if (res && !res.lost && r.paper.status === 'ready') await loadStructureEtc()
           visionSeen.current = ''
           if (res?.failed) flash(t('vn.failed')(res.failed))
-          if (res?.lost && confirm(t('rd.lostConfirm')(res.lost))) await reanalyze(true)
+          if (res?.lost && confirm(t('rd.lostConfirm')(res.lost))) {
+            const id = await reanalyze(true)
+            if (res.wanted && canTranslate.current) translateAfter.current = id
+          }
         }
         // 도는 것을 못 본 실패는 이 화면을 열기 전의 일이라 새 것처럼 보이지 않게 뺀다
         const fresh = (j?: Job) => (j?.status === 'error' && !watched.current.has(j.id) ? undefined : j)

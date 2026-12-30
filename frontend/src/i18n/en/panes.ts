@@ -114,7 +114,7 @@ export const enPanes: typeof koPanes = {
   'ai.info.subNote': '“Plan” is usage counted toward your Claude plan limit (no extra charge).',
   'ai.info.demoNote': 'In the web demo, AI tasks run on the Google Gemini API (free within the web demo limits).',
   'ai.info.visionStart': 'Restore the text with Vision LLM mode',
-  'ai.info.restored': (pages) => `Pages read from images: ${pages}. You can't select or search text on these pages in the original view.`,
+  'ai.info.restored': (pages) => `Pages read from images: ${pages}. On scanned pages that had no text, you can't select or search text in the original view.`,
   'ai.info.manage': 'Manage',
   'ai.info.reanalyzeConfirm':
     'Analyze the PDF again? If the paragraphs change, some translations will be marked "previous translation". If any translation would be discarded, you will be told before anything changes.',
