@@ -544,7 +544,7 @@ def reanalyze_keeps_translations():
     # 분석하는 중에 앱을 끄면 '분석 중'으로 남는다(다음에 켤 때 이어서 분석한다). 분석 스레드도 바로 그만둔다
     from paperlens.analysis import analyze, common
 
-    def endless(path, old=None, progress=None, cancelled=None):
+    def endless(path, old=None, progress=None, cancelled=None, restored=None):
         end = time.time() + 20
         while time.time() < end:
             if cancelled():
@@ -4151,6 +4151,9 @@ def translation_outage():
     ):
         e = cc.classify_error(t)
         assert e.fatal and t in str(e) and str(e).startswith("요금제 사용 한도"), (t, str(e))
+    for t in ("Failed to authenticate: OAuth session expired and could not be refreshed", "OAuth token has expired", "Not logged in · Please run /login"):
+        e = cc.classify_error(t)
+        assert e.fatal and e.code == cc.SETUP, (t, str(e))
     e = cc.classify_error("prompt is too long: 214019 tokens > 200000 maximum")  # 숫자 속 '401'이 로그인 오류로 보이지 않게
     assert not e.fatal and e.code == cc.TOO_LONG, (e.fatal, e.code, str(e))
     assert not cc.classify_error("API Error: Connection error.").fatal

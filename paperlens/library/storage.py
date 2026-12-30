@@ -13,7 +13,8 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .. import langs, segmarks
+from .. import i18n, langs, segmarks
+from ..analysis import layout_model
 from . import keywords
 from ..config import DB_PATH, DEMO, PAPERS_DIR, ensure_dirs
 
@@ -167,6 +168,57 @@ _CHAT_MARK_RE = re.compile(r"\[\[P(\d+):(s\d+(?:,s\d+)*)\]\]")
 # 글에 칠하는 표시(형광펜·밑줄): 칠한 자리(rects·ko)가 꼭 있고, 접기가 없다
 PAINT_KINDS = ("hl", "ul")
 _PAPER_TABLES = ("translations", "glossary", "summaries", "messages", "ai_cache", "usage_log", "marks", "paper_notes", "reports", "paper_folders")
+
+
+def _replace(tmp: Path, p: Path) -> None:
+    """임시 파일을 바꿔치기한다. 윈도우는 다른 스레드가 읽는 동안(수 ms) 못 바꾸게 해서 잠깐 다시 해 본다"""
+    for left in range(19, -1, -1):
+        try:
+            tmp.replace(p)
+            break
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
+def page_read(record: Optional[dict]) -> bool:
+    """vision.json의 쪽 기록이 다 읽힌 쪽인가(기록이 없거나 못 읽은 조각이 있으면 이어 할 때 다시 읽는다)"""
+    return bool(record) and not any(u.get("st") == "bad" for u in record.get("units") or [])
+
+
+def _bad_meta(structure: dict) -> dict:
+    """불량 쪽(스캔·글꼴 깨짐)과 되살린 쪽을 structure.meta.json에 적는 칸. 정상 논문이면 빈 dict"""
+    warns = {w.get("code"): w for w in structure.get("warnings") or []}
+    bad, total = warns.get("bad_text"), len(structure.get("pages") or [])
+    # bad_text가 생기기 전에 분석한 스캔본은 scanned 경고로 알아본다
+    pages = dict(bad["detail"]) if bad else {str(n): "scan" for n in (warns.get("scanned") or {}).get("pages") or []}
+    out: dict = {}
+    if pages:
+        level = bad["level"] if bad else "warn" if len(pages) >= 5 or len(pages) >= 0.2 * total else "info"
+        out.update(badPages=pages, badLevel=level)
+    if restored := [i + 1 for i, pg in enumerate(structure.get("pages") or []) if pg.get("restored")]:
+        out["restoredPages"] = restored
+    return out
+
+
+def _vision_shape(d: dict) -> bool:
+    """vision.json에서 분석기와 이어 하기가 쓰는 칸의 모양. 모양만 틀린 파일이 서재를 막거나 되살린 글을 말없이 빼지 않게"""
+
+    def box(b, n: int = 4) -> bool:
+        return isinstance(b, list) and len(b) >= n and all(isinstance(v, (int, float)) for v in b[:4])
+
+    def unit(u) -> bool:
+        return (isinstance(u, dict) and isinstance(u.get("st"), str) and isinstance(u.get("kind"), str) and type(u.get("box")) is int
+                and isinstance(u.get("lines"), list) and all(isinstance(t, str) for t in u["lines"])
+                and isinstance(u.get("rows"), list) and all(map(box, u["rows"])))
+
+    def page(r) -> bool:
+        return (isinstance(r, dict) and isinstance(r.get("boxes"), list) and all(box(b, 6) for b in r["boxes"])
+                and isinstance(r.get("units"), list) and all(map(unit, r["units"])))
+
+    return (isinstance(d["pages"], dict) and all(map(page, d["pages"].values()))
+            and isinstance(d["pending"], list) and all(isinstance(n, str) and n.isdigit() for n in d["pending"]))
 
 
 class Storage:
@@ -494,22 +546,93 @@ class Storage:
             "translatableSegments": structure.get("stats", {}).get("translatableSegments", 0),
             "version": structure.get("version"),
             "sourceLang": langs.source_lang(structure),
+            "visionChecked": 1,
+            **_bad_meta(structure),
         }
         p.with_name("structure.meta.json").write_text(json.dumps(meta), encoding="utf-8")
-        for left in range(19, -1, -1):  # 바꾸는 것은 맨 끝에. 윈도우는 다른 스레드가 읽는 동안(수 ms) 못 바꾸게 한다
-            try:
-                tmp.replace(p)
-                break
-            except PermissionError:
-                if not left:
-                    raise
-                time.sleep(0.05)
+        _replace(tmp, p)  # 바꾸는 것은 맨 끝에
 
     def load_structure(self, paper_id: str) -> Optional[dict]:
         p = self.structure_path(paper_id)
         if not p.exists():
             return None
         return json.loads(p.read_text(encoding="utf-8"))
+
+    # -- Vision LLM 모드(vision.json, docs/private/vision-mode.md) ----------
+    def _vision_path(self, paper_id: str) -> Path:
+        return self.paper_dir(paper_id) / "vision.json"
+
+    def load_vision(self, paper_id: str) -> dict:
+        """pending: 읽어 저장했지만 아직 분석 결과에 넣지 않은 쪽. 없으면 빈 기록.
+        깨졌거나 못 읽으면 오류를 올린다: 빈 것으로 보면 저장할 때 덮고, 다시 분석할 때 되살린 글이 사라진다"""
+        empty = {"v": 1, "declined": False, "model": "", "pages": {}, "pending": []}
+        try:
+            data = {**empty, **json.loads(self._vision_path(paper_id).read_text(encoding="utf-8"))}
+            if not _vision_shape(data):
+                raise ValueError
+        except FileNotFoundError:
+            return empty
+        except (ValueError, TypeError):
+            raise ValueError(i18n.msg("vision.broken"))
+        return data
+
+    def save_vision(self, paper_id: str, data: dict) -> None:
+        p = self._vision_path(paper_id)
+        tmp = p.with_name("vision.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        _replace(tmp, p)
+
+    def restored_pages(self, paper_id: str) -> Optional[dict]:
+        """analyze_for(restored=…)에 넘길 저장된 쪽들. 없으면 None. 다시 분석하는 모든 곳에서 넘겨야 되살린 글이 남는다"""
+        return self.load_vision(paper_id)["pages"] or None
+
+    def vision_applied(self, paper_id: str, pages: dict) -> None:
+        """pages(restored_pages)를 넣은 분석 결과를 저장한 뒤"""
+        data = self.load_vision(paper_id)
+        left = [n for n in data["pending"] if n not in pages]
+        if left != data["pending"]:
+            self.save_vision(paper_id, {**data, "pending": left})
+
+    def vision_info(self, paper_id: str) -> Optional[dict]:
+        """불량 쪽이 있는(있었던) 논문의 {state, pages, why, done, failed}. 정상 논문은 None이고 vision.json을 읽지 않는다"""
+        meta = self.structure_path(paper_id).with_name("structure.meta.json")
+        try:
+            d = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None  # 아직 분석 전
+        if not d.get("visionChecked"):  # 이 칸이 생기기 전의 meta: 한 번 구해 더한다
+            try:
+                d = {**d, **_bad_meta(self.load_structure(paper_id) or {}), "visionChecked": 1}
+                meta.write_text(json.dumps(d), encoding="utf-8")
+            except (OSError, ValueError):  # 못 읽는 structure 하나 때문에 서재 목록이 안 뜨지 않게
+                pass
+        bad, restored = d.get("badPages") or {}, {str(n) for n in d.get("restoredPages") or []}
+        if not bad and not restored:
+            return None
+        try:
+            vision = self.load_vision(paper_id)
+        except ValueError:  # 깨진 파일 하나 때문에 서재 목록이 안 뜨지 않게
+            vision = {"declined": False, "pages": {}, "pending": []}
+        saved = vision["pages"]
+        pages = sorted(set(bad) | restored, key=int)
+        done = sum(page_read(saved.get(n)) for n in pages)
+        if (saved or restored) and done == len(pages) and restored >= set(pages) and not vision["pending"]:
+            state = "done"
+        elif vision["declined"]:  # 일부만 읽었어도 '나중에'를 고르면 더 묻지 않는다
+            state = "declined"
+        else:
+            state = "partial" if saved or restored else "ask" if d.get("badLevel") == "warn" else "few"
+        # 내 모델 파일이 없는 컴퓨터(모델 없이 만든 zip): 할 수 없는 일은 권하지 않는다(정상 논문과 같게)
+        # shortcut: 기본 판의 파일만 본다(논문의 판을 알려면 structure를 읽어야 한다). 옛 판 파일만 없는 경우는 시작할 때 막힌다
+        if state in ("ask", "few") and not (layout_model.DIR / layout_model.info()["file"]).is_file():
+            return None
+        return {
+            "state": state,
+            "pages": [int(n) for n in pages],
+            "why": {n: bad.get(n) or (saved.get(n) or {}).get("why") or "scan" for n in pages},
+            "done": done,
+            "failed": sum(u.get("st") == "bad" for n in pages for u in (saved.get(n) or {}).get("units") or []),
+        }
 
     def delete_paper(self, paper_id: str) -> None:
         with self._tx() as con:

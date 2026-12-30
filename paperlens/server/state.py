@@ -23,8 +23,9 @@ asking: Counter = Counter()  # 답을 받는 중인 질문 수(논문 번호마�
 
 
 def ai_busy(pid: str) -> bool:
-    """문단 번호에 붙는 글(번역·요약·질문의 답)을 만드는 중인가. 그동안 분석은 문단 번호를 바꾸지 않는다"""
-    return asking[pid] > 0 or any(j.kind not in ("analyze", "layout") for j in jobs.active(pid))
+    """문단 번호에 붙는 글(번역·요약·질문의 답)을 만드는 중인가. 그동안 분석은 문단 번호를 바꾸지 않는다.
+    vision은 뺀다: 문단 번호를 쥐지 않고 끝에 분석을 시켜 기다리므로, 넣으면 서로 기다려 멈춘다"""
+    return asking[pid] > 0 or any(j.kind not in ("analyze", "layout", "vision") for j in jobs.active(pid))
 
 
 def cancel_other_langs(pid: str, kind: str, lang: str) -> None:
@@ -76,8 +77,10 @@ def get_structure_or_409(pid: str) -> dict:
 
 
 def structure_for_ai_or_409(pid: str) -> dict:
-    """문단 번호에 붙는 글을 만들기 시작할 때의 분석 결과. 분석이 도는 중이면 번호가 곧 바뀔 수 있어 409.
+    """문단 번호에 붙는 글을 만들기 시작할 때의 분석 결과. 분석이나 Vision 읽기(끝에 다시 분석한다)가 도는 중이면 번호가 곧 바뀔 수 있어 409.
     여기서부터 작업을 시작할 때까지 await를 두지 않는다(그 사이 분석이 시작되거나 결과를 바꾸지 않게)"""
+    if jobs.active(pid, "vision"):
+        err(409, i18n.msg("vision.running"))
     if jobs.active(pid, "analyze"):
         err(409, i18n.msg("paper.analyzing"))
     return get_structure_or_409(pid)

@@ -15,6 +15,7 @@
 | `ai/` | AI 패널의 탭(요약·질문·분석 정보)과 근거 칩 |
 | `AiPanel.tsx`, `TransStatus.tsx`, `TocNav.tsx`, `BackBar.tsx` | 패널 틀, 번역 상태, 목차, '읽던 곳으로' |
 | `TranslationPane.tsx` | '대조'·'번역' 칸 |
+| `VisionNotice.tsx`, `vision.ts` | 글을 읽을 수 없는 PDF의 Vision LLM 모드 띠(물음·진행·이어 하기·실패)와 그 상태 셈 |
 | `backspot.ts` | '읽던 곳으로'가 뜰 자리(옮겨 간 곳의 영역, 번역 칸에서 재기, 자리 고르기 `placeBack`), 돌아올 번역 칸의 자리(`textView`) |
 | `xref.ts`, `linkpreview.ts` | Fig./Eq./참고문헌 링크와 미리보기 |
 | `citeflash.ts`, `answerquote.ts` | 근거 문장 잠깐 칠하기, AI 답의 글을 인용해 다시 묻기 |
@@ -22,6 +23,8 @@
 
 ## 지킬 규칙
 
+- Vision 모드 작업(`vision`)이 도는 동안 번역·요약·질문·다시 분석은 `Reader.visionBlocked`가 막는다(서버도 409).
+  vision이 돌린 분석에서 버려질 번역이 나오면 분석 쪽에서는 묻지 않고, vision 작업이 끝날 때 `result.lost`로 한 번 묻는다. 띠의 상태는 `tests/vision.test.ts`.
 - 아래 막대는 `bottombar.ts`가 DOM을 직접 다룬다. React가 그 class·hidden·자리를 건드리지 않게 한다.
   단추를 DOM에서 빼지 않는다: 숨거나 ⋯ 메뉴로 접힌 단추도 단축키가 눌러야 한다.
 - 프로그램이 굴린 스크롤(읽던 곳 복원, 목차, 검색, 참조 이동)로 막대가 숨거나 나오면 안 된다.

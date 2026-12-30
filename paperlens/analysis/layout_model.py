@@ -12,6 +12,7 @@ import hashlib
 import json
 import threading
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pymupdf
@@ -191,12 +192,15 @@ def to_blocks(boxes: list, lines: list) -> list:
     return sorted(out, key=lambda b: (b["bbox"][1], b["bbox"][0]))
 
 
-def page_blocks(page: pymupdf.Page, lines: list, pno: int, ctx: dict) -> list:
+def page_blocks(page: pymupdf.Page, lines: list, pno: int, ctx: dict, found: Optional[list] = None) -> list:
     """lines: [(bbox, 글)] 분석기 글줄 → 글 규칙까지 거친 블록 [{bbox, kind}].
-    글 규칙에는 글줄 앞 60자만 준다(채점한 조건). ctx는 논문 하나 동안 이어 쓴다. ctx["model"]: 쓸 판(없으면 기본 판)."""
+    글 규칙에는 글줄 앞 60자만 준다(채점한 조건). ctx는 논문 하나 동안 이어 쓴다. ctx["model"]: 쓸 판(없으면 기본 판).
+    found: 저장해 둔 detect 결과(복원한 쪽). 주면 모델을 다시 부르지 않는다."""
     model = ctx.get("model")
     # 판을 줄 때만 넘긴다(detect(page)로 바꿔 끼우는 시험·PaperLens_layout 도구와 맞게)
-    blocks = to_blocks(detect(page, model) if model else detect(page), [b for b, _ in lines])
+    if found is None:
+        found = detect(page, model) if model else detect(page)
+    blocks = to_blocks(found, [b for b, _ in lines])
     return text_rules.apply_page([(b, t[:60]) for b, t in lines], blocks, pno + 1, ctx)
 
 

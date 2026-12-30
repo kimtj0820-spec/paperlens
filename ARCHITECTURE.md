@@ -76,8 +76,7 @@ flowchart TD
 | [browser-extension/](browser-extension/README.md) | 크롬 확장 'PaperLens로 열기' |
 | [docs/manual/](docs/manual/README.md) | 사용자용 설명서(기능을 바꾸면 함께 고침) |
 
-그 밖에 `paperlens/models/`(레이아웃 모델 설정 `layout.json`, `.onnx` 파일은 git 밖),
-`paperlens/fonts/`(앱 글꼴), `data/`(사용자의 논문과 기록, git 밖)가 있다.
+그 밖에 `paperlens/models/`(레이아웃 모델 설정 `layout.json`, `.onnx` 파일은 git 밖), `paperlens/fonts/`(앱 글꼴), `data/`(사용자의 논문과 기록, git 밖)가 있다.
 
 ## 무엇을 고치려면 어디를 보나
 
@@ -86,6 +85,7 @@ flowchart TD
 | 새 주소(API) | `paperlens/server/routes/`, [server](paperlens/server/README.md) |
 | 접속 허용·보안 | `paperlens/server/main.py`의 `local_only_guard` |
 | 문단이 잘못 나뉨, 그림·표·수식 분석 | [analysis](paperlens/analysis/README.md) |
+| 스캔·깨진 PDF(Vision 모드) | `analysis/quality.py`·`restore.py`, `ai/vision.py`, `server/routes/vision.py`, `reader/VisionNotice.tsx`·`vision.ts` |
 | 번역 말투·용어·흠 검사 | `ai/prompts.py`, `ai/translation.py`, `ai/flaws.py` |
 | DB 칸·표 | `library/storage.py`, [library](paperlens/library/README.md) |
 | 겹쳐 보기 글자 크기·줄 | `reader/pdf/overlay.ts`, [reader/pdf](frontend/src/reader/pdf/README.md) |

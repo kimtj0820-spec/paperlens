@@ -12,11 +12,12 @@
 | `dryrun_reanalyze.py <복사본>` | 다시 분석 모의 실험: 버려지는 번역·다시 번역할 문단 수 |
 | `import_translations.py <복사본> <대상>` | 복사본에서 확인한 번역을 같은 문단에 넣기(AI 없음) |
 | `remap_marks.py <새 번역> <대상> --base <전>` | 다시 번역한 문단의 형광펜 자리 옮기기(AI) |
+| `vision_probe.py --pdf <PDF> --pages 1,3 [--dry]` | Vision 모드 실험: 쪽을 그림으로 바꿔 읽히고 원래 글과 견줌(글자 오류율·번호 뒤바뀜·시간·토큰). `--dry` 없으면 AI를 부른다 |
 | `deploy.py [--restart]` | 화면 빌드 → `static.zip` → 앱 다시 켜기(작업·AI 실행 중이면 멈춤) |
 | `build.py` | 도구가 함께 쓰는 화면 빌드(`build_static_zip`) |
 | `export_feedback.py [--backup]` | 피드백 게시판의 전체 백업(글·댓글·이미지) 또는 모델 개선용 JSONL. 관리자 키는 환경 변수 `PAPERLENS_FEEDBACK_ADMIN`으로만 |
 
-그 밖: `fake_ai.py`(가짜 AI와 막기), `nosync.py`(시험 DB 빠르게), `landing_shots.js`(소개 화면 사진), `feature_shots.mjs`(기능 페이지의 영상·사진과 공유 그림 og, 포트는 `PL_URL`), `feature_cam.mjs`(그 촬영 틀: 시간을 멈추고 한 장씩 찍어 ffmpeg로 묶음).
+그 밖: `fake_ai.py`(가짜 AI와 막기, Vision 모드의 조각 읽기 답 포함), `nosync.py`(시험 DB 빠르게), `landing_shots.js`(소개 화면 사진), `feature_shots.mjs`(기능 페이지의 영상·사진과 공유 그림 og, 포트는 `PL_URL`), `feature_cam.mjs`(그 촬영 틀: 시간을 멈추고 한 장씩 찍어 ffmpeg로 묶음).
 
 ## 전체 확인 (`dev/check/`)
 

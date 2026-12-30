@@ -7,6 +7,7 @@
 - 구독 방식 기본값: 번역 `sonnet`(effort low), 요약 `opus`, 질문 `sonnet`(effort medium).
 - `sonnet`·`opus`·`haiku`는 Claude Code가 항상 최신 모델로 연결해 주는 별칭입니다. Opus는 한도를 더 빨리 씁니다.
 - 번역은 `sonnet`을 권합니다(`haiku`는 긴 묶음 번역에서 번역을 이웃 문단 자리로 밀려 적기도 함).
+- [Vision LLM 모드](limits.md)는 번역 모델(effort low)로, 늘 Claude 구독으로 읽습니다. 20쪽에 약 20만 토큰이 어림값입니다(번역은 따로).
 
 ## 사용량
 

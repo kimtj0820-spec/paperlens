@@ -14,7 +14,7 @@
 | `router.py` | `new_router()`: 받은 JSON의 깨진 글자를 버리는 라우터 |
 | `analyze_jobs.py` | 새 분석, 다시 분석, 번역 옮기기 |
 | `crops.py` | 원문 PDF에서 그림·표·영역·수식 조각 만들기. 체험판은 논문마다 디스크에 두는 양에 상한이 있다(`_save_if_room`) |
-| `routes/` | 주제마다 파일 하나: `papers`, `folders`, `reading`, `pdf`, `translations`, `summaries`, `ask`, `chats`, `marks`, `suggestions`, `export`, `settings`, `jobs`, `feedback`, `update` |
+| `routes/` | 주제마다 파일 하나: `papers`, `folders`, `reading`, `pdf`, `translations`, `summaries`, `ask`, `chats`, `marks`, `suggestions`, `export`, `settings`, `jobs`, `feedback`, `update`, `vision` |
 
 시작할 때 하는 일: 중단된 분석을 다시 시작하고, 분석 판(`ANALYSIS_VERSION`)이 낮은 논문을 다시 분석한다.
 번역이 있는 논문은 번역이 하나도 버려지지 않을 때만 새 결과로 바꾼다([analysis](../analysis/README.md)).
@@ -113,6 +113,25 @@
 - 관리자 키는 게시판 서버의 환경 변수 `PAPERLENS_FEEDBACK_ADMIN`(16자 이상, 짧거나 없으면 꺼짐)으로만. `fly secrets set`으로 넣고 저장소·로그에 적지 않는다.
 - 중계는 `User-Agent: PaperLens/<버전>`과 게시판 주소의 `Origin`을 꼭 붙인다(없으면 Cloudflare와 `demo.check`가 막는다). 옮김(3xx)은 따라가지 않는다.
 
+## Vision LLM 모드 (`routes/vision.py`, 약속은 `docs/private/vision-mode.md`)
+
+`vision` 작업은 쪽을 읽어 `vision.json`에 저장하고, 분석 작업을 시켜 기다린 뒤(`asyncio.shield`), 번역 작업을 켠다.
+`analyze_for`를 부르는 곳은 모두 `storage.restored_pages(pid)`를 함께 넘긴다(빠뜨리면 되살린 글이 말없이 사라진다).
+
+| `vision`이 도는 동안 | 어떻게 |
+|---|---|
+| 번역·요약·질문 시작, 다시 분석, 거절(`decline`) | 409 `vision.running` |
+| `vision` 다시 누름 | 도는 작업을 돌려준다 |
+| 한꺼번에 요약·번역 | 그 논문은 `vision`이 끝나기를 기다린다. 아직 안 고른(`ask`) 논문은 `result.skipped`에 까닭과 함께 |
+| 여러 논문 대화의 질문 | 받는다. 끝의 분석이 답이 끝나기를 기다린다 |
+| 켤 때의 자동 갱신(`layout`) | 함께 돈다. `vision`이 분석을 시작하며 그만두게 한다 |
+| 논문 지우기, 자료 모두 지우기 | 작업을 멈추고 지운다 |
+| 끄기, 업데이트 설치 | 작업 중이라 409 |
+
+반대로 `vision`은 분석 중(409 `paper.analyzing`)이거나 `ai_busy`(409 `vision.ai_busy`)면 시작하지 않는다.
+`ai_busy`에 `vision`을 넣지 않는다: 그 작업이 기다리는 분석이 `ai_busy`를 기다려 서로 멈춘다.
+모양이 틀린 `vision.json`은 깨진 것으로 다루고(`vision.broken`), 내 모델 파일이 없으면 아직 안 읽은 논문(`ask`·`few`)에는 Vision 칸을 주지 않는다.
+
 ## 지킬 규칙
 
 - 새 라우터는 `new_router()`로만 만든다. 아니면 깨진 글자(짝 없는 서로게이트)가 저장·AI 호출을 멈춘다.
@@ -141,7 +160,7 @@
 ## 시험이 바꿔 끼우는 값
 
 `state.storage`, `analyze_jobs.start_analysis`, `routes.summaries.BATCH_PARALLEL`,
-`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `crops.SAMPLE_PDF`, `main._remote`, `updates.fetch_latest`·`open_download`·`subprocess`·`shutil`.
+`routes.suggestions.FOLDER_BATCH`·`METHOD_BATCH`, `ai.vision.PARALLEL`·`BUSY_WAIT`, `analysis.layout_model.detect`, `crops.SAMPLE_PDF`, `main._remote`, `updates.fetch_latest`·`open_download`·`subprocess`·`shutil`.
 
 ## 고친 뒤
 

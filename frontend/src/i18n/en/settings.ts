@@ -32,6 +32,7 @@ export const enSettings: typeof koSettings = {
   'set.task.folder': 'Folder suggestions',
   'set.task.method': 'Key method names',
   'set.task.pair': 'Underline matching',
+  'set.task.vision': 'Reading text from page images',
   'set.task.glossary': 'Glossary (old feature)',
   'set.taskHint.translate': 'Paragraph translation and selection translation. High volume, so a fast model fits.',
   'set.taskHint.summary': 'Reads the whole paper and writes a structured summary. Accuracy matters.',

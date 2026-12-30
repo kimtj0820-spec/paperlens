@@ -31,6 +31,7 @@ export const enFeatures: typeof koFeatures = {
     '2.3': ['Original, paragraph by paragraph', 'Flip just the confusing paragraph back to the original'],
     '2.4': ['Find it in the original', 'Point at a translated line to see where it came from'],
     '2.5': ['Consistent terms', 'The same term is translated the same way across the paper'],
+    '2.6': ['Scanned and broken PDFs', 'The AI reads the page images to restore the text'],
     '3.1': ['Summaries with sources', 'Click a page number to jump to the sentence behind it'],
     '3.2': ['Select and ask', 'Highlight text to translate it, simplify it or ask about it'],
     '3.3': ['Ask about figures and equations', 'Pick a figure, or draw a box around anything, and ask'],

@@ -50,8 +50,11 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
         async with state._analysis_lock:
             job.progress(0, 0, i18n.msg("analyze.preparing"))
             # 엔진은 이 논문을 처음 분석한 모델 그대로(새 논문은 기본 엔진, analyze.engine_for). latest면 새 논문처럼 기본 모델로
-            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, None if latest else state.storage.load_structure(pid), progress, stop))
-        if result is None:  # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 분석 결과·번역을 그대로 둔다
+            restored = state.storage.restored_pages(pid)  # 그림에서 되살린 글: 다시 분석할 때마다 넣어야 남는다
+            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, None if latest else state.storage.load_structure(pid), progress, stop, restored))
+        # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 분석 결과·번역을 그대로 둔다.
+        # 되살린 쪽이 있는데 옛 모델로 돌아간 결과(layout 기록이 없음)도 그 글이 빠진 것이라 쓰지 않는다
+        if result is None or (restored and "layout" not in result):
             state.storage.update_paper(pid, status="ready", error=None)
             return {"skipped": "layout"}
         # 새 번역·요약·질문은 이 작업이 막지만(state.structure_for_ai_or_409), 앞서 시작된 것이 옛 번호로 저장하고 끝나기를 기다린다.
@@ -77,6 +80,8 @@ def start_analysis(pid: str, force: bool = False, latest: bool = False):
                 state.storage.update_paper(pid, status="ready", error=None)
                 return {"lost": lost}
         _save(pid, result, plan)
+        if restored:
+            state.storage.vision_applied(pid, restored)
         state.storage.forget_empty(pid)
         title = result.get("title") or paper["title"]
         state.storage.update_paper(pid, status="ready", error=None, pages=result["pageCount"], title=title[:300], analysis_version=result["version"])
@@ -178,7 +183,8 @@ def start_layout_upgrade(pid: str):
         path = str(state.storage.pdf_path(pid))
         async with state._analysis_lock:
             job.progress(0, 0, i18n.msg("layout.progress"))
-            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, state.storage.load_structure(pid), None, stop))
+            restored = state.storage.restored_pages(pid)
+            result = await _in_thread(job, lambda stop: analyze.analyze_for(path, state.storage.load_structure(pid), None, stop, restored))
         cur = state.storage.load_structure(pid)
         if result is None:  # 내 모델로 분석했던 논문인데 모델을 쓸 수 없음: 그대로 두고 다음에 켤 때 다시 해 본다
             return {"skipped": "layout"}
@@ -195,6 +201,8 @@ def start_layout_upgrade(pid: str):
             if not lost and migrate.acceptable(plan, _translated_count(pid, cur)):
                 _keep_user_title(cur, result)
                 _save(pid, result, plan)
+                if restored:
+                    state.storage.vision_applied(pid, restored)
                 # 서재 제목이 분석으로 정한 것 그대로였으면(사용자가 고치지 않음) 새 분석의 제목으로('2022-01-0951 Published …'가 붙던 SAE 제목)
                 paper = state.storage.get_paper(pid) or {}
                 retitle = {"title": result["title"][:300]} if result.get("title") and cur.get("title") and paper.get("title") == cur["title"] != result["title"] else {}

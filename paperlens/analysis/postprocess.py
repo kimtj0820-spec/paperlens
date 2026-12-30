@@ -27,6 +27,7 @@ from .patterns import (
     LETTERSPACED_WORDS, MASTHEAD_RE, PAGE_NUM_RE, REFERENCES_RE, REF_ENTRY_RE, TERMINAL_RE,
 )
 from .prose_rows import _RELATIONS, _row_prose_stats, _rows_of
+from .restore import line_text
 from .rich_text import Dehyphenator, _clamp_math_boxes, _grow_math_to_drawings, assemble_box_text, assemble_line, plain_from_rich
 from .segments import _pp_export
 
@@ -115,6 +116,7 @@ def _pp_regions(pages: list[PageRaw]) -> None:
 def _pp_text(pages: list[PageRaw], dh: Dehyphenator, own: bool = False) -> tuple:
     all_boxes: list[Box] = [bx for pr in pages for bx in pr.boxes]
     body = _body_size(all_boxes)
+    guessed = {pr.pno + 1 for pr in pages if pr.restored}
 
     for bx in all_boxes:
         bx.kind = CLS_TO_KIND.get(bx.cls, "text")
@@ -128,7 +130,7 @@ def _pp_text(pages: list[PageRaw], dh: Dehyphenator, own: bool = False) -> tuple
                     mono += k if (sp.flags & 8 or re.search(r"courier|mono|consolas|menlo", sp.font, re.I)) else 0
             if n and mono >= 0.7 * n:
                 bx.kind = "code"
-        rich, plain = assemble_box_text(bx, dh)
+        rich, plain = assemble_box_text(bx, dh, line_text) if bx.page in guessed else assemble_box_text(bx, dh)
         # 글머리 기호가 두 번('• •Young’s modulus': 기호 글꼴의 •와 글자 •가 겹쳐 찍힌 PDF)이면 하나로. 번역에 '• •'가 남던 것
         rich, plain = (re.sub(r"^(\s*)([•●▪◦‣∙])\s*\2\s*", r"\1\2 ", s) for s in (rich, plain))
         bx.text = rich

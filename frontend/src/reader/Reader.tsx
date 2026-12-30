@@ -17,6 +17,8 @@ import { RegionBar } from './float/RegionBar'
 import { SelBar } from './float/SelBar'
 import { TocNav } from './TocNav'
 import { TransStatus } from './TransStatus'
+import { visionBand } from './vision'
+import { VisionNotice } from './VisionNotice'
 import { AI_MIN_W, useAiWidth } from './useAiWidth'
 import { setKept } from '../library/kept'
 import { askDraft, type AiTab } from './ai/props'
@@ -65,7 +67,7 @@ import { setTitle } from '../shared/title'
 import { tocLabel } from './toc'
 import { isTouch, onTouchSelect } from '../shared/touch'
 import { TranslationPane } from './TranslationPane'
-import type { Citation, FeedbackPrefill, Job, Mark, MarkColor, Message, NoteFig, Paper, PaperNote, Region, Report, Selection,SettingsView, Structure, Summary, Translation, ViewMode } from '../shared/types'
+import type { Citation, FeedbackPrefill, Job, Mark, MarkColor, Message, NoteFig, Paper, PaperNote, Region, Report, Selection,SettingsView, Structure, Summary, Translation, ViewMode, VisionStatus } from '../shared/types'
 import { buildXrefIndex, restoreAll, type XrefTarget, type XrefType } from './xref'
 
 /** jump: 처음 열 때 읽던 자리 대신 옮겨 갈 문단(여러 논문 대화의 근거를 눌러 열었을 때).
@@ -293,6 +295,8 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         if (!alive) return
         setPaper(r.paper)
         setJobs(r.jobs)
+        const vj = newest(r.jobs, 'vision')
+        if (vj?.status === 'running') visionSeen.current = vj.id
         canTranslate.current = r.paper.translatable !== false
         savedView.current = r.paper.position?.view
         if (!canTranslate.current) setViewRaw('pdf')
@@ -342,6 +346,60 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   const layoutRunning = useRef(false)
   const trSeen = useRef('') // 마지막으로 읽은 번역 진행('작업 ID:끝난 문단 수')
   const analyzeRunning = useRef<string | null>(null) // 지켜보는 분석 작업 ID
+  // ----- Vision LLM 모드(글을 읽을 수 없는 PDF) -----
+  const [visionInfo, setVisionInfo] = useState<VisionStatus | null>(null)
+  const [visionOpen, setVisionOpen] = useState(false) // 분석 정보 탭에서 물음 띠를 열었다
+  const [visionDismissed, setVisionDismissed] = useState('') // '나중에'로 닫은 실패한 작업
+  const visionSeen = useRef('') // 도는 것을 이 화면에서 본 vision 작업(끝을 한 번만 알린다)
+  const visionAnalyze = useRef('') // vision이 돌린 분석 작업: 버려질 번역은 vision 결과로 한 번만 묻는다
+  const visionJob = newest(jobs, 'vision')
+  const visionRun = visionJob?.status === 'running' ? visionJob : undefined
+  useEffect(() => {
+    if (!paper?.vision || paper.vision === 'done') return
+    let alive = true
+    get<VisionStatus>(`/api/papers/${pid}/vision`).then((r) => alive && setVisionInfo(r), () => {})
+    return () => {
+      alive = false
+    }
+  }, [pid, paper?.vision, visionJob?.id, visionJob?.status])
+  /** Vision 모드가 도는 동안은 번역·요약·질문·다시 분석을 서버가 막는다(409): 누르면 까닭을 알리고 true */
+  const visionBlocked = () => {
+    if (visionRun) flash(t('vn.busy'))
+    return !!visionRun
+  }
+  const startVision = async (translate: boolean) => {
+    try {
+      const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/vision`, { translate, lang: outLang() })
+      visionSeen.current = r.job.id
+      setVisionOpen(false)
+      setJobs((j) => [...j.filter((x) => x.id !== r.job.id), r.job])
+    } catch (e: any) {
+      flash(e.message)
+      if (e instanceof ApiError && e.code === 'ai_setup') onOpenSettings('ai')
+    }
+  }
+  const laterVision = async () => {
+    setVisionOpen(false)
+    if (visionJob?.status === 'error') setVisionDismissed(visionJob.id)
+    if (paper?.vision !== 'ask' && paper?.vision !== 'partial') return
+    try {
+      await send('POST', `/api/papers/${pid}/vision/decline`, { on: true })
+      setPaper((p) => (p ? { ...p, vision: 'declined' } : p))
+    } catch (e: any) {
+      flash(t('rd.saveFailed')(e.message))
+    }
+  }
+  /** 그만두면 도는 작업이 없어 폴링이 멈출 수 있다: 상태를 한 번 더 읽는다 */
+  const stopVision = async (id: string) => {
+    await cancelJob(id)
+    try {
+      const r = await get<{ paper: Paper; jobs: Job[] }>(`/api/papers/${pid}${inLang(pid)}`)
+      setPaper(r.paper)
+      setJobs(r.jobs)
+    } catch {
+      /* 다음에 열 때 읽는다 */
+    }
+  }
   const reanalyze = async (force = false, latest = false) => {
     setStaleNotice(0)
     const q = new URLSearchParams({ ...(force ? { force: '1' } : {}), ...(latest ? { latest: '1' } : {}) }).toString()
@@ -382,17 +440,32 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         setPaper(r.paper)
         // 다시 분석한 결과로 바꾸면 버려지는 번역이 있으면 서버는 바꾸지 않고 끝낸다: 개수를 알려 주고 고르게 한다
         const aj = newest(r.jobs, 'analyze')
-        if (aj?.status === 'running') analyzeRunning.current = aj.id
-        else if (aj && aj.id === analyzeRunning.current) {
+        const vj = newest(r.jobs, 'vision')
+        if (vj?.status === 'running') visionSeen.current = vj.id
+        if (aj?.status === 'running') {
+          analyzeRunning.current = aj.id
+          if (vj?.status === 'running') visionAnalyze.current = aj.id
+        } else if (aj && aj.id === analyzeRunning.current) {
           analyzeRunning.current = null
           const lost = aj.status === 'done' ? aj.result?.lost : 0
-          if (aj.status === 'done' && aj.result?.latest) {
+          if (aj.id === visionAnalyze.current && lost) {
+            /* 새 결과를 쓰지 않았다: 아래 vision 작업이 끝날 때 묻는다 */
+          } else if (aj.status === 'done' && aj.result?.latest) {
             const { stale, lost: gone } = aj.result
             if (confirm(t('rd.latestConfirm')(stale, gone))) await reanalyze(true, true)
           } else if (lost && confirm(t('rd.lostConfirm')(lost))) await reanalyze(true)
           else if (aj.status === 'done' && aj.result?.stale) setStaleNotice(aj.result.stale)
           else if (aj.result?.skipped) flash(t('rd.reanalyzeSkipped'))
           else if (aj.status === 'error' && r.paper.status !== 'error') flash(aj.error || t('rd.analyzeFailed')) // 논문이 '오류'가 되면 안내 띠가 알린다
+        }
+        // Vision 모드가 끝났다: 되살린 문단으로 다시 읽는다. 이어서 켠 번역은 아래 번역 진행이 이어받는다
+        if (vj && vj.status !== 'running' && vj.id === visionSeen.current) {
+          const res = vj.status === 'done' ? vj.result : null
+          if (res?.translate) watched.current.add(res.translate)
+          if (res && !res.lost && r.paper.status === 'ready') await loadStructureEtc()
+          visionSeen.current = ''
+          if (res?.failed) flash(t('vn.failed')(res.failed))
+          if (res?.lost && confirm(t('rd.lostConfirm')(res.lost))) await reanalyze(true)
         }
         // 도는 것을 못 본 실패는 이 화면을 열기 전의 일이라 새 것처럼 보이지 않게 뺀다
         const fresh = (j?: Job) => (j?.status === 'error' && !watched.current.has(j.id) ? undefined : j)
@@ -1040,6 +1113,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
   // ----- AI 질문 -----
   /** 지금 물을 수 없으면 알림을 띄우고 true(AI 준비 전이면 설정으로, 답을 쓰는 중이면 기다리라고) */
   const askBlocked = () => {
+    if (visionBlocked()) return true
     if (!keyConfigured) {
       flash(engine === 'api' ? t('rd.needApiKey') : t('rd.needClaudeCode'))
       onOpenSettings('ai')
@@ -1171,7 +1245,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         asks.delete(pid)
       }
     },
-    [pid, keyConfigured, streaming, waiting, onOpenSettings, structure, marks],
+    [pid, keyConfigured, streaming, waiting, onOpenSettings, structure, marks, visionRun],
   )
 
   /** 원문 위의 질문 표시를 누르면 AI 패널의 그 질문으로 */
@@ -1194,7 +1268,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       runAction(region ? 'region' : 'ask', { sel, region, question, historyIds: historyIds.filter((i) => i > 0), stay: true, quote })
       return true
     },
-    [streaming, waiting, keyConfigured, runAction, messages],
+    [streaming, waiting, keyConfigured, runAction, messages, visionRun],
   )
 
   /** 그 자리 질문 상자에서 보내기: AI 패널은 열지 않는다. 답은 고른 글 옆에 붙는 질문 카드(펼친 채)에 이어진다.
@@ -1374,6 +1448,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
 
   // ----- 번역·요약 작업 -----
   const startTranslate = async (opts: { force?: boolean } = {}) => {
+    if (visionBlocked()) return
     try {
       const r = await send<{ job: Job }>('POST', `/api/papers/${pid}/translate`, { force: !!opts.force, lang: outLang() })
       setTrans((t) => ({ ...t, job: r.job }))
@@ -1392,6 +1467,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
     }
   }
   const makeSummary = async (force: boolean) => {
+    if (visionBlocked()) return
     try {
       const r = await send<{ job?: Job; summary?: Summary }>('POST', `/api/papers/${pid}/summary`, { force, lang: outLang() })
       if (r.summary) setSummary(r.summary)
@@ -1541,6 +1617,9 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
       {opts.hint ? <kbd className="mi-key">{opts.hint}</kbd> : null}
     </button>
   )
+  // 다시 분석하는 동안(Vision 모드가 돌리는 것은 빼고)과 분석 실패에는 띠를 숨긴다
+  const vBand =
+    paper.status === 'ready' || visionRun ? visionBand(paper.vision, visionJob?.id === visionDismissed ? undefined : visionJob, visionOpen) : null
   const tier = Number(pillRef.current?.dataset.tier || 0)
   const toggleRegion = () => {
     if (viewRef.current === 'text') setView('split')
@@ -1632,9 +1711,9 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
         </button>
       </header>
 
-      {paper.status === 'analyzing' || analyzeJob || paper.status === 'error' || staleNotice || regionMode || memoMode ? (
+      {paper.status === 'analyzing' || analyzeJob || paper.status === 'error' || staleNotice || regionMode || memoMode || vBand ? (
         <div className="notices">
-          {paper.status === 'analyzing' || analyzeJob ? (
+          {(paper.status === 'analyzing' || analyzeJob) && !visionRun ? (
             <div className="notice" role="status">
               <span className="spinner" /> {analyzeJob?.message || t('rd.analyzing')} {t('rd.analyzingNote')}
             </div>
@@ -1644,11 +1723,22 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               {paper.error || t('rd.analyzeFailed')}
               {/* 다시 분석은 체험판 서버가 막는다(paperlens/demo.py ALLOW) */}
               {IS_WEB ? null : (
-                <button className="btn small" onClick={() => reanalyze()}>
+                <button className="btn small" onClick={() => visionBlocked() || reanalyze()}>
                   {t('rd.reanalyze')}
                 </button>
               )}
             </div>
+          ) : null}
+          {vBand ? (
+            <VisionNotice
+              band={vBand}
+              job={visionJob}
+              info={visionInfo}
+              canTranslate={paper.translatable !== false}
+              onStart={startVision}
+              onLater={laterVision}
+              onStop={stopVision}
+            />
           ) : null}
           {staleNotice && paper.status === 'ready' ? (
             <div className="notice" role="status">
@@ -1817,6 +1907,7 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               onClickSeg={(seg) => goToSeg(seg, { pdf: true, text: false })}
               onSelectText={onSelectText}
               onStart={startTranslate}
+              visionBand={vBand}
               onCancel={() => tj && cancelJob(tj.id)}
               onOpenSettings={onOpenSettings}
               onFeedbackSeg={
@@ -1908,7 +1999,15 @@ export function Reader({ pid, jump, chat, settings, onBack, onOpenSettings, onSe
               }}
               focusMsg={focusMsg}
               usage={usage}
-              onReanalyze={(latest) => reanalyze(false, latest)}
+              onReanalyze={(latest) => visionBlocked() || reanalyze(false, latest)}
+              vision={visionRun ? undefined : paper.vision}
+              onVision={() => {
+                uncover()
+                setVisionDismissed('')
+                // 일부만 읽은 논문은 띠가 이미 떠 있다
+                if (paper.vision === 'partial') startVision(paper.translatable !== false)
+                else setVisionOpen(true)
+              }}
               latestLayout={settings?.layout}
               onClearTranslations={
                 isSample

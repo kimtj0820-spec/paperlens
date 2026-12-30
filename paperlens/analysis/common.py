@@ -119,6 +119,8 @@ class PageRaw:
     layout_ok: bool
     image_cover: float
     drawings: list = field(default_factory=list)  # 벡터 그림 조각 영역 (x0, y0, x1, y1)
+    restored: bool = False  # 쪽 그림에서 읽은 글(vision.json)로 채운 쪽: 글자 자리는 짐작한 값이다
+    fault: Optional[str] = None  # 글을 믿을 수 없는 까닭(quality.page_fault: scan / garbled / picture / words)
 
 
 def _line_main(spans: list[Span]):

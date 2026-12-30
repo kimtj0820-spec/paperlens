@@ -11,6 +11,7 @@ import gc
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -541,7 +542,7 @@ def held_analysis():
 
     started, gate, real = threading.Event(), threading.Event(), analyze.analyze_for
 
-    def held(path, old=None, progress=None, cancelled=None):
+    def held(path, old=None, progress=None, cancelled=None, restored=None):
         started.set()
         with open(path, "rb"):  # 진짜 분석처럼 PDF를 열어 둔다
             while not gate.wait(0.02):
@@ -1406,6 +1407,309 @@ def import_address():
         call("DELETE", f"/api/papers/{got['paper']['id']}")
 
 
+# ---- Vision LLM 모드 ----
+
+SCAN_BOXES = [[70, 60, 300, 88, "heading", 0.95], [70, 100, 530, 330, "text", 0.97], [70, 350, 530, 640, "text", 0.96]]
+
+
+def scan(name: str, pages: int = 3) -> bytes:
+    """글자 없이 쪽 그림만 있는 PDF(스캔본)"""
+    out = pymupdf.open()
+    with pymupdf.open(stream=pdf(name, pages), filetype="pdf") as src:
+        for p in src:
+            q = out.new_page(width=600, height=800)
+            q.insert_image(q.rect, pixmap=p.get_pixmap(dpi=72))
+    return out.tobytes()
+
+
+@contextlib.contextmanager
+def scanned_pages():
+    """스캔 쪽의 상자는 정해 주고(레이아웃 모델의 판단에 흔들리지 않게), 쪽을 하나씩 차례로 읽는다.
+    yield: (상자를 찾은 쪽 번호들, 답(글) → 바꾼 답을 넣는 자리). 답 바꾸기: say[쪽] = 함수(가짜 답), limit(한도 오류), error(그 밖의 오류)"""
+    from paperlens.ai import vision
+    from paperlens.analysis import layout_model
+
+    real, run, parallel, wait = layout_model.detect, fake_ai._Claude._run, vision.PARALLEL, vision.BUSY_WAIT
+    reading, say = [], {}
+
+    def detect(page, *a):
+        if page.get_text().strip():
+            return real(page, *a)
+        reading.append(page.number + 1)
+        return [list(b) for b in SCAN_BOXES]
+
+    def answer(self):
+        lines = list(run(self))
+        how = say.get(reading[-1]) if say and reading else None  # say를 채운 동안에는 Vision 호출만 나간다
+        if how in ("limit", "error"):
+            text = "You've hit your session limit" if how == "limit" else "Something broke"
+            lines = [json.dumps({"type": "result", "is_error": True, "result": text}).encode() + b"\n"]
+        elif how:
+            got = how("".join(json.loads(x)["event"]["delta"]["text"] for x in lines if b'"text_delta"' in x))
+            lines = [lines[0], *[x for x in lines if b'"type": "result"' in x]]
+            done = json.loads(lines[-1])
+            lines[-1] = json.dumps({**done, "result": got}, ensure_ascii=False).encode() + b"\n"
+            lines.insert(1, json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": got}}}).encode() + b"\n")
+        yield from lines
+
+    layout_model.detect, fake_ai._Claude._run, vision.PARALLEL, vision.BUSY_WAIT = detect, answer, 1, 0
+    try:
+        yield reading, say
+    finally:
+        fake_ai._opt["delay"] = 0.0
+        until(lambda: not server.state.jobs.busy(), "작업 끝")
+        layout_model.detect, fake_ai._Claude._run, vision.PARALLEL, vision.BUSY_WAIT = real, run, parallel, wait
+
+
+def unreadable(*nums):
+    """가짜 답에서 그 번호의 조각만 못 읽은 것으로"""
+    return lambda text: "\n".join(f"<<<{n}>>>\n" + ("[[?]]" if int(n) in nums else body.strip()) for n, body in zip(*[iter(re.split(r"<<<(\d+)>>>", text)[1:])] * 2))
+
+
+def vision_urls():
+    url = lambda pid: f"/api/papers/{pid}"  # noqa: E731
+    return (
+        lambda pid: call("GET", f"{url(pid)}/vision"),
+        lambda pid: call("GET", url(pid))["paper"],
+        lambda pid, status=200, **body: call("POST", f"{url(pid)}/vision", body, status),
+        lambda pid: (DATA / "papers" / pid / "structure.json").read_text(encoding="utf-8"),
+    )
+
+
+def vision_mode():
+    from paperlens.ai import vision
+
+    info, paper, start, struct = vision_urls()
+    url = lambda pid: f"/api/papers/{pid}"  # noqa: E731
+    saved = lambda pid: json.loads((DATA / "papers" / pid / "vision.json").read_text(encoding="utf-8"))  # noqa: E731
+    meta = lambda pid: json.loads((DATA / "papers" / pid / "structure.meta.json").read_text(encoding="utf-8"))  # noqa: E731
+    decline = lambda pid, on, status=200: call("POST", f"{url(pid)}/vision/decline", {"on": on}, status)  # noqa: E731
+    again = lambda pid, q="force=true": job(call("POST", f"{url(pid)}/reanalyze?{q}")["job"])  # noqa: E731
+
+    def add(name: str, pages: int = 3) -> str:
+        got = call("POST", "/api/papers", files={"file": (f"{name}.pdf", scan(name, pages), "application/pdf")})
+        assert job(got["job"])["status"] == "done"
+        return got["paper"]["id"]
+
+    with scanned_pages() as (reading, say):
+        # 감지: 스캔본은 묻고, 정상 논문에는 칸이 아예 없다
+        S = add("Scan one")
+        listed = {p["id"]: p for p in call("GET", "/api/papers")["papers"]}
+        assert paper(S)["vision"] == listed[S]["vision"] == "ask" and "vision" not in listed[P] and "vision" not in paper(P)
+        assert "badPages" not in meta(P) and "restoredPages" not in meta(P) and meta(S)["badPages"] == {"1": "scan", "2": "scan", "3": "scan"}
+        none = {"state": "none", "pages": [], "why": {}, "done": 0, "failed": 0, "estimate": {"calls": 0, "minutes": 0, "tokens": 0}, "job": None}
+        assert info(P) == none
+        ask = {"state": "ask", "pages": [1, 2, 3], "why": {"1": "scan", "2": "scan", "3": "scan"}, "done": 0, "failed": 0, "estimate": vision.estimate(3), "job": None}
+        assert info(S) == ask and ask["estimate"]["calls"] == 6
+        # 거절은 기억하고 풀 수 있다
+        assert decline(S, True) == {"ok": True} and paper(S)["vision"] == info(S)["state"] == "declined"
+        assert decline(S, False) == {"ok": True} and info(S)["state"] == "ask"
+        decline(S, True)
+        assert decline(P, True, 400) == {"error": i18n.msg("vision.not_needed")}
+        # 틀린 요청, 겹치는 일
+        assert start(P, 400) == {"error": i18n.msg("vision.not_needed")}
+        for bad in ([9], [0], [], "1", [True], [1.0], [1, "2"], 1):
+            assert start(S, 400, pages=bad) == {"error": i18n.msg("vision.bad_pages")}, bad
+        server.state.asking[S] += 1
+        assert start(S, 409) == {"error": i18n.msg("vision.ai_busy")}
+        server.state.asking[S] -= 1
+        with held_analysis() as (started, gate):
+            j = call("POST", f"{url(P)}/reanalyze?force=true")["job"]
+            assert started.wait(10) and start(P, 409) == {"error": i18n.msg("paper.analyzing")}
+            call("POST", f"/api/jobs/{j['id']}/cancel")
+        assert info(S)["state"] == "declined" and not rows("SELECT 1 FROM usage_log WHERE task='vision'")
+
+        # 한도 오류: 읽은 쪽은 남고 분석에는 넣지 않는다
+        say[2] = "limit"
+        got = job(start(S)["job"])
+        assert got["status"] == "error" and "session limit" in got["error"] and got["kind"] == "vision", got
+        now = info(S)
+        assert (now["state"], now["done"], now["estimate"]) == ("partial", 1, vision.estimate(2)) and paper(S)["vision"] == "partial", now
+        assert list(saved(S)["pages"]) == ["1"] and saved(S)["pending"] == ["1"] and saved(S)["declined"] is False and saved(S)["model"] == "sonnet"
+        assert "Piece" not in struct(S) and cell("SELECT COUNT(*) FROM usage_log WHERE paper_id=? AND task='vision'", S) >= 1
+        say.clear()
+
+        # 늘 못 읽히는 쪽이 있어도 전에 읽고 못 넣은 쪽은 분석까지 간다. 진행 숫자는 읽은 쪽만
+        K = add("Scan stuck")
+        say.update({2: unreadable(1, 2, 3), 3: "limit"})
+        assert job(start(K, translate=False)["job"])["status"] == "error" and saved(K)["pending"] == ["1"]
+        got = job(start(K, translate=False, pages=[2])["job"])
+        assert got["status"] == "done" and (got["done"], got["total"]) == (0, 1) and "Piece" in struct(K) and saved(K)["pending"] == [], got
+        say.clear()
+
+        # 도는 동안: 다시 누르면 같은 작업, 문단 번호를 쓰는 것과 다시 분석은 409. 그만두면 읽은 쪽이 남는다
+        fake_ai._opt["delay"] = 0.3
+        j = start(S)["job"]
+        assert (j["kind"], j["status"], j["lang"]) == ("vision", "running", "") and start(S)["job"]["id"] == j["id"]
+        running = {"error": i18n.msg("vision.running")}
+        for path, body in (("translate", {}), ("summary", {}), ("ask", {"action": "ask", "question": "무엇?"}), ("reanalyze", None), ("vision/decline", {"on": True})):
+            assert call("POST", f"{url(S)}/{path}", body, 409) == running, path
+        assert info(S)["job"]["id"] == j["id"] and [x["kind"] for x in next(p for p in call("GET", "/api/papers")["papers"] if p["id"] == S)["jobs"]] == ["vision"]
+        until(lambda: server.state.jobs.jobs[j["id"]].done >= 2, "둘째 쪽")  # (도는 동안 vision.json을 읽으면 윈도우에서 바꿔치기와 겹쳐 거절될 수 있다)
+        assert server.state.jobs.jobs[j["id"]].total == 3
+        call("POST", f"/api/jobs/{j['id']}/cancel")
+        assert job(j)["status"] == "cancelled" and sorted(saved(S)["pages"]) == ["1", "2"] and "Piece" not in struct(S)
+        fake_ai._opt["delay"] = 0.0
+        # 일부만 읽은 채 다시 분석하면 읽은 쪽은 들어간다
+        assert again(S)["status"] == "done" and "Piece" in struct(S) and meta(S)["restoredPages"] == [1, 2]
+        assert (info(S)["state"], info(S)["done"], saved(S)["pending"]) == ("partial", 2, [])
+
+        # 이어 하기: 없는 쪽만 읽고, 다시 분석한 뒤 번역까지 잇는다
+        reading.clear()
+        got = job(start(S)["job"])
+        assert got["status"] == "done" and reading == [3], (got, reading)
+        tr = got["result"].pop("translate")
+        assert got["result"] == {"pages": 3, "failed": 0, "lost": 0} and tr and got["done"] == got["total"] == 3, got
+        assert job({"paperId": S, "id": tr, "kind": "translate"})["status"] == "done"
+        t = call("GET", f"{url(S)}/translations")
+        assert t["total"] > 0 and t["translated"] == t["total"], t
+        now = info(S)
+        assert (now["state"], now["done"], now["pages"], now["estimate"]["calls"]) == ("done", 3, [1, 2, 3], 0) and paper(S)["vision"] == "done", now
+        assert meta(S)["restoredPages"] == [1, 2, 3] and "badPages" not in meta(S) and saved(S)["pending"] == []
+        # 다시 분석(보통, 최신 모델)해도 글과 번역이 남는다
+        for q in ("force=true", "latest=true"):
+            done = again(S, q)
+            assert done["status"] == "done" and not done["result"].get("lost") and "Piece" in struct(S), done
+            assert call("GET", f"{url(S)}/translations")["translated"] == t["total"]
+
+        # 한 쪽만의 실패는 넘어가고, 번역하지 않기를 고를 수 있다
+        S2 = add("Scan two")
+        say[2] = "error"
+        got = job(start(S2, translate=False)["job"])
+        assert got["status"] == "done" and got["result"] == {"pages": 2, "failed": 0, "lost": 0, "translate": None}, got
+        assert (info(S2)["state"], info(S2)["done"]) == ("partial", 2) and "Piece" in struct(S2)
+        # 못 읽은 조각이 든 쪽은 다시 읽고, 그때 못 읽은 것이 전에 읽은 글을 덮지 않는다
+        say[2] = unreadable(3)
+        got = job(start(S2, translate=False, pages=[2])["job"])
+        assert got["result"]["failed"] == 1 and (info(S2)["state"], info(S2)["failed"], info(S2)["done"]) == ("partial", 1, 2), got
+        say[2] = unreadable(2)
+        reading.clear()
+        got = job(start(S2, translate=False)["job"])
+        assert got["result"]["failed"] == 0 and reading == [2] and info(S2)["state"] == "done", (got, info(S2))
+        assert [u["st"] for u in saved(S2)["pages"]["2"]["units"]] == ["ok"] * 3
+        say.clear()
+        # 원문이 출력 언어와 같으면 번역하지 않는다. 다 읽혀 있으면 AI를 부르지 않는다
+        calls = cell("SELECT COUNT(*) FROM usage_log WHERE paper_id=? AND task='vision'", S2)
+        got = job(start(S2, lang="en")["job"])
+        assert got["result"]["translate"] is None and calls == cell("SELECT COUNT(*) FROM usage_log WHERE paper_id=? AND task='vision'", S2), got
+        assert not rows("SELECT 1 FROM translations WHERE paper_id=?", S2)
+
+        # 잇달아 실패하면 멈춘다. 하나도 못 읽었으면 '완료'가 아니다
+        S3 = add("Scan three", 5)
+        say.update({n: "error" for n in range(1, 6)})
+        reading.clear()
+        got = job(start(S3)["job"])
+        assert got["status"] == "error" and reading == [1, 2, 3, 4], (got, reading)
+        say[1] = unreadable(1, 2, 3)
+        got = job(start(S3, pages=[1])["job"])
+        assert got["status"] == "error" and got["error"] == i18n.msg("ai.empty") and info(S3)["state"] == "ask", got
+        assert not saved(S3)["pages"] if (DATA / "papers" / S3 / "vision.json").exists() else True
+        say.clear()
+
+        # 한꺼번에 요약·번역: 아직 안 고른 논문은 실패가 아니라 까닭과 함께 건너뛴다
+        skipped = [{"title": paper(S3)["title"], "error": i18n.msg("batch.needs_vision")}]
+        for body, want in (({"ids": [S3]}, {"made": 0, "failed": [], "skipped": skipped}), ({"ids": [S3], "translate": True}, {"made": 0, "failed": [], "translated": 0, "skipped": skipped})):
+            j = call("POST", "/api/summaries/batch", body)["job"]
+            done = until(lambda: (b := call("GET", "/api/papers")["batch"])["id"] == j["id"] and b["status"] != "running" and b, "묶음 작업")
+            assert done["result"] == want, done
+
+        # 내 모델 파일이 없는 컴퓨터: 권하지 않고(vision 칸 없음) 묶음 작업도 건너뛰지 않는다
+        from paperlens.analysis import layout_model
+
+        real_dir, layout_model.DIR = layout_model.DIR, DATA
+        try:
+            assert "vision" not in paper(S3) and info(S3)["state"] == "none" and call("GET", "/api/papers")["papers"]
+            j = call("POST", "/api/summaries/batch", {"ids": [S3]})["job"]
+            done = until(lambda: (b := call("GET", "/api/papers")["batch"])["id"] == j["id"] and b["status"] != "running" and b, "묶음 작업")
+            assert "skipped" not in done["result"], done
+        finally:
+            layout_model.DIR = real_dir
+
+        # 조각을 못 읽는 쪽이 여럿 잇달아도 멈추지 않고 뒤의 쪽을 읽는다
+        say.update({n: unreadable(1, 2, 3) for n in range(1, 5)})
+        reading.clear()
+        got = job(start(S3, translate=False)["job"])
+        assert got["status"] == "done" and reading[:5] == [1, 2, 3, 4, 5], (got, reading)  # (뒤의 것은 분석이 못 읽은 쪽의 상자를 찾은 것)
+        assert got["result"]["pages"] == 1 and (got["done"], got["total"]) == (1, 5), (got, reading)
+        assert (info(S3)["state"], info(S3)["done"]) == ("partial", 1)
+        # 일부만 읽은 뒤의 '나중에'는 partial보다 앞서고, 다시 시작하면 풀린다
+        assert decline(S3, True) == {"ok": True} and info(S3)["state"] == paper(S3)["vision"] == "declined"
+        assert job(start(S3, pages=[1])["job"])["status"] == "error" and info(S3)["state"] == "partial"
+        say.clear()
+
+        # 여러 쪽을 함께 읽어도 빠지는 쪽이 없다. 분석하는 동안 그만두어도 분석은 끝까지 한다
+        from paperlens.analysis import analyze
+
+        W = add("Scan wide", 5)
+        real, started, gate = analyze.analyze_for, threading.Event(), threading.Event()
+        analyze.analyze_for = lambda *a: started.set() or gate.wait(20) and real(*a)
+        vision.PARALLEL, fake_ai._opt["delay"] = 3, 0.02
+        try:
+            j = start(W, translate=False)["job"]
+            assert started.wait(30) and sorted(saved(W)["pages"]) == saved(W)["pending"] == ["1", "2", "3", "4", "5"]
+            call("POST", f"/api/jobs/{j['id']}/cancel")
+            assert job(j)["status"] == "cancelled" and cell("SELECT status FROM papers WHERE id=?", W) == "analyzing"
+            gate.set()
+            until(lambda: not server.state.jobs.active(W), "분석")
+        finally:
+            gate.set()
+            analyze.analyze_for, vision.PARALLEL, fake_ai._opt["delay"] = real, 1, 0.0
+        assert cell("SELECT status FROM papers WHERE id=?", W) == "ready" and "Piece" in struct(W) and info(W)["state"] == "done"
+
+        # 깨진 vision.json: 다시 분석해도 전의 결과가 남고, 파일을 덮지 않는다. 서재 목록은 뜬다
+        broken, before = DATA / "papers" / W / "vision.json", struct(W)
+        unit = {"st": "ok", "lines": ["x"], "kind": "text", "box": 0}  # rows가 빠진 조각
+        shapes = [{"pages": None}, {"pages": []}, {"pages": {"1": [1]}}, {"pages": {"1": {"boxes": [], "units": [None]}}},
+                  {"pages": {"1": {"boxes": [], "units": [unit]}}}, {"pending": None}]
+        for text in ("{broken", *map(json.dumps, shapes)):
+            broken.write_text(text, encoding="utf-8")
+            assert paper(W)["vision"] == "partial" and call("GET", "/api/papers")["papers"], text
+            got = again(W)
+            assert got["status"] == "error" and got["error"] == i18n.msg("vision.broken") and struct(W) == before, (text, got)
+            assert cell("SELECT status FROM papers WHERE id=?", W) == "ready"
+            assert start(W, 409) == decline(W, True, 409) == {"error": i18n.msg("vision.broken")}
+            assert broken.read_text(encoding="utf-8") == text
+
+        # 예전에 분석한 스캔본(bad_text 없이 scanned 경고만). 번역이 버려지면 새 결과를 쓰지 않고 알린다
+        L, st = add("Scan old"), server.state.storage
+        text = "An old sentence that the new reading does not have."
+        seg = {"id": "s1", "kind": "text", "page": 1, "text": text, "plain": text, "translatable": True, "blocks": ["b1"]}
+        old = st.load_structure(L)
+        st.save_structure(L, {**old, "segments": [seg], "blocks": [{"id": "b1", "page": 1, "bbox": [70, 700, 540, 720], "seg": "s1", "kind": "text"}],
+                              "warnings": [w for w in old["warnings"] if w["code"] == "scanned"], "stats": {**old["stats"], "translatableSegments": 1}})
+        st.save_translations(L, [("s1", ai.texts.src_hash(seg), "예전 번역", "sonnet", "")], "ko")
+        (DATA / "papers" / L / "structure.meta.json").write_text(json.dumps({"translatableSegments": 1, "sourceLang": "en"}), encoding="utf-8")
+        assert paper(L)["vision"] == "ask" and meta(L)["badPages"] == {"1": "scan", "2": "scan", "3": "scan"} and meta(L)["translatableSegments"] == 1
+        before = struct(L)
+        got = job(start(L)["job"])
+        assert got["status"] == "done" and got["result"] == {"pages": 3, "failed": 0, "lost": 1, "translate": None}, got
+        assert struct(L) == before and info(L)["state"] == "partial" and rows("SELECT ko FROM translations WHERE paper_id=?", L) == [("예전 번역",)]
+        assert again(L)["status"] == "done" and "Piece" in struct(L) and info(L)["state"] == "done"
+
+        # 읽는 중에 지워도 남지 않는다
+        D = add("Scan gone")
+        fake_ai._opt["delay"] = 0.3
+        start(D)
+        assert call("DELETE", url(D)) == {"ok": True} and not (DATA / "papers" / D).exists() and not server.state.jobs.active(D)
+        fake_ai._opt["delay"] = 0.0
+
+    # 다음에 켤 때: 분석 판이 오른 것처럼(번역이 있는 것과 없는 것). 거절은 S3에
+    decline(S3, True)
+    server.state.storage.update_paper(S, analysis_version=1)
+    server.state.storage.update_paper(S2, analysis_version=1)
+    return S, S2, S3
+
+
+def vision_after_restart(S: str, S2: str, S3: str):
+    info, paper, _start, struct = vision_urls()
+    until(lambda: not server.state.jobs.busy(), "켤 때의 분석")
+    for pid in (S, S2):  # 번역이 있으면 겹쳐 보기 갱신 길(글이 빠졌으면 새 결과를 안 써 판이 1로 남는다), 없으면 보통 분석
+        assert "Piece" in struct(pid) and info(pid)["state"] == "done", pid
+        assert paper(pid)["analysisVersion"] == common.ANALYSIS_VERSION, pid
+    assert call("GET", f"/api/papers/{S}/translations")["translated"] > 0
+    assert paper(S3)["vision"] == "declined"
+
+
 # ---- 돌리기 ----
 
 (DATA / "claude.exe").touch()  # 빈 파일: '설치됨'으로 보이게(실행은 fake_ai가 가로챈다)
@@ -1453,6 +1757,9 @@ with app():  # 껐다 다시 켜도 그대로
     asked_once()
     other_language()
     import_address()
+    scans = vision_mode()
+with app():  # 껐다 켜도, 분석 판이 올라도 그림에서 되살린 글은 남는다
+    vision_after_restart(*scans)
     delete_everything()
 left = set(API) - passed
 assert left == set(ELSEWHERE), f"시험하지 않은 주소 {sorted(left - set(ELSEWHERE))}, 목록에서 뺄 것 {sorted(set(ELSEWHERE) - left)}"

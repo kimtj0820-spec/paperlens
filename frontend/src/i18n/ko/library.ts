@@ -110,6 +110,8 @@ export const koLibrary = {
   'lib.analyzing': '분석 중',
   'lib.analyzeFailed': '분석 실패',
   'lib.summarizing': '요약 중',
+  'lib.visionAsk': '글자를 읽을 수 없음',
+  'lib.visionRunning': 'Vision 모드 처리 중',
   'lib.kwTitle': (fromSummary: boolean, list: string) => (fromSummary ? 'AI 요약의 핵심 용어: ' : '논문에 적힌 키워드: ') + list,
   'lib.methodTitle': (m: string) => `핵심 방법(AI가 지은 이름): ${m}`,
   'lib.folderAria': (paths: string) => `폴더: ${paths}`,

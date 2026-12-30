@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import asyncio
 
-from .. import langs
+from .. import config, langs
 from ..i18n import msg as _msg
 from . import api_stream, client, prompts, texts
+
+
+def _no_text() -> str:
+    return _msg("summary.no_text" if config.DEMO else "summary.no_text_vision")  # 체험판에는 Vision 모드가 없다
 
 
 async def run_summary(job, storage, paper: dict, structure: dict, settings: dict) -> dict:
@@ -19,7 +23,7 @@ async def run_summary(job, storage, paper: dict, structure: dict, settings: dict
     pid = paper["id"]
     docsegs = texts.doc_segments(structure, include_refs=False)
     if not docsegs:
-        raise client.AIError(_msg("summary.no_text"))
+        raise client.AIError(_no_text())
     title = structure.get("title") or paper.get("title") or ""
     lang = langs.output_lang(settings)
     params = client._params(
@@ -76,7 +80,7 @@ async def _cc_run_summary(job, storage, paper: dict, structure: dict, settings: 
     exe = await asyncio.to_thread(client.ensure_ready, settings)
     paper_text, ids = texts.paper_with_ids(structure, include_refs=False)
     if not ids:
-        raise client.AIError(_msg("summary.no_text"))
+        raise client.AIError(_no_text())
     model, effort = client._cc_model(settings, "summary")
     lang = langs.output_lang(settings)
     system = prompts.get("SUMMARY_CC_SYSTEM", lang) + "\n\n" + prompts.SUMMARY_CITE_RULES + "\n\n" + paper_text

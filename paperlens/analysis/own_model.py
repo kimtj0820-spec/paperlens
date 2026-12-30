@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import re
+from typing import Optional
 
 import pymupdf
 
@@ -48,12 +49,12 @@ def _own_prepare(doc: pymupdf.Document, pno: int) -> list:
     return []
 
 
-def _own_boxes(page: pymupdf.Page, pno: int, lines: list, ctx: dict) -> tuple[list, list]:
+def _own_boxes(page: pymupdf.Page, pno: int, lines: list, ctx: dict, found: Optional[list] = None) -> tuple[list, list]:
     """모델 + 글 규칙의 블록에 글줄을 넣는다(줄마다 가운데점을 품는 가장 작은 블록: 앱 밖 채점과 같은 규칙).
-    → (읽는 차례로 늘어놓은 영역, 어느 블록에도 안 든 줄)"""
+    found: 저장해 둔 모델 상자(복원한 쪽). → (읽는 차례로 늘어놓은 영역, 어느 블록에도 안 든 줄)"""
     from . import layout_model
 
-    blocks = layout_model.page_blocks(page, [(ln.bbox, _line_text(ln)) for ln in lines], pno, ctx)
+    blocks = layout_model.page_blocks(page, [(ln.bbox, _line_text(ln)) for ln in lines], pno, ctx, found)
     boxes = [Box(page=pno + 1, bbox=tuple(b["bbox"]), cls=OWN_CLS.get(b["kind"], b["kind"]), score=b.get("score")) for b in blocks]
     orphans = []
     for ln in lines:

@@ -40,7 +40,9 @@ type Props = {
 }
 
 export function PaperRow({ p, folders, viewFolder, viewSub, words, hitsOf, sel, selecting, pick, onOpen, retitle, saveTitle, menu, toggleMenu, openFolderPick, openReadPick, star }: Props) {
-  const job = p.jobs?.find((j) => j.status === 'running')
+  // Vision 모드 작업은 그 안에서 분석 작업도 돌리므로 먼저 보인다
+  const running = p.jobs?.filter((j) => j.status === 'running')
+  const job = running?.find((j) => j.kind === 'vision') || running?.[0]
   const rs = p.readState || 'unread'
   const ReadIcon = READ_ICON[rs]
   // 폴더는 폴더 차례로, 보고 있는 폴더가 맨 앞, 그다음 그 하위 폴더. 그 폴더에만 든 논문은 이름을 숨긴다(줄마다 같은 이름이 되풀이되지 않게)
@@ -76,7 +78,12 @@ export function PaperRow({ p, folders, viewFolder, viewSub, words, hitsOf, sel, 
             {hl(p.title, words)}
           </span>
           <span className="l2">
-            {p.status === 'analyzing' ? (
+            {job?.kind === 'vision' ? (
+              <span className="paper-work">
+                <span className="spinner" />
+                {job.message || t('lib.visionRunning')}
+              </span>
+            ) : p.status === 'analyzing' ? (
               <span className="paper-work">
                 <span className="spinner" />
                 {job?.message || t('lib.analyzing')}
@@ -90,6 +97,8 @@ export function PaperRow({ p, folders, viewFolder, viewSub, words, hitsOf, sel, 
                 <span className="spinner" />
                 {t('lib.summarizing')}
               </span>
+            ) : p.vision === 'ask' ? (
+              <span className="paper-work error">{t('lib.visionAsk')}</span>
             ) : null}
             {byline('paper-byline')}
             {hits.length ? (

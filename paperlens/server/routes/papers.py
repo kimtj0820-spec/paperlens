@@ -32,6 +32,9 @@ def with_lang(p: dict, lang: str) -> dict:
     p["sourceLang"] = p.get("sourceLang") or state.storage.source_lang(p["id"])
     p["outputLang"] = lang
     p["translatable"] = p["sourceLang"] != lang
+    # 스캔·글꼴 깨진 논문에만 붙는 Vision LLM 모드의 상태(ask·declined·partial·done·few). 체험판에는 그 기능이 없다
+    if not config.DEMO and (info := state.storage.vision_info(p["id"])):
+        p["vision"] = info["state"]
     return p
 
 
@@ -180,6 +183,8 @@ async def delete_paper(pid: str):
 @router.post("/api/papers/{pid}/reanalyze")
 async def reanalyze(pid: str, force: bool = False, latest: bool = False):
     get_paper_or_404(pid)
+    if state.jobs.active(pid, "vision"):  # 읽기가 끝나면 그 작업이 다시 분석한다
+        err(409, i18n.msg("vision.running"))
     if state.ai_busy(pid):  # 도는 번역이 옛 문단 번호로 저장해 엉뚱한 문단에 붙지 않게
         err(409, i18n.msg("analyze.ai_busy"))
     # 모델 파일이 없으면 analyze_for가 예전 모델로 분석해 버리므로 옮기기 전에 막는다

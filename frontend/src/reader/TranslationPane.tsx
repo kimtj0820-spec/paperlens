@@ -10,7 +10,8 @@ import { RichText, type MathCtx } from './text/richtext'
 import { pref, setPref } from '../shared/theme'
 import { onTouchSelect } from '../shared/touch'
 import { locale, t } from '../i18n'
-import { warnText } from './warnings'
+import { shownWarnings, warnText } from './warnings'
+import { bandHides, type VisionBand } from './vision'
 import type { Block, Job, Mark, Selection, Segment, Structure, Translation } from '../shared/types'
 import type { XrefIndex, XrefType } from './xref'
 
@@ -32,6 +33,8 @@ type Props = {
   onClickSeg: (seg: string) => void
   onSelectText: (sel: Selection | null, anchor: DOMRect | null) => void
   onStart: (opts?: { force?: boolean }) => void
+  /** 지금 뜬 Vision 모드 띠(같은 뜻의 경고 띠를 숨긴다) */
+  visionBand?: VisionBand
   onCancel: () => void
   onOpenSettings: (tab?: string) => void
   /** 번역 문단에 대한 품질 피드백 퀵 제보 */
@@ -458,7 +461,7 @@ export function TranslationPane(props: Props) {
         onKeyDown={() => (userScrollAt.current = Date.now())}
         onTouchMove={() => (userScrollAt.current = Date.now())}
       >
-        {props.structure.warnings.filter((w) => w.level !== 'info').map((w) => (
+        {shownWarnings(props.structure.warnings).filter((w) => w.level !== 'info' && !bandHides(props.visionBand, w.code)).map((w) => (
           <div key={w.code} className={'banner ' + w.level}>
             {warnText(w)}
           </div>

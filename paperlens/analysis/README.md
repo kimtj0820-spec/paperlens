@@ -10,6 +10,7 @@ PDF를 블록·문단(segments) 구조 `data\papers\<id>\structure.json`으로 �
 | 글자·줄 뽑기, 글 조립(수식·첨자) | `font_maps.py`, `raw_lines.py`, `line_order.py`, `rich_text.py` |
 | 상자: 문단·식·그림·표·캡션, 단과 읽는 순서 | `prose_rows.py`, `columns.py`, `paragraphs.py`, `formulas.py`, `figures.py` |
 | 내 레이아웃 모델 길 | `layout_model.py`, `text_rules.py`, `own_model.py` |
+| 글을 믿을 수 없는 쪽: 판정 / 쪽 그림에서 읽은 글로 되살리기 | `quality.py` / `restore.py` |
 | 한 쪽 → 문서 전체 | `page_raw.py`, `overlay.py`, `segments.py`, `postprocess.py`, `outline.py` |
 | 다시 분석, 번역 옮기기 | `reanalyze.py`, `migrate.py` |
 
@@ -21,6 +22,16 @@ PDF를 블록·문단(segments) 구조 `data\papers\<id>\structure.json`으로 �
   없거나 깨지면 새 논문은 옛 모델로, 내 모델로 분석했던 논문은 다시 분석하지 않고 둔다.
 - 새 판을 넣을 때는 판을 더하고 `default`만 바꾼다. 예전 판의 설정과 파일은 지우지 않는다.
 - `PAPERLENS_LAYOUT=pymupdf`면 새 논문도 옛 모델. 지금 상태는 `/api/health`의 `layout`.
+
+## 그림에서 되살린 쪽(Vision LLM 모드)
+
+- `quality.page_fault`가 스캔·글꼴 깨진 쪽을 찾아 `bad_text` 경고로만 알린다. 정상 쪽의 결과는 바이트까지 그대로여야 한다.
+  먼저 물을지(`warn`)는 `quality.ask`가 정한다. 그림뿐인 쪽(`picture`)과 기능어만 적은 쪽(`words`: 표·코드·이름 목록)은 따로 센다.
+- 스캔과 그림 쪽은 글자 수로 못 가른다. 걸린 쪽에서만 레이아웃 모델을 한 번 더 불러 그림 속에 글 상자가 있는지 본다.
+- 기능어(`quality._COMMON`)는 언어마다 따로 센다. 한 묶음으로 합치면 깨진 글이 우연히 맞아 놓친다. 언어를 더할 때는 `vision-mode.md`의 '감지'대로 깨진 표본도 잰다.
+- 읽은 글은 논문 폴더의 `vision.json`에 따로 있고 `analyze_for(…, restored=pages)`로 넣는다. **다시 분석하는 모든 곳에서 함께 넘긴다**(빠뜨리면 되살린 글이 사라진다).
+- 되살린 쪽은 저장된 상자를 쓰고 모델을 다시 부르지 않는다. 그 논문은 옛 모델로 분석했더라도 내 모델로 바뀐다(`engine_for`).
+- 되살린 줄의 글자 자리는 짐작이다. 이것으로 원문 수식 그림을 자르지 않는다(mb·ub는 None, `restore.line_text`).
 
 ## 지킬 규칙
 
@@ -53,6 +64,7 @@ PDF를 블록·문단(segments) 구조 `data\papers\<id>\structure.json`으로 �
 ```
 .venv\Scripts\python.exe tests\test_guard_and_export.py
 .venv\Scripts\python.exe tests\test_layout_model.py
+.venv\Scripts\python.exe tests\test_restore.py
 ```
 
-`test_layout_model.py`는 `models\full-v4.onnx`가 있어야 돈다. 시험 함수를 더하면 파일 맨 아래 목록에도 넣는다.
+`test_layout_model.py`와 `test_restore.py`는 `models\full-v4.onnx`가 있어야 돈다. 시험 함수를 더하면 파일 맨 아래 목록에도 넣는다.

@@ -2,6 +2,7 @@
 // 분석기를 고치면 저장된 분석이 바뀌므로, 한국어 화면은 저장된 글 그대로, 다른 언어는 code와 쪽 목록·글 속 숫자로 다시 쓴다.
 // 모르는 code나 숫자를 못 찾으면 저장된 한국어 글을 그대로 보인다.
 import { getLang, type Lang } from '../i18n'
+import { IS_WEB } from '../release'
 import type { Warning } from '../shared/types'
 
 type Pack = {
@@ -18,8 +19,13 @@ const PACKS: Partial<Record<Lang, Pack>> = {
     msgs: {
       scanned: (w) =>
         w.pages?.length
-          ? `${w.pages.length} scanned (image-only) page${s(w.pages.length)} (${PACKS.en!.pages(w.pages)}): there is no text, so translation, summary and text selection don't work. ` +
-            "These pages can only be handled with 'Ask about region' (asking the AI with an image). OCR is not supported yet."
+          ? `${w.pages.length} scanned (image-only) page${s(w.pages.length)} (${PACKS.en!.pages(w.pages)}): there is no text, so translation, summary and text selection don't work as they are. ` +
+            "Vision LLM mode can read the text from the page images so that translation and summary work. To look at just one part, use 'Ask about region' (asking the AI with an image)."
+          : null,
+      bad_text: (w) =>
+        w.pages?.length
+          ? `${w.pages.length} page${s(w.pages.length)} whose text can't be read properly (${PACKS.en!.pages(w.pages)}): the page is a scan or the PDF font's character information is broken, so translation and summary don't work properly as it is. ` +
+            'Vision LLM mode can restore the text by reading the page images.'
           : null,
       garbled: (w) =>
         w.pages?.length
@@ -64,8 +70,19 @@ const PACKS: Partial<Record<Lang, Pack>> = {
   },
 }
 
-/** 경고 띠에 보일 글 */
-export function warnText(w: Warning, lang: Lang = getLang()): string {
+/** 보일 경고. bad_text는 scanned와 쪽이 같으면(같은 말) 또는 체험판(Vision 모드가 없다)이면 뺀다 */
+export function shownWarnings(ws: Warning[], web = IS_WEB): Warning[] {
+  const scanned = ws.find((w) => w.code === 'scanned')?.pages?.join()
+  return ws.filter((w) => w.code !== 'bad_text' || (!web && w.pages?.join() !== scanned))
+}
+
+/** 경고 띠에 보일 글. 체험판에서는 Vision 모드를 알리는 문장을 뺀다 */
+export function warnText(w: Warning, lang: Lang = getLang(), web = IS_WEB): string {
+  const text = fullText(w, lang)
+  return web && w.code === 'scanned' ? text.replace(/Vision LLM[^.]*\.\s*/, '') : text
+}
+
+function fullText(w: Warning, lang: Lang): string {
   const pack = PACKS[lang]
   const f = pack?.msgs[w.code]
   if (!f) return w.message

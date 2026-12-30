@@ -256,4 +256,21 @@ export const enReader: typeof koReader = {
   'nt.zoomTitle': 'Click to enlarge',
   'nt.zoomAria': (name) => `Enlarge ${name}`,
   'nt.viewInPaper': 'View in paper',
+  // Vision LLM mode band
+  'vn.ask': 'This PDF looks scanned or has broken text encoding. Process it with Vision LLM mode?',
+  'vn.what': 'The AI reads the page images to restore the text, then translates it.',
+  'vn.cost': (pages, minutes, tokens) =>
+    `${pages} unreadable page${pages === 1 ? '' : 's'} · about ${Math.max(1, Math.round(minutes))} min · about ${Math.max(1, Math.round(tokens / 1000))}k tokens of your subscription (translation not included)`,
+  'vn.translate': 'Translate afterwards',
+  'vn.go': 'Process with Vision mode',
+  'vn.later': 'Later',
+  'vn.running': 'Processing with Vision mode…',
+  'vn.progress': 'Vision mode progress',
+  'vn.stop': 'Stop',
+  'vn.partial': (done, total) => `Read ${done} of the ${total} pages that need reading from images.`,
+  'vn.unapplied': 'The text read from the page images has not been applied to the paper yet.',
+  'vn.resume': 'Continue',
+  'vn.error': (msg) => `Vision mode stopped: ${msg}`,
+  'vn.failed': (n) => `${n} piece${n === 1 ? '' : 's'} could not be read from the page images.`,
+  'vn.busy': 'Vision mode is running. Please try again when it has finished.',
 }

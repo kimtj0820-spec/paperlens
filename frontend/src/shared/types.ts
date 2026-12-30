@@ -1,6 +1,6 @@
 export type Job = {
   id: string
-  kind: 'analyze' | 'translate' | 'summary' | string
+  kind: 'analyze' | 'translate' | 'summary' | 'vision' | string
   paperId: string
   title: string
   status: 'running' | 'done' | 'error' | 'cancelled'
@@ -38,6 +38,9 @@ export type Paper = {
   keywordsFrom?: 'paper' | 'summary' | null
   questions?: number
   jobs?: Job[]
+  /** 글을 읽을 수 없는 PDF(스캔·글꼴 깨짐)의 Vision LLM 모드 상태. 정상 논문에는 없다.
+   *  ask 물어볼 것, declined '나중에', partial 일부만 읽음(또는 아직 적용 안 함), done 다 됨, few 불량 쪽이 적어 분석 정보 탭의 단추만 */
+  vision?: 'ask' | 'declined' | 'partial' | 'done' | 'few'
   /** 든 폴더들(폴더 차례, 비었으면 '폴더 없음') */
   folderIds: number[]
   /** 꼭 읽을 논문(별표). 서버: 읽음으로 하면 지워지고, 읽은 논문에 달면 안 읽음으로 돌아간다 */
@@ -59,6 +62,17 @@ export type Paper = {
 
 export type ReadState = 'unread' | 'reading' | 'read'
 
+/** GET /api/papers/{id}/vision. pages: 불량 쪽, done: 다 읽은 쪽 수, failed: 끝내 못 읽은 조각 수, estimate: 남은 쪽의 어림(번역 뺌) */
+export type VisionStatus = {
+  state: 'none' | NonNullable<Paper['vision']>
+  pages: number[]
+  why: Record<string, string>
+  done: number
+  failed: number
+  estimate: { calls: number; minutes: number; tokens: number }
+  job: Job | null
+}
+
 /** 서재 폴더(사용자가 정한 차례 position). 논문 하나는 여러 폴더에 들 수 있다. */
 /** 서재 폴더. parentId: 든 폴더(null은 맨 위), path: '부모 / 자식' 이름(서버가 지음) */
 export type Folder = { id: number; name: string; createdAt: number; position: number; parentId: number | null; path: string }
@@ -66,7 +80,7 @@ export type Folder = { id: number; name: string; createdAt: number; position: nu
 export type Position = { page: number; offset: number; scale: string; view: ViewMode; seg?: string; orig?: string[] }
 export type ViewMode = 'pdf' | 'overlay' | 'split' | 'text'
 
-export type PageInfo = { w: number; h: number; rotation: number; chars: number; scanned: boolean; empty: boolean; garbled: boolean }
+export type PageInfo = { w: number; h: number; rotation: number; chars: number; scanned: boolean; empty: boolean; garbled: boolean; restored?: boolean }
 /** 겹쳐 보기용 블록 정보(분석기 7판부터). fs 글자 크기, nl 줄 수, lp 줄 간격, al 정렬, ind 첫 줄 들여쓰기, b 굵게, c 글자 색, tb 실제 글자 영역, bl 첫 줄 기준선(17판부터) */
 export type BlockLayout = { fs: number; nl?: number; lp?: number; al?: 'j' | 'l' | 'c' | 'r'; ind?: number; b?: number; c?: string; tb?: [number, number, number, number]; bl?: number; holes?: [number, number, number, number][]; ex?: [number, number, number, number][] }
 export type Block = { id: string; page: number; bbox: [number, number, number, number]; kind: string; seg: string | null; lay?: BlockLayout }

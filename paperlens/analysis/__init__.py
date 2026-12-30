@@ -10,6 +10,7 @@ analyze.DEFAULT_ENGINE, own_model.OWN_STEPS, layout_model.DEFAULT·CONF·detect.
   prose_rows, columns                          문장인지 식인지, 단과 읽기 순서
   paragraphs, formulas, figures                상자 나누기·고치기(문단, 식, 그림·표·캡션)
   text_rules, layout_model, own_model          내 레이아웃 모델 길
+  quality, restore                             글을 믿을 수 없는 쪽 판정, 쪽 그림에서 읽은 글로 되살리기
   page_raw                                     한 쪽 분석
   overlay, segments, postprocess, outline      겹쳐 보기 정보, 문단 목록, 문서 전체 보정, 목차
   analyze, reanalyze                           들머리, 다시 분석. migrate(번역 옮기기)는 따로 선다

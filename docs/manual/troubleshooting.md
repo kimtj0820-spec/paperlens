@@ -45,6 +45,8 @@
 
 ## 화면
 
+- 번역이 안 되는 스캔본이거나 글자가 엉뚱하게 뽑히면 → [Vision LLM 모드](limits.md). '새 레이아웃 모델 파일이 없어…'가 뜨면
+  `paperlens\models\full-v4.onnx`가 없는 것입니다([레이아웃 인식 모델](analysis.md#레이아웃-인식-모델)).
 - 화면이 이상하면 Ctrl+F5(강력 새로 고침).
 - 'PaperLens에 연결하지 못했습니다' → PaperLens가 꺼졌으면 다시 켭니다. 휴대폰·태블릿에서 쓰는 중이면 PC가 켜져 있는지와 인터넷 연결도 봅니다.
 - 'PDF를 열지 못했습니다: Setting up fake worker failed … pdf.worker…mjs' → 브라우저에 남은 예전 화면 파일 때문입니다.

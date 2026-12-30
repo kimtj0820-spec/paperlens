@@ -14,7 +14,7 @@ import time
 
 from build import DATA, WORK
 
-FILES = ["structure.json", "structure.meta.json", "keywords.json", "mathtex.json", "terms.json"]
+FILES = ["structure.json", "structure.meta.json", "keywords.json", "mathtex.json", "terms.json", "vision.json"]
 
 
 def main() -> None:

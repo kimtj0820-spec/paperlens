@@ -28,6 +28,7 @@
 - 설치판은 설정 → AI 연결의 단추가, zip·소스는 `start.bat`이 Claude Code 설치와 로그인을 도와줍니다.
   직접 하려면 [AI 연결](docs/manual/ai-connection.md)을 보세요.
 - AI 기능을 쓸 때는 필요한 논문 내용이 Anthropic으로 전송됩니다([보내는 것](docs/manual/privacy.md)).
+- 스캔본·글꼴이 깨진 PDF는 쪽 그림을 AI가 읽어 원문을 되살릴 수 있습니다([Vision LLM 모드와 한계](docs/manual/limits.md)).
 
 ## 처음 쓰기
 

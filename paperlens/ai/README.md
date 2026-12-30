@@ -17,9 +17,10 @@
 | `multi_chat.py` | 여러 논문 대화 |
 | `suggest.py` | 폴더 제안, 핵심 방법 이름·키워드·저자 |
 | `pairs.py` | 원문에 칠한 글과 뜻이 같은 번역 글 찾기(형광펜 짝) |
+| `vision.py` | 스캔·글꼴 깨진 쪽의 조각 그림을 번호대로 읽기(Vision LLM 모드, 늘 구독). 빠지거나 의심스러운 조각만 다시 |
 
 불러오는 차례: `cc_engine`·`gemini`·`prompts` → `client`·`texts`·`flaws` → `api_stream`·`translation`
-→ `summary`·`questions`·`multi_chat`·`suggest`·`pairs`. 아래 쪽이 위 쪽을 부른다.
+→ `summary`·`questions`·`multi_chat`·`suggest`·`pairs`·`vision`. 아래 쪽이 위 쪽을 부른다.
 
 ## 지킬 규칙
 

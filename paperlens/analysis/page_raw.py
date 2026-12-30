@@ -8,7 +8,7 @@ from typing import Optional
 
 import pymupdf
 
-from . import own_model  # 바꿔 끼우는 값(OWN_STEPS)은 이 모듈을 거쳐 읽는다
+from . import own_model, quality, restore  # 바꿔 끼우는 값(OWN_STEPS)은 이 모듈을 거쳐 읽는다
 from .columns import _fix_column_order, _join_formula_numbers, _join_row_tails, _place_fragments
 from .common import Box, DRAWN_GLYPH, EXTRACT_FLAGS, Line, PageRaw, _area, _inter, _line_text, _union
 from .line_order import _arrange
@@ -149,7 +149,8 @@ def _fallback_boxes(page: pymupdf.Page):
     return ordered
 
 
-def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None) -> PageRaw:
+def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None, restored: Optional[dict] = None) -> PageRaw:
+    """restored: 이 쪽을 그림에서 읽은 기록(vision.json의 쪽, 내 모델 길에서만). 저장된 상자와 줄을 쓰고, PDF의 글자와 선 그림은 보지 않는다."""
     page = doc.load_page(pno)
     rotation = page.rotation
     layout_ok = True
@@ -166,7 +167,10 @@ def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None
         page.remove_rotation()
     except Exception:
         pass
-    lines, images = _raw_lines(page)
+    if restored is None:
+        lines, images = _raw_lines(page)
+    else:
+        lines, images = restore.page_lines(restored), []
     if lboxes is None:
         lboxes = _fallback_boxes(page)
 
@@ -185,7 +189,10 @@ def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None
     # 줄을 영역에 배정
     orphans: list[Line] = []
     if own is not None:
-        boxes, orphans = _own_boxes(page, pno, lines, own)
+        boxes, orphans = _own_boxes(page, pno, lines, own, restored["boxes"] if restored else None)
+        for bx in boxes if restored else ():
+            if bx.cls == "table":
+                bx.table_md = "\n".join(_line_text(ln) for ln in bx.lines)  # 요약·질문에 행 나눔을 살려 넣는다(화면은 원문 그림)
     for ln in lines if own is None else ():  # (내 모델 길은 위에서 넣었음)
         la = max(_area(ln.bbox), 1e-3)
         best, best_ov = None, 0.0
@@ -316,7 +323,7 @@ def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None
         _grow_figure_boxes(page, boxes)
 
     try:
-        drawings = [_drawing_rect(d) for d in page.get_cdrawings() if d.get("rect")]
+        drawings = [_drawing_rect(d) for d in page.get_cdrawings() if d.get("rect")] if restored is None else []
     except Exception:  # pragma: no cover - 일부 PDF에서 실패할 수 있음
         drawings = []
     return PageRaw(
@@ -332,6 +339,8 @@ def analyze_page_raw(doc: pymupdf.Document, pno: int, own: Optional[dict] = None
         layout_ok=layout_ok,
         image_cover=img_cover,
         drawings=drawings if len(drawings) <= 5000 else [],
+        restored=restored is not None,
+        fault=quality.page_fault(page, text_all, chars, img_cover, len(drawings)) if restored is None else None,
     )
 
 

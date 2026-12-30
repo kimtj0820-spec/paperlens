@@ -38,6 +38,7 @@ export const koPanes = {
   'ai.task.folder': '폴더 제안',
   'ai.task.chat': '여러 논문 대화',
   'ai.task.pair': '형광펜·메모 위치 맞춤',
+  'ai.task.vision': '그림에서 원문 읽기',
   'ai.action.translate': '번역',
   'ai.action.explain': '쉽게 설명',
   'ai.action.ask': '질문',
@@ -112,6 +113,8 @@ export const koPanes = {
   'ai.info.total': (usd: string) => `API 요금 합계 약 ${usd} (공식 단가로 계산한 추정치). `,
   'ai.info.subNote': "'구독'은 Claude 요금제 한도에서 차감된 사용량입니다(별도 청구 없음).",
   'ai.info.demoNote': '웹 체험판에서는 Google Gemini API로 처리됩니다(체험판 한도 안에서 무료).',
+  'ai.info.visionStart': 'Vision LLM 모드로 원문 되살리기',
+  'ai.info.restored': (pages: string) => `그림에서 읽은 쪽: ${pages}. 이 쪽은 원문 쪽에서 글 선택과 찾기가 안 됩니다.`,
   'ai.info.manage': '관리',
   'ai.info.reanalyzeConfirm':
     'PDF를 다시 분석할까요? 문단 구성이 바뀌면 일부 번역이 "이전 번역"으로 표시됩니다. 옮길 문단이 없어 버려질 번역이 있으면 바꾸기 전에 알려 드립니다.',

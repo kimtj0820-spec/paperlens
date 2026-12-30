@@ -80,6 +80,10 @@ def has_layout(struct: dict) -> bool:
     return int(struct.get("layoutVersion") or 0) >= common.LAYOUT_VERSION
 
 
+def _restored_pages(struct: dict) -> set:
+    return {i + 1 for i, p in enumerate(struct.get("pages") or []) if p.get("restored")}
+
+
 def locate_old_math(pdf_path: str, struct: dict, seg_ids: Optional[set] = None) -> dict:
     """예전 분석 결과(struct)의 문단 글에 든 <m> 조각과 수식 밖 □의 원문 위치를 PDF 본문에서 직접 찾는다.
 
@@ -92,6 +96,9 @@ def locate_old_math(pdf_path: str, struct: dict, seg_ids: Optional[set] = None) 
         for sg in struct.get("segments", [])
         if (seg_ids is None or sg["id"] in seg_ids) and ("<m>" in (sg.get("text") or "") or "□" in (sg.get("text") or ""))
     ]
+    # 그림에서 되살린 쪽은 PDF에 그 글이 없다: 걸친 문단까지 통째로 찾지 않는다(보통 쪽의 엉뚱한 글자에 맞춰진다)
+    guessed = _restored_pages(struct)
+    segs = [sg for sg in segs if not any(blocks[b]["page"] in guessed for b in sg.get("blocks", []) if b in blocks)]
     if not segs:
         return {}
     pages = sorted({blocks[b]["page"] for sg in segs for b in sg.get("blocks", []) if b in blocks})
@@ -175,9 +182,11 @@ def merge_layout(old: dict, new: dict, pdf_path: Optional[str] = None) -> int:
     문단 나누기나 번역에 쓰인 글은 건드리지 않는다. 같은 쪽에서 위치가 거의 같은 블록을 같은 블록으로 본다.
     pdf_path를 주면 글이 달라진 문단의 수식 위치를 PDF 본문에서 직접 찾는다(locate_old_math).
     옮겨 적은 블록 수를 돌려준다."""
+    # 한쪽만 그림에서 되살린 쪽은 견줄 수 없다: 새 결과의 블록이 깨진 글이나 스캔에서 온 것이라 자리만 비슷하다
+    differ = _restored_pages(old) ^ _restored_pages(new)
     by_page: dict = {}
     for b in new.get("blocks", []):
-        if "lay" in b:
+        if "lay" in b and b["page"] not in differ:
             by_page.setdefault(b["page"], []).append(b)
     n = 0
     for b in old.get("blocks", []):

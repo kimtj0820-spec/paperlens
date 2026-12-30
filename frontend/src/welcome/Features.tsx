@@ -15,7 +15,7 @@ import { SiteChrome } from './SiteChrome'
 type No = keyof (typeof koFeatures)['ft.items']
 
 /** 설치판에서만 */
-const APP: No[] = ['5.3', '5.4', '5.5', '5.7', '6.1', '6.2', '6.3', '7.1', '7.2', '8.1', '8.2', '8.3']
+const APP: No[] = ['2.6', '5.3', '5.4', '5.5', '5.7', '6.1', '6.2', '6.3', '7.1', '7.2', '8.1', '8.2', '8.3']
 /** 큰 그림이 있는 기능의 파일 이름. photo는 영상 없이 사진만 */
 const BIG: Partial<Record<No, { file: string; photo?: true }>> = {
   '1.4': { file: 'preview' },

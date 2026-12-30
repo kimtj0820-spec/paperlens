@@ -60,9 +60,11 @@ def main() -> None:
         before_shown = server.analyze_jobs._translated_count(pid, cur)
         summ_before = (st.get_summary(pid) or {}).get("markdown") or ""
         t0 = time.time()
-        engine = a.layout or analyze.engine_for(cur)
+        vision = st.pdf_path(pid).parent / "vision.json"  # 그림에서 되살린 쪽이 있으면 앱처럼 함께 넣는다(옛 모델로 돌리라고 하면 빼고)
+        restored = json.loads(vision.read_text(encoding="utf-8")).get("pages") if vision.is_file() and a.layout != "pymupdf" else None
+        engine = a.layout or analyze.engine_for(cur, restored)
         model = (a.model or (cur.get("layout") or {}).get("model")) if engine == "own" else None
-        result = analyze.analyze_pdf(str(st.pdf_path(pid)), None, lambda: False, engine=engine, model=model)
+        result = analyze.analyze_pdf(str(st.pdf_path(pid)), None, lambda: False, engine=engine, model=model, restored=restored)
         saved = json.dumps({**result, "stats": {k: v for k, v in result["stats"].items() if k != "seconds"}}, ensure_ascii=False) if a.out else ""  # 아래 판단이 result를 고치기 전에
         mapping = reanalyze.segment_mapping(cur, result)
         plan = server.analyze_jobs._plan_translations(pid, cur, result, mapping)
@@ -74,7 +76,7 @@ def main() -> None:
             row = dict(title=p["title"][:40], layout=engine, model=model, how="adopted" if adopt else "layout-only", lost=lost, kept=plan["kept"],
                        migrated=plan["migrated"], stale=plan["stale"], stale_ids=plan["stale_ids"][:8], textchanged=changed, shown_before=before_shown)
             if a.out:
-                full = {**row, "stale_ids": plan["stale_ids"], "plan": plan, "mapping": mapping, "app_engine": analyze.engine_for(cur)}
+                full = {**row, "stale_ids": plan["stale_ids"], "plan": plan, "mapping": mapping, "app_engine": analyze.engine_for(cur, restored)}
                 (a.out / f"{pid}.{engine}.json").write_text(f'{{"view": {json.dumps(full, ensure_ascii=False, default=sorted)},\n"structure": {saved}}}', encoding="utf-8")
             print(json.dumps({**row, "sec": round(time.time() - t0, 1)}, ensure_ascii=False), flush=True)
             continue

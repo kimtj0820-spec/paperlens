@@ -81,7 +81,7 @@ async def make_summaries(body: dict):
 
     async def work(job):
         done = {"summary": 0, "translate": 0}
-        failed, skip = [], set()
+        failed, skipped, skip = [], [], set()
         sem = asyncio.Semaphore(BATCH_PARALLEL)  # 앞 차례부터 자리를 얻으므로 요약이 번역보다 먼저 시작한다
         running: list[str] = []  # 지금 도는 것(진행 문구)
         finished, halt = 0, False
@@ -97,10 +97,16 @@ async def make_summaries(body: dict):
                 try:
                     if halt or p["id"] in skip or (kind == "summary" and state.storage.get_summary(p["id"], lang)):  # 그 사이 화면에서 만들었다
                         return
-                    # 방금 올렸거나 다시 분석하는 논문은 분석이 끝나기를 기다린다. 이 뒤로 작업을 시작할 때까지 await가 없어야 한다
-                    while (cur := state.storage.get_paper(p["id"])) and (cur["status"] == "analyzing" or state.jobs.active(p["id"], "analyze")):
+                    # 방금 올렸거나 다시 분석하는 논문, Vision 읽기가 도는 논문은 끝나기를 기다린다. 이 뒤로 작업을 시작할 때까지 await가 없어야 한다
+                    while (cur := state.storage.get_paper(p["id"])) and (cur["status"] == "analyzing" or state.jobs.active(p["id"], "analyze") or state.jobs.active(p["id"], "vision")):
                         await asyncio.sleep(1)
                     s = state.storage.load_structure(p["id"]) if cur and cur["status"] == "ready" else None
+                    # 글을 읽을 수 없는 논문인데 Vision 모드를 쓸지 아직 안 골랐다: 실패로 치지 않고 까닭을 알리고 건너뛴다
+                    if s and (state.storage.vision_info(p["id"]) or {}).get("state") == "ask":
+                        if p["id"] not in skip:
+                            skipped.append({"title": cur["title"], "error": i18n.msg("batch.needs_vision")})
+                        skip.add(p["id"])
+                        return
                     if s and kind == "translate" and state.storage.source_lang(p["id"]) == lang:  # 원문이 출력 언어와 같다: 번역하지 않는다
                         return
                     if not s:
@@ -144,7 +150,7 @@ async def make_summaries(body: dict):
                 t.cancel()
             raise
         job.progress(len(steps), len(steps), "")
-        return {"made": done["summary"], "failed": failed, **({"translated": done["translate"]} if translate else {})}
+        return {"made": done["summary"], "failed": failed, **({"translated": done["translate"]} if translate else {}), **({"skipped": skipped} if skipped else {})}
 
     # 화면은 제목 글 대신 kind로 가린다(요약만: summary-batch, 요약·번역: summary-translate-batch). 둘은 같은 paper_id(SUMMARY_BATCH)를 쓴다
     busy = state.jobs.active(state.SUMMARY_BATCH)

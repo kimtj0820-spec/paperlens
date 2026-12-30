@@ -101,6 +101,12 @@ def reply(system: str, user: str, images: int = 0) -> str:
     if user.startswith(("EN:\n", "KO:\n")):  # 밑줄 짝: 답해야 할 언어 문단의 앞부분 그대로
         want = "KO" if user.startswith("EN:") else "EN"
         return " ".join(re.search(rf"\n\n{want}:\n(.*?)\n\nEXCERPT:", user, re.S)[1].split()[:6])
+    if system.startswith("You transcribe pieces"):  # Vision LLM 모드(ai/vision.py): '번호: 종류' 줄마다 다른 글
+        out = []
+        for n, kind in re.findall(r"^(\d+): (\w+)", user, re.M):
+            lines = [f"x_{{{n}}} = y_{{{n}}}"] if kind == "formula" else [f"Piece {n} of the scanned page says that the method", f"helps readers follow the argument of part {n}."]
+            out.append(f"<<<{n}>>>\n" + "\n".join(lines))
+        return "\n".join(out)
     if system.startswith("You transcribe") and images:  # 수식 그림 읽기
         return "\n".join(f"{i + 1}\tx_{{{i + 1}}}" for i in range(images))
     if "terminology list" in system:

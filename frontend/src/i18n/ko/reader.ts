@@ -271,4 +271,21 @@ export const koReader = {
   'nt.zoomTitle': '누르면 크게 봅니다',
   'nt.zoomAria': (name: string) => `${name} 크게 보기`,
   'nt.viewInPaper': '논문에서 보기',
+  // Vision LLM 모드 띠
+  'vn.ask': '스캔/인코딩 깨짐 PDF로 감지되었습니다. Vision LLM 모드로 처리할까요?',
+  'vn.what': '쪽 그림을 AI가 읽어 원문을 되살리고 이어서 번역합니다.',
+  'vn.cost': (pages: number, minutes: number, tokens: number) =>
+    `읽지 못하는 쪽 ${pages}쪽 · 약 ${Math.max(1, Math.round(minutes))}분 · 구독 사용량 약 ${Math.max(1, Math.round(tokens / 10000))}만 토큰 (번역은 따로)`,
+  'vn.translate': '이어서 번역까지',
+  'vn.go': 'Vision 모드로 처리',
+  'vn.later': '나중에',
+  'vn.running': 'Vision 모드로 처리하는 중…',
+  'vn.progress': 'Vision 모드 진행',
+  'vn.stop': '그만두기',
+  'vn.partial': (done: number, total: number) => `그림에서 읽어야 할 ${total}쪽 중 ${done}쪽을 읽었습니다.`,
+  'vn.unapplied': '그림에서 읽은 글을 아직 논문에 적용하지 않았습니다.',
+  'vn.resume': '이어서 하기',
+  'vn.error': (msg: string) => `Vision 모드가 멈췄습니다: ${msg}`,
+  'vn.failed': (n: number) => `그림에서 읽지 못한 조각이 ${n}개 있습니다.`,
+  'vn.busy': 'Vision 모드로 처리하는 중입니다. 끝난 뒤에 해 주세요.',
 }

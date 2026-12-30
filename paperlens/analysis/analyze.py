@@ -22,7 +22,7 @@ from typing import Callable, Optional
 
 import pymupdf
 
-from . import common  # 바꿔 끼우는 값(ANALYSIS_VERSION, LAYOUT_VERSION)은 이 모듈을 거쳐 읽는다
+from . import common, quality  # 바꿔 끼우는 값(ANALYSIS_VERSION, LAYOUT_VERSION)은 이 모듈을 거쳐 읽는다
 from .common import AnalysisCancelled, PageRaw
 from .outline import build_toc
 from .own_model import _own_info
@@ -35,20 +35,23 @@ log = logging.getLogger("paperlens.pdf")
 DEFAULT_ENGINE = os.environ.get("PAPERLENS_LAYOUT", "own")  # 새 논문을 분석할 엔진(own = 내 모델, 관문 3 통과 2026-12-08부터 기본 / pymupdf = 옛 모델)
 
 
-def engine_for(old: Optional[dict]) -> str:
+def engine_for(old: Optional[dict], restored: Optional[dict] = None) -> str:
     """이 논문을 분석할 엔진: 처음이면 기본 엔진, 예전 분석 결과가 있으면 그때 쓴 엔진(layout 기록이 없으면 지금 모델).
-    그래서 한 논문 안에서 두 모델의 결과가 섞이지 않고(merge_layout도 같은 엔진의 결과끼리), 기본값을 바꿔도 이미 번역한 논문은 그대로다."""
+    그래서 한 논문 안에서 두 모델의 결과가 섞이지 않고(merge_layout도 같은 엔진의 결과끼리), 기본값을 바꿔도 이미 번역한 논문은 그대로다.
+    그림에서 되살린 쪽(restored)이 있으면 늘 내 모델: 저장된 상자가 내 모델의 것이라 옛 길에는 넣을 수 없다(옛 길의 스캔 쪽에는 상자도 없다)."""
+    if restored:
+        return "own"
     return DEFAULT_ENGINE if not old else (old.get("layout") or {}).get("engine", "pymupdf")
 
 
-def analyze_for(path: str, old: Optional[dict], progress=None, cancelled=None) -> Optional[dict]:
-    """engine_for(old)로 분석한다. 내 모델 길이 실패하면(모델 파일 없음·깨짐 등) 새 논문은 지금 모델로 다시 하고(결과에 layout이 없어
+def analyze_for(path: str, old: Optional[dict], progress=None, cancelled=None, restored: Optional[dict] = None) -> Optional[dict]:
+    """engine_for(old, restored)로 분석한다. restored: vision.json의 pages(그림에서 되살린 쪽들). 내 모델 길이 실패하면(모델 파일 없음·깨짐 등) 새 논문은 지금 모델로 다시 하고(결과에 layout이 없어
     지금 모델로 기록됨), 이미 내 모델로 분석한 논문은 None: 다시 분석하지 않고 그대로 둔다(지금 모델로 바뀌면 번역이 버려진다)."""
-    engine = engine_for(old)
+    engine = engine_for(old, restored)
     # 내 모델로 분석했던 논문은 그때의 판으로(그 판이 layout.json에 없거나 파일이 없으면 아래에서 None: 그대로 둔다)
     model = (old.get("layout") or {}).get("model") if old and engine == "own" else None
     try:
-        return analyze_pdf(path, progress, cancelled, engine=engine, model=model)
+        return analyze_pdf(path, progress, cancelled, engine=engine, model=model, restored=restored)
     except AnalysisCancelled:
         raise
     except Exception:
@@ -99,11 +102,14 @@ def analyze_pdf(
     cancelled: Optional[Callable[[], bool]] = None,
     engine: str = "pymupdf",
     model: Optional[str] = None,
+    restored: Optional[dict] = None,
 ) -> dict:
-    """model: 내 모델 길에서 쓸 판(None = layout.json의 기본 판)."""
+    """model: 내 모델 길에서 쓸 판(None = layout.json의 기본 판). restored: {"쪽 번호": 쪽 기록}(vision.json의 pages, 내 모델 길만)."""
     t0 = time.time()
     if engine not in ("pymupdf", "own"):
         raise ValueError(f"모르는 레이아웃 엔진: {engine}")
+    if restored and engine != "own":
+        raise ValueError("그림에서 되살린 쪽은 내 레이아웃 모델 길에서만 넣을 수 있습니다.")
     own = ({"model": model} if model else {}) if engine == "own" else None  # 내 모델 길: 글 규칙이 논문 하나 동안 이어 쓰는 ctx(+ 쓸 판)
     doc = pymupdf.open(path)
     if doc.needs_pass:
@@ -119,7 +125,7 @@ def analyze_pdf(
     for pno in range(n):
         if cancelled and cancelled():
             raise AnalysisCancelled()
-        pr = analyze_page_raw(doc, pno, own)
+        pr = analyze_page_raw(doc, pno, own, (restored or {}).get(str(pno + 1)))
         pages.append(pr)
         for ln in pr.lines:
             dh.feed("".join(sp.text for sp in ln.spans))
@@ -151,6 +157,7 @@ def analyze_pdf(
                 "scanned": scanned,
                 "empty": empty,
                 "garbled": garbled,
+                **({"restored": True} if pr.restored else {}),
             }
         )
 
@@ -171,9 +178,24 @@ def analyze_pdf(
                 "level": "error" if ratio > 0.5 else "warn",
                 "pages": scanned_pages,
                 "message": (
-                    f"스캔(이미지) 페이지 {len(scanned_pages)}쪽 ({pages_str(scanned_pages)}): 글자 정보가 없어 번역·요약·텍스트 선택이 되지 않습니다. "
-                    "이 페이지는 '영역 질문'(이미지로 AI에게 질문)으로만 다룰 수 있습니다. OCR은 아직 지원하지 않습니다."
+                    f"스캔(이미지) 페이지 {len(scanned_pages)}쪽 ({pages_str(scanned_pages)}): 글자 정보가 없어 그대로는 번역·요약·텍스트 선택이 되지 않습니다. "
+                    "Vision LLM 모드로 쪽 그림에서 원문을 읽으면 번역·요약을 할 수 있습니다. 한 부분만 볼 때는 '영역 질문'(이미지로 AI에게 질문)을 이용하세요."
                 ),
+            }
+        )
+    faults = {str(pr.pno + 1): {"picture": "scan", "words": "garbled"}.get(pr.fault, pr.fault) for pr in pages if pr.fault}
+    if faults:
+        bad_pages = [int(p) for p in faults]
+        warnings.append(
+            {
+                "code": "bad_text",
+                "level": "warn" if quality.ask(pages) else "info",  # warn이면 화면이 먼저 묻는다
+                "pages": bad_pages,
+                "message": (
+                    f"글을 제대로 읽을 수 없는 페이지 {len(faults)}쪽 ({pages_str(bad_pages)}): 스캔본이거나 글꼴의 문자 정보가 깨져 있어 그대로는 번역·요약이 제대로 되지 않습니다. "
+                    "Vision LLM 모드로 쪽 그림에서 원문을 읽어 되살릴 수 있습니다."
+                ),
+                "detail": faults,
             }
         )
     if garbled_pages:

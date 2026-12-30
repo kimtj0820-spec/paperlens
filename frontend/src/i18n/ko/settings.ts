@@ -35,6 +35,7 @@ export const koSettings = {
   'set.task.folder': '폴더 제안',
   'set.task.method': '핵심 방법 이름',
   'set.task.pair': '밑줄 짝 찾기',
+  'set.task.vision': '그림에서 원문 읽기',
   'set.task.glossary': '용어집(예전 기능)',
   'set.taskHint.translate': '문단 번역과 드래그한 부분 번역. 양이 많아 빠른 모델이 알맞습니다.',
   'set.taskHint.summary': '논문 전체를 읽고 구조적으로 요약합니다. 정확도가 중요합니다.',

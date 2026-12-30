@@ -361,7 +361,8 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
     if (batch.status === 'error') setError(batch.error)
     else if (batch.status === 'cancelled') setNotice(t('lib.batch.cancelled')(batchTr))
     else {
-      const { made, failed, translated } = batch.result
+      const { made, translated, skipped = [] } = batch.result
+      const failed = [...batch.result.failed, ...skipped] // skipped: 글을 읽을 수 없어 건너뛴 논문
       const did = translated === undefined ? t('lib.batch.made')(made) : t('lib.batch.madeTr')(made, translated)
       setNotice(did + (failed.length ? t('lib.batch.failed')(failed.length, failed[0].title, failed[0].error) : ''))
     }

@@ -2,11 +2,11 @@
 import { fmtUsd } from '../../shared/api'
 import { IS_WEB, REPORTS } from '../../release'
 import { t } from '../../i18n'
-import { warnDetail, warnText } from '../warnings'
+import { shownWarnings, warnDetail, warnText } from '../warnings'
 import type { Props } from './props'
 
 const taskLabel = (k: string): string | undefined =>
-  ({ translate: t('ai.task.translate'), glossary: t('ai.task.glossary'), summary: t('ai.task.summary'), qa: t('ai.task.qa'), folder: t('ai.task.folder'), chat: t('ai.task.chat'), pair: t('ai.task.pair') })[k]
+  ({ translate: t('ai.task.translate'), glossary: t('ai.task.glossary'), summary: t('ai.task.summary'), qa: t('ai.task.qa'), folder: t('ai.task.folder'), chat: t('ai.task.chat'), pair: t('ai.task.pair'), vision: t('ai.task.vision') })[k]
 
 export function InfoTab(p: Props) {
   const clearTr = p.onClearTranslations
@@ -18,6 +18,7 @@ export function InfoTab(p: Props) {
   const L = p.latestLayout
   const latest = !L || (L.engine === 'own' && !L.ready) ? null : L.engine === 'own' ? L.model : 'pymupdf'
   const modelName = (m: string) => (m === 'pymupdf' ? t('ai.info.oldModel') : m)
+  const restored = s.pages.flatMap((pg, i) => (pg.restored ? [i + 1] : []))
   return (
     <div className="info">
       <h4>{t('ai.info.status')}</h4>
@@ -36,7 +37,7 @@ export function InfoTab(p: Props) {
       </ul>
       <h4>{t('ai.info.scope')}</h4>
       {s.warnings.length ? (
-        s.warnings.map((w) =>
+        shownWarnings(s.warnings).map((w) =>
           w.code === 'check_pages' && w.pages ? (
             <div key={w.code} className="banner info">
               <div>
@@ -69,6 +70,12 @@ export function InfoTab(p: Props) {
       ) : (
         <p className="muted small">{t('ai.info.noIssues')}</p>
       )}
+      {restored.length ? <p className="muted small">{t('ai.info.restored')(restored.join(', '))}</p> : null}
+      {p.vision === 'declined' || p.vision === 'few' || p.vision === 'partial' ? (
+        <button className="btn small" onClick={p.onVision}>
+          {t('ai.info.visionStart')}
+        </button>
+      ) : null}
       {REPORTS ? <h4>{t('ai.info.reports')}</h4> : null}
       {!REPORTS ? null : p.reports.length ? (
         <ul className="report-list">

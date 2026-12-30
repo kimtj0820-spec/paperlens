@@ -357,7 +357,7 @@ _LIMIT_RE = re.compile(
 _TOO_LONG_RE = re.compile(r"(prompt|input) is too long|request too large|request_too_large", re.I)
 _REFUSED_RE = re.compile(r"safeguards flagged|violate our usage policy", re.I)
 _LOGIN_RE = re.compile(r"(not logged in|please run /login|login expired|invalid api key|authentication required|"
-                       r"oauth token (has )?expired|401)", re.I)
+                       r"failed to authenticate|oauth (token|session) (has )?expired|401)", re.I)
 _TEMP_RE = re.compile(r"(overloaded|temporarily limiting|request rejected \(429\)|capacity|529|timed out)", re.I)
 
 

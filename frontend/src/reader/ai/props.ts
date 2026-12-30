@@ -1,7 +1,7 @@
 // AI 패널의 탭 이름과, 패널이 받아 탭마다 그대로 넘기는 값
 import type { AnswerQuote } from '../answerquote'
 import type { SegLookup } from '../../shared/markdown'
-import type { Job, Message, Region, Report, Selection, SettingsView, Structure, Summary, Usage } from '../../shared/types'
+import type { Job, Message, Paper, Region, Report, Selection, SettingsView, Structure, Summary, Usage } from '../../shared/types'
 
 /** note: AI를 쓰지 않는 노트(글과 이 논문의 그림·표). multi: 여러 논문 대화(서재 대화의 근거를 눌러 열었을 때만 보인다) */
 export type AiTab = 'summary' | 'chat' | 'note' | 'info' | 'multi'
@@ -35,6 +35,9 @@ export type Props = {
   /** 원문 위의 질문 표시를 눌렀을 때 보여 줄 질문(대화 번호) */
   focusMsg: { id: number; nonce: number } | null
   // 정보
+  /** Vision LLM 모드 상태(도는 동안에는 없음). 단추를 누르면 onVision */
+  vision?: Paper['vision']
+  onVision: () => void
   usage: { items: (Usage & { task: string; model: string; calls: number })[]; totalCostUsd: number } | null
   /** latest: 처음 쓴 모델 대신 지금 기본 모델로(예전 논문을 새 모델로 옮기기) */
   onReanalyze: (latest?: boolean) => void

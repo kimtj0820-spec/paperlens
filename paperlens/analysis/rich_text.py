@@ -921,14 +921,15 @@ class Dehyphenator:
         return left[:-1] + right
 
 
-def assemble_box_text(box: Box, dh: Dehyphenator) -> tuple[str, str]:
+def assemble_box_text(box: Box, dh: Dehyphenator, line_text=assemble_line_ex) -> tuple[str, str]:
+    """line_text: 줄 하나를 조립하는 함수(그림에서 읽은 줄은 표시가 이미 붙어 있어 restore.line_text)"""
     rich_parts: list[str] = []
     plain_parts: list[str] = []
     math: list = []
     bare: list = []
     words: list = []
     for ln in box.lines:
-        r, p, mb, ub, mw = assemble_line_ex(ln.spans)
+        r, p, mb, ub, mw = line_text(ln.spans)
         if not p:
             continue
         rich_parts.append(r)
