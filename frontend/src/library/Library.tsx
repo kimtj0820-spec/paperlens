@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { downloadBlob, get, send, sendForBlob, upload } from '../shared/api'
 import { DemoQuotaBadge, LimitModal, useDemoStatus, type LimitReason } from '../welcome/DemoCta'
-import { folderCounts, folderTree, inView, moveTargets, pickRows, placeFolder, SORT_FN, SORTS, subtree, withFolder, withoutFolder, type Place, type Sort, type View } from './folders'
+import { folderCounts, folderTree, inView, moveTargets, needsAi, pickRows, placeFolder, SORT_FN, SORTS, subtree, withFolder, withoutFolder, type Place, type Sort, type View } from './folders'
 import { t } from '../i18n'
 import {
   IconChat,
@@ -624,19 +624,32 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
       setError(e.message)
     }
   }
-  /** 막 올린 논문들: 분석이 끝나는 대로 요약과 전체 번역(서버가 동시에 10편까지 차례로 한다) */
-  const autoProcess = async () => {
-    const ids = autoAsk
-    setAutoAsk(null)
-    if (!ids) return
+  /** 요약과 전체 번역: 분석 중인 논문은 끝나기를 기다린다(서버가 동시에 10편까지 차례로 한다) */
+  const processPapers = async (ids: string[]) => {
     setError(null)
     setNotice(null)
     try {
       const r = await send<{ job: Job }>('POST', '/api/summaries/batch', { ids, translate: true })
       setBatch(r.job)
+      return true
     } catch (e: any) {
       setError(e.message)
+      return false
     }
+  }
+  /** 막 올린 논문들 */
+  const autoProcess = () => {
+    setAutoAsk(null)
+    if (autoAsk) processPapers(autoAsk)
+  }
+  /** 고른 논문들: 둘 다 된 논문과 분석하지 못한 논문은 뺀다 */
+  const processChosen = async (ps: Paper[]) => {
+    const todo = ps.filter(needsAi).sort((a, b) => a.addedAt - b.addedAt) // 분석하는 차례대로: 기다리는 논문이 뒤 논문을 막지 않게
+    if (!todo.length) return setNotice(t('lib.bulk.aiNone'))
+    if (!confirm(t('lib.bulk.aiConfirm')(todo.length, ps.length - todo.length))) return
+    if (!(await processPapers(todo.map((p) => p.id)))) return
+    clearPicks()
+    setAutoAsk((old) => old && old.filter((id) => !todo.some((p) => p.id === id))) // 이미 시작한 것을 또 묻지 않게
   }
   const stopSummaries = async () => {
     if (!batch) return
@@ -1457,6 +1470,8 @@ export function Library({ settings, autoUpload, onOpen, onOpenSample, onOpenGuid
           chosen={chosen}
           pickAllShown={pickAllShown}
           clearPicks={clearPicks}
+          summarizeTranslate={IS_WEB ? undefined : processChosen}
+          batchRunning={batchRunning}
           menu={menu}
           toggleMenu={toggleMenu}
           openMenu={openMenu}

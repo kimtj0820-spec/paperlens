@@ -1,11 +1,12 @@
 // 쓰던 글. 창을 닫거나 다른 화면에 가도 남게 부품 밖에 둔다. 보내는 중에 창을 닫아도 답이 여기로 와서 두 번 올라가지 않는다.
 // 새로 고쳐도 남는 것은 글(제목·내용·종류·비공개·닉네임)뿐이다. 논문 발췌와 그림은 브라우저에 저장하지 않는다.
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ClipboardEvent, type DragEvent } from 'react'
 import { get, send, upload } from '../shared/api'
 import { outLang, t } from '../i18n'
 import { pref, setPref } from '../shared/theme'
 import type { FeedbackAttachment, FeedbackAutoMeta, FeedbackPost, FeedbackPrefill } from '../shared/types'
 import { afterPost, blankDraft, errorText, extraPayload, guessCategory, isLate, postPayload, type FeedbackDraft } from './feedback'
+import { MAX_SHOTS, prepareImage } from './image'
 
 const KEY = 'pl.fbDraft'
 const SAVED = ['title', 'description', 'category', 'picked', 'secret', 'alias'] as const
@@ -79,44 +80,84 @@ export async function loadContext(): Promise<FeedbackAutoMeta> {
   return r.autoMeta
 }
 
+/** 사진을 붙인다. 못 붙인 까닭은 shotErr에 */
+export async function addShots(files: File[]) {
+  setDraft({ shotErr: '' })
+  for (const f of files) {
+    if (draft.shots.length + draft.shotsSent >= MAX_SHOTS) return setDraft({ shotErr: t('fb.shots.max')(MAX_SHOTS) })
+    try {
+      const shot = await prepareImage(f)
+      setDraft({ shots: [...draft.shots, shot] })
+    } catch {
+      setDraft({ shotErr: t('fb.shots.bad') })
+    }
+  }
+}
+
+/** 게시판을 감싼 칸에 단다: 그림을 붙여 넣거나 끌어다 놓으면 쓰는 글에 붙는다. 아래 목록(댓글 쓰는 칸)에 넣은 것은 받지 않는다 */
+const takeShots = (e: ClipboardEvent | DragEvent, data: DataTransfer) => {
+  const files = [...data.files]
+  if (!files.length) return
+  e.preventDefault() // 놓은 그림을 브라우저가 열어 쓰던 창을 덮지 않게
+  if (!draft.busy && !(e.target as Element).closest('.fb-list')) void addShots(files)
+}
+export const shotInput = {
+  // 글과 함께 복사한 것(워드·엑셀)은 글로 붙는다
+  onPaste: (e: ClipboardEvent) => e.clipboardData.types.includes('text/plain') || takeShots(e, e.clipboardData),
+  onDrop: (e: DragEvent) => takeShots(e, e.dataTransfer),
+  onDragOver: (e: DragEvent) => {
+    if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+  },
+}
+
+/** 고른 사진을 하나씩 올린다. 이미 올린 것은 다시 올리지 않는다 */
+async function sendShots() {
+  for (const s of draft.shots) {
+    if (s.sent) continue
+    const fd = new FormData()
+    fd.append('file', s.blob, 'screenshot')
+    fd.append('width', String(s.width))
+    fd.append('height', String(s.height))
+    const { attachment } = await upload<{ attachment: FeedbackAttachment }>('/api/feedback/attachments', fd)
+    setDraft({ shots: draft.shots.map((x) => (x.url === s.url ? { ...x, sent: attachment } : x)) })
+  }
+}
+
+/** 하루가 지나 서버가 치운 사진일 수 있다: 다음에는 다시 올린다 */
+const unsent = (e: unknown) => ((e as { code?: string }).code === 'feedback_invalid' ? { shots: draft.shots.map((s) => ({ ...s, sent: undefined })) } : {})
+
 export const viewport = () => (window.innerWidth <= 700 ? 'mobile' : 'desktop')
 
 /** 올린 글을 돌려준다. 못 올리면 null이고 쓰던 글은 그대로 남는다 */
 export async function submitPost(): Promise<FeedbackPost | null> {
   if (draft.busy || draft.title.trim().length < 2) return null
-  setDraft({ busy: true, error: '' })
+  setDraft({ busy: true, error: '', shotErr: '' })
+  let posting = false
   try {
+    await sendShots()
+    posting = true
     const { post } = await send<{ post: FeedbackPost }>('POST', '/api/feedback/posts', postPayload(draft, viewport(), outLang()))
+    draft.shots.forEach((s) => URL.revokeObjectURL(s.url))
     setDraft(afterPost(draft, post))
     return post
   } catch (e) {
-    setDraft({ busy: false, error: isLate(e) ? t('fb.err.late') : `${t('fb.notSent')} ${errorText(e)}` })
+    setDraft({ busy: false, error: posting && isLate(e) ? t('fb.err.late') : `${t('fb.notSent')} ${errorText(e)}`, ...unsent(e) })
     return null
   }
 }
 
-/** 올린 글에 보탠다. 그림은 이때 하나씩 올리고, 실패하면 이미 올린 것은 다시 올리지 않는다 */
+/** 올린 글에 보탠다. 실패해도 고른 사진은 남는다 */
 export async function submitExtra(): Promise<FeedbackPost | null> {
   const { posted } = draft
   if (draft.busy || !posted || !extraPayload(draft)) return null
-  setDraft({ busy: true, error: '' })
+  setDraft({ busy: true, error: '', shotErr: '' })
   try {
-    for (const s of draft.shots) {
-      if (s.sent) continue
-      const fd = new FormData()
-      fd.append('file', s.blob, 'screenshot')
-      fd.append('width', String(s.width))
-      fd.append('height', String(s.height))
-      const { attachment } = await upload<{ attachment: FeedbackAttachment }>('/api/feedback/attachments', fd)
-      setDraft({ shots: draft.shots.map((x) => (x.url === s.url ? { ...x, sent: attachment } : x)) })
-    }
+    await sendShots()
     const { post } = await send<{ post: FeedbackPost }>('POST', `/api/feedback/posts/${posted.id}/extra`, extraPayload(draft))
     clearDraft()
     return post
   } catch (e) {
-    // 하루가 지나 서버가 치운 그림일 수 있다: 다음에는 다시 올린다
-    const lost = (e as { code?: string }).code === 'feedback_invalid'
-    setDraft({ busy: false, error: `${t('fb.notSent')} ${errorText(e)}`, ...(lost ? { shots: draft.shots.map((s) => ({ ...s, sent: undefined })) } : {}) })
+    setDraft({ busy: false, error: `${t('fb.notSent')} ${errorText(e)}`, ...unsent(e) })
     return null
   }
 }

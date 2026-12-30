@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 
 from ..analysis.migrate import RUNIN_HEAD_RE
 
@@ -128,6 +129,20 @@ def misplaced(segs: list, kos: dict) -> set:
     return out
 
 
+_SCRIPT_M_RE = re.compile(r"(\S?)\s*<m>\s*(<su[bp]>(?:(?!</m>).)*)</m>", re.S)
+_LONE_LETTER_RE = re.compile(r"(?<![^\W\d_])[^\W\d_]\s*<m>\s*(<su[bp]>(?:(?!</m>).)*)</m>", re.S)
+
+
+def _lost_base(src: str, ko: str) -> bool:
+    """첨자로 시작하는 수식 조각이 앞의 한 글자를 잃었는가. 분석기가 'N_s + 1'을 'N<m><sub>s</sub> + 1</m>'로 가르면 AI가 조각만 먼저 쓰고
+    고쳐 말한다('총 <m>ₛ + 1</m>이 아닌 N<m>ₛ + 1</m>개'). 낱말 뒤의 조각(인용 번호 'analysis<m>¹⁷</m>')은 한국어에서 앞말이 바뀌므로 보지 않는다"""
+    key = lambda t: re.sub(r"\s+", "", unicodedata.normalize("NFKC", t))  # noqa: E731
+    pairs = lambda t: [(key(a), key(x)) for a, x in _SCRIPT_M_RE.findall(t)]  # noqa: E731
+    lone, all_src = Counter(key(x) for x in _LONE_LETTER_RE.findall(src)), pairs(src)
+    seen = Counter(x for _, x in all_src)
+    return any(lone[x] and lone[x] == seen[x] and (a, x) not in all_src for a, x in pairs(ko))
+
+
 def flawed(seg: dict, ko: str, lang: str = "ko") -> bool:
     """다시 번역해야 할 흠이 있는 번역인가: 한자가 섞였거나, 입력의 꼬리표(</seg>)가 따라 들어갔거나, 번역자 주석('(원문 수식 … 그대로)')을
     달았거나, 한글 낱말 한가운데에 영문자가 끼어든 것('높Know하기'), 저장하면 안 되는 번역(rejected).
@@ -145,6 +160,8 @@ def flawed(seg: dict, ko: str, lang: str = "ko") -> bool:
         return True
     # 수식 꼬리표가 깨짐: 열고 닫는 수가 다르거나 빈 수식(한글이 수식 그림 자리로 들어가거나 수식이 글자로 새어 나온다)
     if ko.count("<m>") != ko.count("</m>") or re.search(r"<m>\s*</m>", ko):
+        return True
+    if _lost_base(src_raw, ko):
         return True
     # 원문의 □(글자 정보 없는 기호)가 번역에서 빠짐: 화면은 수식 밖 □ 수가 같을 때만 원문 그림과 짝짓는다($…$로 풀어 쓴 번역은 뺌)
     if "□" in src_raw and "$" not in ko:

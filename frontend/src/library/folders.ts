@@ -125,6 +125,12 @@ export const SORT_FN: Record<Sort, (a: Paper, b: Paper) => number> = {
   title: (a, b) => a.title.localeCompare(b.title, 'ko', { sensitivity: 'base' }),
 }
 
+/** 요약이나 전체 번역이 남은 논문인가(분석 중이면 끝난 뒤 할 것이 있다고 본다. 원문이 출력 언어면 번역은 세지 않는다) */
+export function needsAi(p: Paper): boolean {
+  if (p.status !== 'ready') return p.status === 'analyzing'
+  return !p.hasSummary || (p.translatable !== false && (p.translatedSegments ?? 0) < (p.translatableSegments ?? 0))
+}
+
 /** 여러 편 고르기에서 id를 누른 뒤 고른 것. range(Shift)면 앞에 누른 from부터 id까지(ids: 보이는 차례)를 from과 같은 상태로.
  *  from이 보이지 않거나 보이는 것 가운데 고른 것이 없으면(고르기를 새로 시작함) 이을 곳이 없으니 id 하나를 고른다 */
 export function pickRows(picked: Set<string>, ids: string[], from: string | null, id: string, range: boolean): Set<string> {

@@ -82,6 +82,7 @@ test('올린 뒤 보태기: 채운 칸만 보내고, 받은 그림만 붙인다'
   assert.equal(sent.excerptSent, true)
   assert.equal(sent.sourceText, '') // 이미 보낸 발췌를 또 보내지 않는다
   assert.equal(extraPayload(sent), null)
+  assert.equal(sent.shotsSent, 0)
   assert.equal(afterPost({ ...blankDraft(), ...seg }, post({})).sourceText, seg.sourceText)
 
   const at = { path: 'p1', mime: 'image/webp' }
@@ -91,6 +92,18 @@ test('올린 뒤 보태기: 채운 칸만 보내고, 받은 그림만 붙인다'
     private_payload: { attachments: [at] },
     consent_training: false,
   })
+})
+
+test('처음 올릴 때도 사진이 함께 간다. 서버가 받은 것만, 활용 동의는 사진에도', () => {
+  const at = { path: 'p1', mime: 'image/webp' }
+  const shot = { blob: new Blob([]), url: 'blob:1', width: 1, height: 1 }
+  const d = { ...blankDraft(), title: '표가 깨집니다', consent: true, shots: [{ ...shot, sent: at }] }
+  const p = postPayload(d, 'desktop', 'ko')
+  assert.deepEqual(p.private_payload, { attachments: [at] })
+  assert.equal(p.consent_training, true)
+  const after = afterPost(d, post({ id: 'n' }))
+  assert.deepEqual([after.shots.length, after.shotsSent, after.excerptSent], [0, 1, false]) // 이미 붙은 사진은 다시 보내지 않고 수만 센다
+  assert.equal(extraPayload(after), null)
 })
 
 test('오류 글: 서버가 붙인 code가 있으면 그 글, 없으면 연결 안내', () => {

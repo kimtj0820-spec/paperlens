@@ -1,7 +1,7 @@
 // 서재 폴더·보기·정렬(src/library/folders.ts) 시험. 실행: cd frontend && npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { folderCounts, folderTree, inView, moveTargets, pickRows, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/library/folders.ts'
+import { folderCounts, folderTree, inView, moveTargets, needsAi, pickRows, placeFolder, SORT_FN, subtree, visibleRows, withFolder, withoutFolder } from '../src/library/folders.ts'
 import type { Folder, Paper } from '../src/shared/types.ts'
 
 const p = (id: string, x: Partial<Paper>) => ({ id, title: id, addedAt: 0, folderIds: [], mustRead: false, ...x }) as Paper
@@ -79,4 +79,15 @@ test('여러 편 고르기: Shift는 앞에 누른 줄부터, 그 줄이 없거�
   assert.equal(pick('dz', 'z', 'd'), 'dz') // 기준점이 숨음: 이미 고른 줄을 빼지 않는다
   assert.equal(pick('a', null, 'd'), 'ad')
   assert.equal(pick('ad', 'a', 'd', false), 'a')
+})
+
+test('고른 논문 요약·번역: 남은 것이 있는 논문만', () => {
+  const done = { status: 'ready', hasSummary: true, translatedSegments: 9, translatableSegments: 9 } as const
+  const need = (x: Partial<Paper>) => needsAi(p('a', { ...done, ...x }))
+  assert.equal(need({}), false)
+  assert.equal(need({ hasSummary: false }), true)
+  assert.equal(need({ translatedSegments: 8 }), true)
+  assert.equal(need({ translatedSegments: 0, translatable: false }), false) // 원문이 출력 언어
+  assert.equal(need({ status: 'analyzing' }), true)
+  assert.equal(need({ status: 'error', hasSummary: false }), false)
 })

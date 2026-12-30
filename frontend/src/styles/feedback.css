@@ -1,4 +1,4 @@
-/* ---------- 피드백(src/feedback/): 앱의 작은 창(.fb-dock)과 웹 페이지(.fb-web)가 함께 쓴다 ----------
+/* ---------- 피드백(src/feedback/): 앱의 창(.fb-dock)과 웹 페이지(.fb-web)가 함께 쓴다 ----------
    바탕은 --pane·--surface·--shelf·--field만 쓴다(--paper는 PDF 종이의 색이라 어두운 화면에서도 희다) */
 .tp-fb-btn {
   opacity: 0;
@@ -74,22 +74,12 @@
   overflow: hidden;
 }
 
-/* 앱 창: 번역이 오른쪽에 있어 왼쪽 아래에 뜬다. 설정·안내 창(85~)보다는 아래 */
-.fb-dock {
-  position: fixed;
-  z-index: 50;
-  left: 16px;
-  bottom: 16px;
-  width: min(430px, calc(100vw - 32px));
-  max-height: min(640px, calc(100dvh - 112px));
+/* 앱 창: 자리·바탕·그림자는 설정 창(settings.css의 .dlg)의 것. 목록이 있어 설정보다 조금 높다 */
+.fb-dock.dlg {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  background: var(--pane);
+  height: min(760px, calc(100dvh - 48px));
   color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow: var(--shadow-dock);
 }
 .fb-dock:focus {
   outline: 0;
@@ -99,14 +89,14 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  min-height: 46px;
-  padding: 0 8px 0 16px;
+  height: 60px;
+  padding: 0 12px 0 20px;
   border-bottom: 1px solid var(--line);
 }
 .fb-head h2 {
   margin-right: auto;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
 }
 .fb-scroll {
   flex: 1;
@@ -366,8 +356,8 @@
 }
 .fb-shot img {
   display: block;
-  width: 84px;
-  height: 56px;
+  width: 132px;
+  height: 88px;
   object-fit: cover;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -402,10 +392,6 @@
   padding: 0 8px;
   font-size: 13px;
   cursor: pointer;
-}
-.fb-dock .fb-bar {
-  justify-content: space-between;
-  padding: 7px 12px;
 }
 .fb-tabs {
   display: flex;
@@ -833,35 +819,16 @@
   gap: 8px;
 }
 
-/* 좁은 자리: 앱 창과 휴대폰. 올리기 단추는 쓰는 칸 맨 아래로 */
+/* 올리기 단추: 웹은 제목 옆, 앱 창과 휴대폰은 쓰는 칸 맨 아래 */
 .fb-dock .fb-send-top,
 .fb-web .fb-send-end {
   display: none;
 }
-.fb-dock .fb-title {
-  font-size: 14.5px;
-}
-.fb-dock .fb-vis {
-  flex: 1 1 150px;
+.fb-dock .fb-send-end {
+  margin-left: auto;
 }
 .fb-web .fb-pub {
   order: -1;
-}
-.fb-dock :is(.fb-exf, .fb-two) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.fb-dock .fb-row {
-  grid-template-columns: 50px minmax(0, 1fr) auto;
-}
-.fb-dock :is(.fb-row .fb-cat, .fb-n, .fb-d) {
-  display: none;
-}
-.fb-dock .fb-t {
-  line-height: 1.45;
-  white-space: normal;
-}
-.fb-dock .fb-body {
-  padding: 0 16px 14px 18px;
 }
 @media (max-width: 700px) {
   .tp-fb-btn {
@@ -906,44 +873,42 @@
     flex: 1 1 100%;
     order: 3;
   }
-  .fb-web .fb-row {
+  .fb .fb-row {
     grid-template: 'v t t' auto 'v c s' auto / 50px minmax(0, 1fr) auto;
     gap: 1px 8px;
     padding: 7px 12px 8px 6px;
   }
-  .fb-web .fb-row .fb-vote {
+  .fb .fb-row .fb-vote {
     grid-area: v;
   }
-  .fb-web .fb-row .fb-t {
+  .fb .fb-row .fb-t {
     grid-area: t;
     padding: 0;
     line-height: 1.45;
     white-space: normal;
   }
-  .fb-web .fb-row .fb-cat {
+  .fb .fb-row .fb-cat {
     grid-area: c;
   }
-  .fb-web .fb-row .fb-st {
+  .fb .fb-row .fb-st {
     grid-area: s;
   }
-  .fb-web :is(.fb-n, .fb-d) {
+  .fb :is(.fb-n, .fb-d) {
     display: none;
   }
-  .fb-body,
-  .fb-dock .fb-body {
+  .fb-body {
     padding: 6px 14px 16px;
   }
   .fb-sim-row .fb-t {
     line-height: 1.4;
     white-space: normal;
   }
-  .fb-dock {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: auto;
-    max-height: calc(100dvh - 130px);
-    border-radius: 12px 12px 0 0;
+  .fb-dock.dlg {
+    height: 100dvh;
+  }
+  .fb-head {
+    height: 56px;
+    padding: 0 8px 0 14px;
   }
 }
 /* 손가락으로 누르는 화면에서 글 칸이 16px보다 작으면 iOS가 화면을 키운다 */

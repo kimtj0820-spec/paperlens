@@ -20,6 +20,7 @@ type Props = { className: string; role?: 'alertdialog'; labelledBy: string; desc
 /** 떠 있는 동안만 그린다(닫으려면 부르는 쪽이 그리지 않는다). 열면 첫 단추에 초점 */
 export function ModalDialog({ className, role, labelledBy, describedBy, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pressed = useRef(false) // 바깥에서 누르기 시작했다. 창 안의 글을 끌어 고르다 바깥에서 놓은 것은 닫기가 아니다
   // useEffect가 아닌 까닭: 닫을 때 창이 문서에서 빠지기 전에 닫아야 초점을 돌려줄 수 있다
   useLayoutEffect(() => {
     const el = ref.current!
@@ -40,7 +41,8 @@ export function ModalDialog({ className, role, labelledBy, describedBy, onClose,
       aria-describedby={describedBy}
       // 안에서 연 후원 창이 닫힌 것도 React로는 여기까지 올라온다: 이 창이 정말 닫혔을 때만
       onClose={(e) => !e.currentTarget.open && onClose()}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => (pressed.current = e.target === e.currentTarget)}
+      onClick={(e) => e.target === e.currentTarget && pressed.current && onClose()}
     >
       {children}
     </dialog>

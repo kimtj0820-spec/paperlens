@@ -101,8 +101,7 @@ export default function App() {
     if (stab !== null || fbOpen) return // 설정·피드백 창이 열려 있으면 그 제목을 둔다
     // 웹 체험판: 앱에서 언어를 바꾸고 첫 화면으로 돌아오면 그 언어의 주소로(/ ↔ /en)
     if (IS_WEB && route.name === 'landing' && lang !== pageOf(window.location.pathname).lang) return window.location.replace(pageHref('home', lang))
-    if (route.name === 'landing') setTitle(t('lp.docTitle'))
-    else if (route.name === 'library') setTitle('PaperLens')
+    if (route.name === 'landing' || route.name === 'library') setTitle('PaperLens') // 첫 화면의 긴 제목(lp.docTitle)은 HTML에만: 검색 결과와 공유에 쓴다
   }, [route, stab, fbOpen, lang])
 
   const go = (hash: string) => {

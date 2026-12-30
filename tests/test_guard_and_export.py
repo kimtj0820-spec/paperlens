@@ -2822,6 +2822,12 @@ def stray_hanja():
     sq = {"text": "where <m>□<sub>n</sub> □ 0)</m> and <m>p □ ṙ</m> hold."}
     assert ai.flaws.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0</m>과 <m>p □ ṙ</m>이 성립한다.")
     assert not ai.flaws.flawed(sq, "여기서 <m>□<sub>n</sub> □ 0)</m>과 <m>p □ ṙ</m>이 성립한다.")
+    # 첨자로 시작하는 수식 조각이 앞 글자(N)를 잃으면 흠. 자연스러운 되풀이, 글자 앞 빈칸, 같은 모양의 다른 글자(Ω U+2126), 낱말 뒤 인용 번호는 아님
+    ns = {"text": "A DOF is added, giving N<m><sub>s</sub> + 1</m> DOFs."}
+    assert ai.flaws.flawed(ns, "DOF를 더하여 총 <m><sub>s</sub> + 1</m>이 아닌 N<m><sub>s</sub> + 1</m>개로 만든다.") and ai.flaws.flawed(ns, "<m><sub>s</sub> + 1</m>개로 만든다.", "en")
+    assert not ai.flaws.flawed(ns, "DOF를 더하면 N<m><sub>s</sub> + 1</m>개이고, N <m><sub>s</sub>+1</m>개를 쓴다.")
+    assert not ai.flaws.flawed({"text": "the \u2126<m><sub>i</sub></m> are ordered"}, "\u03a9<m><sub>i</sub></m>는 차례로 놓인다")
+    assert not ai.flaws.flawed({"text": "finite element analysis<m><sup>17,26</sup></m> is used"}, "유한요소 해석<m><sup>17,26</sup></m>을 쓴다")
     assert ai.flaws.left_english(cap, "Fig. 4. 판의 모델. Source: Created by the authors.") and not ai.flaws.left_english(cap, "Fig. 4. 판의 모델(The model of the plate). 출처: 저자 작성.")
     assert not ai.flaws.left_english({"text": "We use the Latin hypercube sampling of the inputs."}, "입력의 Latin hypercube sampling을 쓴다.")
     segs = [{"id": "s1", "kind": "text", "page": 1, "text": "A regular mesh.", "translatable": True}, {"id": "s2", "kind": "text", "page": 1, "text": "The natural frequency.", "translatable": True}]

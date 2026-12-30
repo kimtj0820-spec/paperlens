@@ -53,16 +53,20 @@ export type FeedbackDraft = {
   modelOutput: string
   userCorrection: string
   layout: Record<string, any> | null
+  // 사진: 올릴 때도, 올린 뒤에도 붙인다
+  shots: Shot[]
+  shotErr: string
+  consent: boolean
   // 올린 뒤에 보태는 것
   featureType: string
   issueTags: string[]
   severity: FeedbackSeverity | ''
-  shots: Shot[]
-  consent: boolean
   /** 올린 글(있으면 보태는 칸을 보인다) */
   posted: FeedbackPost | null
   /** 발췌를 글과 함께 이미 보냈다 */
   excerptSent: boolean
+  /** 이미 이 글에 붙은 사진 수(글 하나에 MAX_SHOTS장까지) */
+  shotsSent: number
   /** 글마다 쓰던 댓글 */
   comments: Record<string, string>
   busy: boolean
@@ -91,9 +95,11 @@ export const blankDraft = (): FeedbackDraft => ({
   issueTags: [],
   severity: '',
   shots: [],
+  shotErr: '',
   consent: false,
   posted: null,
   excerptSent: false,
+  shotsSent: 0,
   comments: {},
   busy: false,
   error: '',
@@ -143,11 +149,18 @@ function excerptOf(d: FeedbackDraft): FeedbackPrivatePayload {
   return out
 }
 
+/** 발췌와, 서버가 받은 사진 */
+function privateOf(d: FeedbackDraft): FeedbackPrivatePayload {
+  const priv = excerptOf(d)
+  if (d.shots.length) priv.attachments = d.shots.flatMap((s) => (s.sent ? [s.sent] : []))
+  return priv
+}
+
 const some = (o: object) => Object.keys(o).length > 0
 
 /** POST /api/feedback/posts에 보낼 것 */
 export function postPayload(d: FeedbackDraft, viewport: string, targetLang: string): Record<string, any> {
-  const priv = excerptOf(d)
+  const priv = privateOf(d)
   return {
     category: d.category || guessCategory(d.title),
     visibility: d.secret ? 'private' : 'public',
@@ -174,8 +187,7 @@ export function extraPayload(d: FeedbackDraft): Record<string, any> | null {
   if (d.featureType && d.featureType !== d.posted?.feature_type) out.feature_type = d.featureType
   if (d.issueTags.length) out.issue_tags = d.issueTags
   if (d.severity) out.severity = d.severity
-  const priv = excerptOf(d)
-  if (d.shots.length) priv.attachments = d.shots.flatMap((s) => (s.sent ? [s.sent] : []))
+  const priv = privateOf(d)
   if (some(priv)) Object.assign(out, { private_payload: priv, consent_training: d.consent })
   return some(out) ? out : null
 }
@@ -184,7 +196,7 @@ export function extraPayload(d: FeedbackDraft): Record<string, any> | null {
 export function afterPost(d: FeedbackDraft, posted: FeedbackPost): FeedbackDraft {
   const sent = some(excerptOf(d))
   const keep = sent ? {} : { segId: d.segId, page: d.page, sourceText: d.sourceText, modelOutput: d.modelOutput, layout: d.layout }
-  return { ...blankDraft(), ...keep, alias: d.alias, comments: d.comments, category: posted.category, featureType: posted.feature_type || '', consent: posted.consent_training, posted, excerptSent: sent }
+  return { ...blankDraft(), ...keep, alias: d.alias, comments: d.comments, category: posted.category, featureType: posted.feature_type || '', consent: posted.consent_training, posted, excerptSent: sent, shotsSent: d.shots.length }
 }
 
 /** 서버가 code를 붙인 오류는 이미 화면 언어의 쉬운 글이다. 나머지는 서버에 못 닿은 것 */

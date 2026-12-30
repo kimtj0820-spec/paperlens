@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { IconAlert, IconCheck, IconImage, IconLock } from '../shared/icons'
 import type { FeedbackAutoMeta, FeedbackPost } from '../shared/types'
-import { clearDraft, getDraft, setDraft, submitExtra, submitPost, useDraft, viewport } from './draft'
+import { addShots, clearDraft, setDraft, submitExtra, submitPost, useDraft, viewport } from './draft'
 import { CATEGORIES, FEATURES, ISSUE_TAGS, SEVERITIES, extraPayload, guessCategory, label, metaRows } from './feedback'
-import { MAX_SHOTS, prepareImage } from './image'
+import { MAX_SHOTS } from './image'
 import { WebLink } from './text'
 
 function Chips({ name, ids, names, on, pick }: { name: string; ids: string[]; names: Record<string, string>; on: (id: string) => boolean; pick: (id: string) => void }) {
@@ -68,7 +68,53 @@ function Excerpt() {
   )
 }
 
-/** 발췌나 그림을 붙였을 때만 묻는다 */
+/** 사진 붙이기. 붙여넣기와 끌어다 놓기는 바깥 칸(shotInput)이 받는다 */
+function Shots() {
+  const d = useDraft()
+  const file = useRef<HTMLInputElement>(null)
+  if (d.shotsSent >= MAX_SHOTS) return null
+  return (
+    <div className="fb-f">
+      <div className="fb-shots">
+        {d.shots.map((s) => (
+          <span key={s.url} className="fb-shot">
+            <img src={s.url} alt={t('fb.shots.alt')} />
+            <button type="button" disabled={d.busy} aria-label={t('fb.shots.remove')} title={t('fb.shots.remove')} onClick={() => (URL.revokeObjectURL(s.url), setDraft({ shots: d.shots.filter((x) => x.url !== s.url), shotErr: '' }))}>
+              ×
+            </button>
+          </span>
+        ))}
+        {d.shots.length + d.shotsSent < MAX_SHOTS ? (
+          <button type="button" className="btn small" disabled={d.busy} onClick={() => file.current?.click()}>
+            <IconImage />
+            {t('fb.shots.pick')}
+          </button>
+        ) : null}
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            void addShots([...(e.target.files ?? [])])
+            e.target.value = ''
+          }}
+        />
+        <small>
+          <IconLock /> {t('fb.shots.note')(MAX_SHOTS)}
+        </small>
+      </div>
+      {d.shotErr ? (
+        <span className="error-text" role="alert">
+          {d.shotErr}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/** 발췌나 사진을 붙였을 때만 묻는다 */
 function Consent() {
   const d = useDraft()
   if (!d.excerpt && !d.shots.length) return null
@@ -84,7 +130,7 @@ function Consent() {
 export function Composer({ app, similar, meta, onPosted, onFailed }: { app: boolean; similar: ReactNode; meta: FeedbackAutoMeta | null; onPosted: (p: FeedbackPost) => void; onFailed: () => void }) {
   const d = useDraft()
   const [touched, setTouched] = useState(false)
-  const on = touched || Boolean(d.title || d.segId || d.error)
+  const on = touched || Boolean(d.title || d.segId || d.error || d.shots.length || d.shotErr)
   const go = async () => {
     const p = await submitPost()
     if (p) onPosted(p)
@@ -117,8 +163,9 @@ export function Composer({ app, similar, meta, onPosted, onFailed }: { app: bool
           {similar}
           {d.error ? <Failed text={d.error} /> : null}
           {d.segId ? <Excerpt /> : null}
-          {d.segId ? <Consent /> : null}
           <textarea rows={2} maxLength={4000} value={d.description} placeholder={t('fb.descPh')} aria-label={t('fb.desc')} onChange={(e) => setDraft({ description: e.target.value })} />
+          <Shots />
+          <Consent />
           <div className="fb-kind">
             <Chips name={t('fb.kind')} ids={CATEGORIES} names={t('fb.cats')} on={(id) => d.category === id} pick={(id) => setDraft({ category: id as FeedbackPost['category'], picked: true })} />
             {d.picked || d.segId ? null : <small>{t('fb.kindHint')}</small>}
@@ -163,37 +210,13 @@ export function Composer({ app, similar, meta, onPosted, onFailed }: { app: bool
 export function Extra({ app, onDone }: { app: boolean; onDone: (p: FeedbackPost) => void }) {
   const d = useDraft()
   const box = useRef<HTMLDivElement>(null)
-  const file = useRef<HTMLInputElement>(null)
-  const [shotErr, setShotErr] = useState('')
   const post = d.posted!
   useEffect(() => box.current?.focus({ preventScroll: true }), [post.id])
 
-  const addShots = async (files: File[]) => {
-    setShotErr('')
-    for (const f of files) {
-      if (getDraft().shots.length >= MAX_SHOTS) return setShotErr(t('fb.shots.max')(MAX_SHOTS))
-      try {
-        const shot = await prepareImage(f)
-        setDraft({ shots: [...getDraft().shots, shot] })
-      } catch {
-        setShotErr(t('fb.shots.bad'))
-      }
-    }
-  }
   const tags = ISSUE_TAGS[post.category]
   const flip = (id: string) => setDraft({ issueTags: d.issueTags.includes(id) ? d.issueTags.filter((x) => x !== id) : [...d.issueTags, id] })
   return (
-    <div
-      className="fb-add"
-      ref={box}
-      tabIndex={-1}
-      onPaste={(e) => {
-        const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
-        if (!files.length) return
-        e.preventDefault()
-        void addShots(files)
-      }}
-    >
+    <div className="fb-add" ref={box} tabIndex={-1}>
       <div className="fb-done" role="status">
         <IconCheck />
         <span>
@@ -230,41 +253,8 @@ export function Extra({ app, onDone }: { app: boolean; onDone: (p: FeedbackPost)
           </div>
         ) : null}
       </div>
-      <div className="fb-f">
-        <span>{t('fb.shots')}</span>
-        <div className="fb-shots">
-          {d.shots.map((s) => (
-            <span key={s.url} className="fb-shot">
-              <img src={s.url} alt={t('fb.shots.alt')} />
-              <button type="button" disabled={d.busy} aria-label={t('fb.shots.remove')} title={t('fb.shots.remove')} onClick={() => (URL.revokeObjectURL(s.url), setDraft({ shots: d.shots.filter((x) => x.url !== s.url) }))}>
-                ×
-              </button>
-            </span>
-          ))}
-          {d.shots.length < MAX_SHOTS ? (
-            <button type="button" className="btn small" onClick={() => file.current?.click()}>
-              <IconImage />
-              {t('fb.shots.pick')}
-            </button>
-          ) : null}
-          <input
-            ref={file}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              void addShots([...(e.target.files ?? [])])
-              e.target.value = ''
-            }}
-          />
-          <small>
-            <IconLock /> {t('fb.shots.note')}
-          </small>
-        </div>
-        {shotErr ? <span className="error-text">{shotErr}</span> : null}
-      </div>
       {post.category === 'feature' || d.excerptSent ? null : <Excerpt />}
+      <Shots />
       <Consent />
       {d.error ? <Failed text={d.error} /> : null}
       <div className="fb-go">

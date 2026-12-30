@@ -221,6 +221,14 @@ export const enLibrary: typeof koLibrary = {
   'lib.bulk.none': 'Select papers',
   'lib.bulk.unpickShown': 'Deselect shown',
   'lib.bulk.pickShown': (n) => `Select all ${n} shown`,
+  'lib.bulk.ai': 'Summarize + translate',
+  'lib.bulk.aiBusy': 'Available when the current summaries and translations finish',
+  'lib.bulk.aiNone': 'The selected papers have nothing left to summarize or translate.',
+  'lib.bulk.aiConfirm': (n, skip) =>
+    `Make summaries and full translations for ${papers(n)}, up to 10 at once. Finished summaries and translations are not redone.\n` +
+    (skip ? `${papers(skip)} already done or not analyzed will be skipped.\n` : '') +
+    `\nThis uses your Claude subscription limit (translating long papers uses a lot), and paper contents are sent to Claude.\n` +
+    `You can read other papers meanwhile. It stops if you close the app or hit the limit, and what was done so far is kept.\n\nContinue?`,
   'lib.bulk.exportHead': (n) => `Saved summaries of ${papers(n)}`,
   'lib.delete': 'Delete',
   'lib.bulk.end': 'Done selecting',

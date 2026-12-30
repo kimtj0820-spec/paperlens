@@ -197,39 +197,25 @@ export function Board({ app, admin, openId, onOpen, onDetail }: Props) {
         />
       )}
       <div className="fb-bar">
-        {app ? (
-          <select value={tab} aria-label={t('fb.tabsAria')} onChange={(e) => setTab(e.target.value as Tab)}>
-            <option value="all">{t('fb.allPosts')}</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {catNames[c]}
-              </option>
-            ))}
-            <option value="mine">{t('fb.mine')}</option>
-          </select>
-        ) : (
-          <>
-            <div className="fb-tabs" role="group" aria-label={t('fb.tabsAria')}>
-              {(['all', ...CATEGORIES, 'mine'] as Tab[]).map((c) => (
-                <button key={c} type="button" aria-pressed={tab === c} onClick={() => setTab(c)}>
-                  {c === 'all' ? t('fb.all') : c === 'mine' ? t('fb.mine') : catNames[c]}
-                </button>
-              ))}
-            </div>
-            <label className="fb-search">
-              <IconSearch />
-              <input type="search" maxLength={80} value={query} placeholder={t('fb.searchPh')} aria-label={t('fb.searchPh')} onChange={(e) => setQuery(e.target.value)} />
-            </label>
-            <select value={status} aria-label={t('fb.statusAria')} onChange={(e) => setStatus(e.target.value as '' | FeedbackStatus)}>
-              <option value="">{t('fb.allStatus')}</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {t('fb.status')[s]}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
+        <div className="fb-tabs" role="group" aria-label={t('fb.tabsAria')}>
+          {(['all', ...CATEGORIES, 'mine'] as Tab[]).map((c) => (
+            <button key={c} type="button" aria-pressed={tab === c} onClick={() => setTab(c)}>
+              {c === 'all' ? t('fb.all') : c === 'mine' ? t('fb.mine') : catNames[c]}
+            </button>
+          ))}
+        </div>
+        <label className="fb-search">
+          <IconSearch />
+          <input type="search" maxLength={80} value={query} placeholder={t('fb.searchPh')} aria-label={t('fb.searchPh')} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <select value={status} aria-label={t('fb.statusAria')} onChange={(e) => setStatus(e.target.value as '' | FeedbackStatus)}>
+          <option value="">{t('fb.allStatus')}</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {t('fb.status')[s]}
+            </option>
+          ))}
+        </select>
         <select value={sort} aria-label={t('fb.sortAria')} onChange={(e) => setSort(e.target.value as 'latest' | 'upvotes')}>
           <option value="latest">{t('fb.sort.latest')}</option>
           <option value="upvotes">{t('fb.sort.upvotes')}</option>

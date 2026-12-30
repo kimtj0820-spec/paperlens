@@ -220,6 +220,14 @@ export const koLibrary = {
   'lib.bulk.none': '논문을 골라 주세요',
   'lib.bulk.unpickShown': '보이는 것 빼기',
   'lib.bulk.pickShown': (n: number) => `보이는 ${n}편 모두`,
+  'lib.bulk.ai': '요약·번역',
+  'lib.bulk.aiBusy': '지금 도는 요약·번역이 끝나면 누를 수 있습니다',
+  'lib.bulk.aiNone': '고른 논문에는 더 할 요약·번역이 없습니다.',
+  'lib.bulk.aiConfirm': (n: number, skip: number) =>
+    `논문 ${n}편의 요약과 전체 번역을 한꺼번에(동시에 10편까지) 합니다. 이미 한 요약과 번역은 다시 하지 않습니다.\n` +
+    (skip ? `고른 것 가운데 ${skip}편은 다 되어 있거나 분석하지 못해 뺍니다.\n` : '') +
+    `\n내 Claude 구독 사용 한도를 쓰고(긴 논문 번역은 특히 많이), 논문 내용이 Claude로 전송됩니다.\n` +
+    `도는 동안 다른 논문을 읽어도 됩니다. 앱을 끄거나 한도에 걸리면 멈추고, 그때까지 한 것은 남습니다.\n\n계속할까요?`,
   'lib.bulk.exportHead': (n: number) => `${n}편의 저장된 요약`,
   'lib.delete': '삭제',
   'lib.bulk.end': '고르기 끝내기',

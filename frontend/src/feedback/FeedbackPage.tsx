@@ -6,6 +6,7 @@ import { get, setAdminKey } from '../shared/api'
 import { ErrorBoundary } from '../shared/ErrorBoundary'
 import { SiteChrome } from '../welcome/SiteChrome'
 import { Board } from './Board'
+import { shotInput } from './draft'
 import { errorText } from './feedback'
 
 const KEY = 'pl.fbAdmin' // 이 탭의 sessionStorage에만
@@ -127,7 +128,7 @@ export function FeedbackPage() {
           />
         ) : null}
         {admin === null ? null : (
-          <div className="fb-sheet">
+          <div className="fb-sheet" {...shotInput}>
             <ErrorBoundary onBack={() => open(null)} back={t('fb.toList')}>
               <Board app={false} admin={admin} openId={openId} onOpen={open} />
             </ErrorBoundary>

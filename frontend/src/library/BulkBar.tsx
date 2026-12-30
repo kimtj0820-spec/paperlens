@@ -1,7 +1,7 @@
-// 여러 편 고르기의 아래 막대: 고른 수, 모두 고르기, 폴더·읽음·내보내기·지우기
+// 여러 편 고르기의 아래 막대: 고른 수, 모두 고르기, 요약·번역, 폴더·읽음·내보내기·지우기
 import type { ReactNode } from 'react'
 import { t } from '../i18n'
-import { IconBookOpen, IconClose, IconExport, IconFolder } from '../shared/icons'
+import { IconBookOpen, IconClose, IconExport, IconFolder, IconSpark } from '../shared/icons'
 import type { Paper } from '../shared/types'
 import { rich } from './labels'
 import { under, type At, type Menu, type MenuItem } from './menu'
@@ -13,6 +13,9 @@ type Props = {
   chosen: Paper[]
   pickAllShown: () => void
   clearPicks: () => void
+  /** 고른 논문의 요약과 전체 번역(없으면 단추가 없다: 웹 체험판). batchRunning: 다른 묶음이 도는 중이라 못 누른다 */
+  summarizeTranslate?: (ps: Paper[]) => void
+  batchRunning: boolean
   menu: Menu | null
   toggleMenu: (key: string, open: () => void) => void
   openMenu: (at: At, label: string, items: MenuItem[], head?: string) => void
@@ -22,7 +25,7 @@ type Props = {
   remove: (ps: Paper[]) => void
 }
 
-export function BulkBar({ rest, picked, chosen, pickAllShown, clearPicks, menu, toggleMenu, openMenu, openBulkFolders, openReadPick, exportItems, remove }: Props) {
+export function BulkBar({ rest, picked, chosen, pickAllShown, clearPicks, summarizeTranslate, batchRunning, menu, toggleMenu, openMenu, openBulkFolders, openReadPick, exportItems, remove }: Props) {
   const allShown = rest.length > 0 && rest.every((p) => picked.has(p.id))
   /** 아래 막대의 메뉴 단추 */
   const bulkBtn = (key: string, icon: ReactNode, name: string, open: (el: HTMLElement) => void) => (
@@ -52,6 +55,18 @@ export function BulkBar({ rest, picked, chosen, pickAllShown, clearPicks, menu, 
       </button>
       <span className="bulk-sep" aria-hidden="true" />
       <span className="bulk-acts">
+        {summarizeTranslate ? (
+          <button
+            type="button"
+            className="btn small primary bulk-ai"
+            disabled={!chosen.length || batchRunning}
+            onClick={() => summarizeTranslate(chosen)}
+            title={batchRunning ? t('lib.bulk.aiBusy') : t('lib.auto.go')}
+          >
+            <IconSpark />
+            <span className="b-lbl">{t('lib.bulk.ai')}</span>
+          </button>
+        ) : null}
         {bulkBtn('bulk-folder', <IconFolder />, t('lib.addToFolder'), openBulkFolders)}
         {bulkBtn('bulk-read', <IconBookOpen />, t('lib.readState'), (el) => openReadPick(chosen, el, 'bulk-read'))}
         {bulkBtn('bulk-export', <IconExport />, t('lib.export'), (el) => openMenu(under(el, 'bulk-export'), t('lib.export'), exportItems(chosen, clearPicks), t('lib.bulk.exportHead')(chosen.length)))}
